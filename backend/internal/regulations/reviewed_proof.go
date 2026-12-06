@@ -168,23 +168,16 @@ func (p reviewedProof) prove(window Stay, active activeWindows) IntervalResult {
 	}
 
 	waived, uncertainExemption := make(map[RuleID]bool), make(map[RuleID]bool)
-	for index, exemption := range m.Exemptions {
-		if !exemptions[index] {
-			continue
-		}
-		match, reason := i.applicability(exemption.Conditions)
-		if match == NoMatch {
-			continue
-		}
-		i.cite(exemption.Evidence.Ref)
-		if issue := p.sourceIssue(exemption.Evidence, false); issue != "" {
-			uncertainExemption[exemption.Restriction] = true
-			i.reason(issue, exemption.Restriction)
-		} else if match == Match {
-			waived[exemption.Restriction] = true
-		} else {
-			uncertainExemption[exemption.Restriction] = true
-			i.reason(reason, exemption.Restriction)
+	if len(m.Exemptions) > 0 {
+		possible := p.activeRestrictions(active)
+		for index, exemption := range m.Exemptions {
+			if !exemptions[index] || !possible[exemption.Restriction] {
+				continue
+			}
+			if match, _ := i.applicability(p.rules[exemption.Restriction].Conditions); match == NoMatch {
+				continue
+			}
+			i.applyExemption(exemption, waived, uncertainExemption)
 		}
 	}
 
@@ -210,10 +203,7 @@ func (p reviewedProof) prove(window Stay, active activeWindows) IntervalResult {
 		if !active[ruleWindow][index] {
 			continue
 		}
-		id := fragment.origin
-		if id == "" {
-			id = fragment.ID
-		}
+		id := logicalRuleID(fragment)
 		rule := p.rules[id]
 		i.result.RuleRefs = append(i.result.RuleRefs, RuleReference{fragment.ID, fragment.Evidence, fragment.origin})
 		i.cite(fragment.Evidence...)
@@ -307,6 +297,45 @@ func (p reviewedProof) prove(window Stay, active activeWindows) IntervalResult {
 		}
 	}
 	return finishInterval(i.result)
+}
+
+func logicalRuleID(fragment SyntheticRule) RuleID {
+	if fragment.origin != "" {
+		return fragment.origin
+	}
+	return fragment.ID
+}
+
+func (p reviewedProof) activeRestrictions(active activeWindows) map[RuleID]bool {
+	possible := make(map[RuleID]bool)
+	for index, fragment := range p.snapshot.Rules {
+		if active[ruleWindow][index] && fragment.Effect != Permission && fragment.Target == p.manifest.Target {
+			possible[logicalRuleID(fragment)] = true
+		}
+	}
+	for index, fact := range p.snapshot.Unresolved {
+		if active[unresolvedWindow][index] && fact.Kind == PotentialRestriction && fact.Target == p.manifest.Target {
+			possible[fact.origin] = true
+		}
+	}
+	return possible
+}
+
+func (i *reviewedInterval) applyExemption(exemption ReviewedExemption, waived, uncertain map[RuleID]bool) {
+	match, reason := i.applicability(exemption.Conditions)
+	if match == NoMatch {
+		return
+	}
+	i.cite(exemption.Evidence.Ref)
+	if issue := i.p.sourceIssue(exemption.Evidence, false); issue != "" {
+		uncertain[exemption.Restriction] = true
+		i.reason(issue, exemption.Restriction)
+	} else if match == Match {
+		waived[exemption.Restriction] = true
+	} else {
+		uncertain[exemption.Restriction] = true
+		i.reason(reason, exemption.Restriction)
+	}
 }
 
 func (i *reviewedInterval) precedence(active []bool, effects map[RuleID]ReasonCode, canProhibit map[RuleID]bool) map[RuleID]bool {

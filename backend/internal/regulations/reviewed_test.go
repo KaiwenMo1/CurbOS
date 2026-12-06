@@ -209,6 +209,27 @@ func TestT19ReviewedExemption(t *testing.T) {
 	assertEvidence(t, got.Intervals[0], "synthetic/exemption")
 }
 
+func TestReviewedExemptionEvidenceStaysWithItsRestriction(t *testing.T) {
+	input, m := reviewedFixture()
+	ban := addReviewedBan(&m, "ban", span(20, 40))
+	m.Vehicle = ReviewedVehicle{}
+	m.Exemptions = []ReviewedExemption{{
+		Restriction: ban.ID, Target: m.Target, Window: input.Stay,
+		Conditions: Qualifiers{Vehicle: "PASSENGER"}, Evidence: reviewedEvidence("exemption", ban.Authority),
+	}}
+	got := EvaluateReviewed(input, m, approveFixture(t, m))
+	assertResult(t, got, Complete, Unknown, VehicleUnresolved)
+	assertIntervals(t, got, want(0, 20, Permitted), want(20, 40, Unknown), want(40, 60, Permitted))
+	assertEvidence(t, got.Intervals[1], "synthetic/exemption")
+	for _, index := range []int{0, 2} {
+		interval := got.Intervals[index]
+		if slices.Contains(interval.EvidenceRefs, "synthetic/exemption") ||
+			slices.Contains(interval.Reasons, Reason{Code: VehicleUnresolved, Rule: ban.ID}) {
+			t.Fatalf("inactive restriction contributed exemption diagnostics: %+v", interval)
+		}
+	}
+}
+
 func TestT52ReviewDoesNotEstablishIssuingAuthority(t *testing.T) {
 	input, m := reviewedFixture()
 	m.Rules[0].Authority = ""
