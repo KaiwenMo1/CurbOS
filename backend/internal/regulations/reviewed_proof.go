@@ -133,7 +133,7 @@ func (p reviewedProof) prove(window Stay, active activeWindows) IntervalResult {
 		if layers&TemporaryOrders != 0 {
 			if issue := p.sourceIssue(claim.Evidence, true); issue != "" {
 				layers &^= TemporaryOrders
-				i.reason(issue, "")
+				i.reason(issue, claim.Restriction)
 			}
 		}
 		if claim.Restriction == "" {

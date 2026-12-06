@@ -88,7 +88,7 @@ const (
 	CompetingAuthorities
 
 	PermissionLayers  = BaseRestrictions | PostedSigns | PermitConditions | Exceptions | TemporaryOrders | ExcludedEvidence
-	RestrictionLayers = PermitConditions | Exceptions | ExcludedEvidence | CompetingAuthorities
+	RestrictionLayers = PermitConditions | Exceptions | TemporaryOrders | ExcludedEvidence | CompetingAuthorities
 )
 
 type ReviewedCoverage struct {

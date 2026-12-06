@@ -50,9 +50,9 @@ func addReviewedBan(m *ReviewManifest, id RuleID, window Stay) *ReviewedRule {
 		ID: id, Target: m.Target, Effect: Prohibition, Absolute: &window,
 		Authority: issuer, Evidence: reviewedEvidence(string(id), issuer),
 	})
-	m.Coverage = append(m.Coverage, ReviewedCoverage{
-		window, RestrictionLayers, id, reviewedEvidence("negative-proof/"+string(id), m.ReviewAuthority),
-	})
+	closure := reviewedEvidence("negative-proof/"+string(id), m.ReviewAuthority)
+	closure.ObservedAt, closure.MaxAge = instant(-70), time.Hour
+	m.Coverage = append(m.Coverage, ReviewedCoverage{window, RestrictionLayers, id, closure})
 	return &m.Rules[len(m.Rules)-1]
 }
 
@@ -461,4 +461,37 @@ func TestReviewedCivilFoldKeepsScopedPrecedence(t *testing.T) {
 		t.Fatal("combined civil and reviewed window limit returned partial proof")
 	}
 
+}
+
+func TestReviewedProhibitionRequiresFreshTemporaryOrderClosure(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*ReviewManifest)
+		want   LegalOutcome
+		reason ReasonCode
+	}{
+		{"fresh restriction-specific review", func(*ReviewManifest) {}, Prohibited, ApplicableRestriction},
+		{"missing restriction-specific coverage", func(m *ReviewManifest) { m.Coverage[1].Layers &^= TemporaryOrders }, Unknown, CoverageMissing},
+		{"missing restriction-specific observation", func(m *ReviewManifest) { m.Coverage[1].Evidence.ObservedAt = time.Time{} }, Unknown, CoverageMissing},
+		{"stale restriction-specific observation", func(m *ReviewManifest) { m.Coverage[1].Evidence.ObservedAt = instant(-130) }, Unknown, EvidenceStale},
+		{"unresolved possible temporary override", func(m *ReviewManifest) {
+			m.Exclusions = []ReviewedExclusion{{
+				Kind: PotentialOverride, Restriction: "ban", Source: reviewedEvidence("possible-temporary-override", ""),
+			}}
+		}, Unknown, CoverageMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input, m := reviewedFixture()
+			ban := addReviewedBan(&m, "ban", input.Stay)
+			m.Precedence = []ReviewedPrecedence{fixturePrecedence(m, *ban, m.Rules[0], input.Stay)}
+			tc.change(&m)
+			got := EvaluateReviewed(input, m, approveFixture(t, m))
+			assertResult(t, got, Complete, tc.want, tc.reason)
+			assertIntervals(t, got, want(0, 60, tc.want))
+			assertEvidence(t, got.Intervals[0], "synthetic/negative-proof/ban")
+			if len(m.Exclusions) != 0 {
+				assertEvidence(t, got.Intervals[0], m.Exclusions[0].Source.Ref)
+			}
+		})
+	}
 }
