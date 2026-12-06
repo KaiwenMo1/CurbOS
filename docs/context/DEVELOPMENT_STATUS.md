@@ -10,9 +10,22 @@
 | Partial or blocked | [PARTIAL] Discovery layers can render test evidence and pin details. Real-source public serving and legal eligibility remain blocked. The original live positive Chromium-to-PostGIS render is unassessed as a composed run. [Acceptance exceptions](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
 | Under review | [CONFIRMED] PR #19 remains draft, separate from `main`, at `ae1a3a717fa53b307bfc12a1e4b1c96ddb965ff8`. It proposes a private city adapter and demonstrates one shared evaluator with two synthetic profiles. [Draft](https://github.com/KaiwenMo1/CurbOS/pull/19) · [Draft CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/45068264390) |
 | Merged, synthetic only | [CONFIRMED] M3 PR-03 in merged PR #20 implements reviewed synthetic manifests, directed precedence, exclusions and tracked temporary-order freshness. The follow-up was pushed at `b610848a5b78dfc203cf3ca4a333241e683efd99`. Local focused regression, Go tests and race tests, and `make check` passed for that head. Both hosted CI jobs passed. [Merged PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20) · [Exact-head CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47593271462) |
-| Planned | [PLANNED] PR-04 synthetic storage is approved for implementation. PR-05 loading and PR-06 replay follow separately. A 3–5-face private pilot in DTLA Historic Core is conditional on source authorization. M4–M8 remain roadmap. [Gates](../milestones/M3_PR_PLAN_AND_GATES.md) · [Roadmap](ROADMAP.md) |
+| Next gates | [PLANNED] PR-04 synthetic storage awaits independent review. PR-05 loading and PR-06 replay follow separately. A 3–5-face private pilot in DTLA Historic Core is conditional on source authorization. M4–M8 remain roadmap. [Gates](../milestones/M3_PR_PLAN_AND_GATES.md) · [Roadmap](ROADMAP.md) |
 | Known broken behavior | [UNKNOWN] No baseline runtime failure was reproduced in the recovery checks. This is bounded validation. [Known limitations](KNOWN_ISSUES.md) |
 | Off-repository or unassessed | [UNKNOWN] Any production deployment, migration application, actual rights/operator approval, current empirical dataset quality, policy coverage, or performance beyond the recorded tests. [Open questions](OPEN_QUESTIONS.md) |
+
+## PR-04 synthetic rule storage
+
+[CONFIRMED] PR #21 reconciled context and the restored original Master Pack. It merged at `5e5e3cddf0e740a5d8607008d2dd22c6c8c5731f`, the baseline for `m3/pr04-rule-evidence`. PR-04 implements approved D4 storage with migration `00007`, a separately imported Go storage codec, and T51. Its runtime package remains outside the API command dependency graph. The next authorized action is human review of PR-04. [Context merge](https://github.com/KaiwenMo1/CurbOS/pull/21) · [D4 storage](DATABASE_SCHEMA.md#d4-storage-and-loading)
+
+| PR-04 local gate | Result |
+| --- | --- |
+| `make rules-test` | **PASS**. Clean Up to 7, repeat, strict typed round trip including nanoseconds, exact lineage and digest rejection, role separation, revocation and immutable records. Down to 6 preserved an active synthetic M2 release, its pointer, its events and previous migration history. Up recreated empty M3 storage. |
+| `make check` and `make db-test` | **PASS**. Includes M3 regressions and the synthetic engine's isolation from the API, 48 frontend tests, and clean/repeat database checks. |
+| Goose `validate`, `go mod verify`, shell syntax, Actionlint and whitespace | **PASS**. Migrations 00001–00006 have their original bytes. |
+| `make cds-lint`, `make cds-test` | **PASS**. 74 synthetic CDS tests. |
+| `make e2e-test` | **PASS** on retry. API, Discovery and Chromium gates completed. The first attempt lacked WSL Chromium libraries. The retry used a temporary user-space extraction of the missing libraries. |
+| Private pilot capture, validation and preview | **NOT RUN**. Catalog bytes and recorded component digests match. The operator, approval and private processing workflow still need a named authorization record. |
 
 ## Verification evidence
 
@@ -24,4 +37,4 @@
 | Fresh local `make db-test`, `make api-test`, `make e2e-test`, `make cds-test` during recovery | **NOT RUN** [CONFIRMED]. Historical and hosted evidence is cited separately. |
 | Real archive replay, production checks, and new browser/provider compatibility | **NOT RUN** [CONFIRMED]. Prior acceptance evidence remains bounded. |
 
-[CONFIRMED] The older [Project State](../../tracking/PROJECT_STATE.md) preserves M1/M2 evidence and points to the closeout stage. Its next-action wording predates merged M3 PR-01/02. The [M0 source-of-truth index](../../tracking/M0_STATUS_AND_SOURCE_OF_TRUTH.md) is likewise a dated research index. Prefer the named current baseline and milestone gates when deciding next work. Update this file after future implementations and link the actual check output or CI run.
+[CONFIRMED] The older [Project State](../../tracking/PROJECT_STATE.md) preserves M1/M2 evidence and records the current review boundary. The [M0 source-of-truth index](../../tracking/M0_STATUS_AND_SOURCE_OF_TRUTH.md) is likewise a dated research index. Prefer the named current baseline and milestone gates when deciding next work. Update this file after future implementations and link the actual check output or CI run.

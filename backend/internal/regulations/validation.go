@@ -119,17 +119,14 @@ func canonical[T ~string](values []T) []T {
 	return slices.Compact(values)
 }
 
-func validateSnapshot(snapshot SyntheticSnapshot, permits PermitInventory) (SyntheticSnapshot, bool) {
-	target := snapshot.Target
-	validTarget := func(t SyntheticTarget) bool {
-		return t.exact() && sameOrientedCurb(t, target)
-	}
-	validWindow := func(f FixtureWindow) bool {
-		return validTarget(f.Target) && f.Window.valid() && validRefs(f.Evidence, true)
-	}
-	if !target.exact() || permits.State > InventoryComplete ||
-		!validRefs(permits.Evidence, permits.State == InventoryComplete) {
-		return SyntheticSnapshot{}, false
+func validRulePermit(effect RuleEffect, permit PermitKey) bool {
+	return effect >= Permission && effect <= PermitOnly &&
+		((effect == PermitOnly && permit.exact()) || (effect != PermitOnly && permit == (PermitKey{})))
+}
+
+func validPermitInventory(permits PermitInventory) bool {
+	if permits.State > InventoryComplete || !validRefs(permits.Evidence, permits.State == InventoryComplete) {
+		return false
 	}
 	for _, permit := range permits.Facts {
 		// A partial key or a finite window narrows where an unknown permit
@@ -138,18 +135,29 @@ func validateSnapshot(snapshot SyntheticSnapshot, permits PermitInventory) (Synt
 		if permit.State > PermitVerified || !validRefs(permit.Evidence, scoped) ||
 			(permit.Validity != nil && !permit.Validity.valid()) ||
 			(permit.State == PermitVerified && (!permit.Key.exact() || permit.Validity == nil)) {
-			return SyntheticSnapshot{}, false
+			return false
 		}
+	}
+	return true
+}
+
+func validateSnapshot(snapshot SyntheticSnapshot, permits PermitInventory) (SyntheticSnapshot, bool) {
+	target := snapshot.Target
+	validTarget := func(t SyntheticTarget) bool {
+		return t.exact() && sameOrientedCurb(t, target)
+	}
+	validWindow := func(f FixtureWindow) bool {
+		return validTarget(f.Target) && f.Window.valid() && validRefs(f.Evidence, true)
+	}
+	if !target.exact() || !validPermitInventory(permits) {
+		return SyntheticSnapshot{}, false
 	}
 
 	rules := slices.Clone(snapshot.Rules)
 	byID := make(map[RuleID]SyntheticRule, len(rules))
 	for i := range rules {
 		rule := &rules[i]
-		if !validWindow(rule.FixtureWindow) || rule.ID == "" ||
-			rule.Effect < Permission || rule.Effect > PermitOnly ||
-			(rule.Effect == PermitOnly && !rule.Permit.exact()) ||
-			(rule.Effect != PermitOnly && rule.Permit != (PermitKey{})) ||
+		if !validWindow(rule.FixtureWindow) || rule.ID == "" || !validRulePermit(rule.Effect, rule.Permit) ||
 			(rule.Effect != Permission && len(rule.SubjectTo) != 0) ||
 			len(rule.SubjectTo) > len(rules) {
 			return SyntheticSnapshot{}, false

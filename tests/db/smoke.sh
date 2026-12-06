@@ -3,8 +3,8 @@ set -euo pipefail
 set +x
 
 case "${1:-db}" in
-  db|api|e2e|cds) mode=${1:-db} ;;
-  *) printf 'Usage: %s [db|api|e2e|cds]\n' "$0" >&2; exit 2 ;;
+  db|api|e2e|cds|rules) mode=${1:-db} ;;
+  *) printf 'Usage: %s [db|api|e2e|cds|rules]\n' "$0" >&2; exit 2 ;;
 esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
@@ -89,6 +89,18 @@ fi
 printf 'PASS missing password is rejected by Compose and by a clean PostgreSQL startup\n'
 
 "${compose[@]}" up -d --wait --wait-timeout 90 db
+if [[ "$mode" == rules ]]; then
+  bash db/goose.sh up
+  endpoint=$("${compose[@]}" port db 5432)
+  require_equal 127.0.0.1 "${endpoint%:*}"
+  CURBOS_TEST_DB_CONTAINER=$("${compose[@]}" ps -q db)
+  export CURBOS_TEST_DB_CONTAINER
+  export CURBOS_API_INTEGRATION=1 PGPASSWORD="$POSTGRES_PASSWORD"
+  export CURBOS_DATABASE_URL="postgres://curbos@$endpoint/curbos?sslmode=disable"
+  unset PGSERVICE PGSERVICEFILE PGOPTIONS
+  (cd backend && go test -race -count=1 -v -run '^TestT51RuleEvidenceStorage$' ./internal/discovery)
+  exit 0
+fi
 if [[ "$mode" == cds ]]; then
   bash db/goose.sh up
   endpoint=$("${compose[@]}" port db 5432)

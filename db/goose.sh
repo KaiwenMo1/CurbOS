@@ -17,7 +17,7 @@ case "${1:-}" in
     ;;
   up|status|version)
     ;;
-  test-down-to-1|test-down-to-2)
+  test-down-to-1|test-down-to-2|test-down-to-6)
     if [[ ! "${COMPOSE_PROJECT_NAME:-}" =~ ^curbos-db-test-[0-9a-f]{16}$ ||
       "${COMPOSE_DISABLE_ENV_FILE:-}" != 1 || "${CURBOS_DB_PORT:-}" != 0 ||
       -n "${COMPOSE_ENV_FILES:-}" ]]; then

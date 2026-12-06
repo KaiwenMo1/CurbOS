@@ -31,10 +31,10 @@
 
 ## PR-04 — Additive rules evidence storage
 
-- **Objective and code area.** Propose reviewed additive Goose files under `db/migrations`, constraints in `tests/db`, and disposable seed fixtures for the `rules` domain. Enforce versioned rule sets, exact target geometry lineage, evidence and review linkage, and same-scope/release keys. Keep the current Goose `00001`–`00006` byte-identical.
-- **Prerequisite.** Merged PR-03 and separate review of D4, concrete keys, retention, trusted writes and read-only access. Choose next migration number against updated main.
+- **Objective and code area.** Add Goose `00007`, the internal typed storage adapter and disposable fixtures for the `rules` domain. Enforce versioned rule sets, exact target geometry lineage, evidence and review linkage, and same-scope/release keys. Keep the current Goose `00001`–`00006` byte-identical.
+- **Prerequisite.** Merged PR-03 and approved D4 storage design. The human closeout on 2026-12-05 authorized this synthetic slice.
 - **Non-goals.** Real ingest, ACL changes to M2, installation of production reviewers/operators, public grant changes, and any active pointer update.
-- **Tests and evidence gate.** T51. Run `bash db/goose.sh validate`, `make db-test`, and isolated Up/repeat/Down tests. Attempt mismatched batches, releases, targets, artifacts, geometry and approval IDs. Check rejection and protected history, plus existing M2 synthetic tests.
+- **Tests and evidence gate.** T51. Run `bash db/goose.sh validate`, `make db-test` and `make rules-test` for isolated Up, repeat, Down and reapply. Attempt mismatched batches, releases, targets, artifacts, geometry and approval IDs. Check rejection and protected history, plus existing M2 synthetic tests.
 - **Risk and rollback.** Cross-release joins, destructive Down and overly broad owner access. Keep grants limited to the future rules boundary. Preserve retained evidence. Down is a disposable-only check while operational recovery uses a forward correction or disables the internal path.
 - **Done when** clean and repeat migrations, constraint failures and rollback preserve M2 schema and evidence invariants. No real rows exist.
 
