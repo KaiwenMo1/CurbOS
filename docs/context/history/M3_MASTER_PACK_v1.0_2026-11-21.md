@@ -1,19 +1,26 @@
 # CurbOS — M3 Master Pack v1.0 · Pre-Coding Design Freeze
-**Date:** 2026-11-21  
-**Status:** Human-led M3 design and scoped static audit consolidated; **DESIGN CORRECTION REQUIRED** before PR #15 merge; runtime coding **NOT AUTHORIZED**. No re-run of tests or real-source validation in this audit.  
-**Repository:** https://github.com/KaiwenMo1/CurbOS  
-**Design Draft PR:** https://github.com/KaiwenMo1/CurbOS/pull/15  
-**Verified draft head (rechecked 2026-11-21):** `33ce8262073f30df031be8ad1f71cdc2ddfab514` (open, draft, unmerged).  
-**M2 closeout main baseline:** `3483502f2afec0159ca430abb9e8fc5a62e7a7f5` (PR #14 merged).  
+
+**Date:** 2026-11-21  
+**Status:** Human-led M3 design and scoped static audit consolidated; **DESIGN CORRECTION REQUIRED** before PR #15 merge; runtime coding **NOT AUTHORIZED**. No re-run of tests or real-source validation in this audit.  
+**Repository:** https://github.com/KaiwenMo1/CurbOS  
+**Design Draft PR:** https://github.com/KaiwenMo1/CurbOS/pull/15  
+**Verified draft head (rechecked 2026-11-21):** `33ce8262073f30df031be8ad1f71cdc2ddfab514` (open, draft, unmerged).  
+**M2 closeout main baseline:** `3483502f2afec0159ca430abb9e8fc5a62e7a7f5` (PR #14 merged).  
+
 > This pack is a *local handoff artifact*, not a commit to GitHub. It records explicit human design choices and proposed gates; it does **not** attest real-world legal authority, data rights, completeness, performance, approval of M3 D5/D6, or passing tests not actually executed.
+
 ## 0. Operating model
+
 - **User + ChatGPT:** product/architecture decisions, independent source and legal-evidence research, audit design, targeted code inspection, evidence evaluation, risk acceptance, PR reviews, merge decisions.
 - **Codex:** bounded implementation, doc reconciliation after human decisions, routine repo inventory/testing, mechanical reports, tests, proposed diffs. Codex never independently approves data rights or legal authority; never merges on its own.
 - **Every PR:** one scoped task → Codex baseline/file/test plan → changes → actual tests and feedback → ChatGPT+user review against acceptance criteria → corrective loop if needed → human merge decision → next PR.
 - **Token efficiency:** research once and cite artifact/version; send Codex narrow acceptance-oriented prompts, not the entire discussion; Codex reports succinctly by diff, tests, blockers. Review changed/affected files rather than rereading entire repo every turn.
 - **Freeze invariant:** design PR approval ≠ coding approval; synthetic engineering success ≠ real-source acceptance ≠ public serving authorization.
+
 ## 1. Verified project state / M2 inherited evidence
+
 Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_REVIEW_HANDOFF.md`, `docs/core/ARCHITECTURE_BASELINE_v1.0.md`, `AGENTS.md`, and the four documents on the verified PR #15 head. M2 acceptance report reviewed the main baseline after PR #13; M2 closeout PR #14 merged later. No fresh code execution was performed to prepare this pack.
+
 | Gate | State | Interpretation |
 |---|---|---|
 | M2 engineering closeout | `ENGINEERING_ACCEPTED` | Seven accepted synthetic implementation PRs (#7–#13), followed by merged closeout PR #14. |
@@ -21,8 +28,11 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | Real public publication | `REAL_PUBLICATION_NO_GO` | Readiness gate disallows public eligibility; synthetic approvals are not transferable. |
 | Composed positive browser-to-real-API-to-PostGIS synthetic feature path (M2 T19) | `NOT_ASSESSED` | Database/API and browser positive tests ran separately. |
 | Real data quality provenance | Historical observations only | Prior snapshot: 22,794 Zones, 108 Policies, missing policy references and geometry anomalies. Not a new validated replay; do not present as current measurements. |
+
 **Carry forward M2 blockers:** source URI + applicable redistribution license and attribution; per-artifact hashes; independently verified rights/reviewer identity and powers; authorized private archive regression; DS11 missing/ambiguous/unsupported references; DS12/DS13 topology, orientation and physical curb binding; sign and temporary-order completeness; real publication and withdrawal rehearsal; composed T19 browser positive path. Preserve their exact statuses from current M2 blocker register rather than automatically resolving them in M3.
+
 ## 2. Human-approved M3 design log (chat decisions, not yet repo ADRs)
+
 | ID | Decision | Binding boundary |
 |---|---|---|
 | H01 | Hybrid: strict **Legal Eligibility** plus independently useful **Evidence-Aware Discovery**. | Evidence-aware discovery is not a legal recommendation. |
@@ -36,23 +46,29 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | H09 | **Event-driven exact temporal boundaries**, half-open absolute UTC intervals, not fixed-minute sampling. | UI may merge equivalent intervals without concealing evidence changes. |
 | H10 | **M3 PR-01 = Minimal Core**, pure synthetic Go, small bounded implementation. | DST, recurring civil rules, advanced authority, storage, public routes and real data deferred. |
 | H11 | Longer horizon **multi-source parking intelligence**: historical demand bar charts, typical durations, calibrated future vacancy chance where justified, optional consented GPS and context signals. | M5+ / later design, NEVER inferred directly from legal status or unsupported proxy; user cited restaurant 'Popular Times' as UX analogy, not restaurant foot traffic as proof of parking. |
+
 **Terminology under review:** 'Verified Recommendations' as future UX category vs 'Verified Legal Candidates' if only legality proven; whether any recommended result requires arrival-availability evidence belongs to M4. Do not silently treat legal PERMITTED as known vacant.
+
 ## 3. M3 legal evaluation contract
+
 ### Input and isolation
 - One exact synthetic target, fixed side/orientation/geometry version, verified jurisdiction binding, vehicle/opaque permit facts, requested `stay=[start,end)`, bounded absolute-time normalized rules, snapshot identity, synthetic coverage and proof facts.
 - Input clock and timezone/calendar versions externally pinned where relevant. PR-01 handles only already-normalized UTC instants and no DST conversion.
 - Pure Go `backend/internal/regulations` does no IO, clock reads, DB reads or network requests. A caller-supplied `approved=true` boolean is NOT independent reviewer verification.
+
 ### Output
 - `EvaluationStatus`: `COMPLETE | INVALID_INPUT | FAILED`.
 - `LegalOutcome`: `PERMITTED | PROHIBITED | UNKNOWN`.
 - `EvaluationResult`: status, legal outcome, ordered `[]IntervalResult`, typed reasons, pinned snapshot reference.
 - Each interval has exact UTC start/end, outcome, reasons, evidence/rule/proof refs, with access controls at integration layer.
 - Separate cost/physical fit/occupancy/arrival-availability fields remain `NOT_ASSESSED` in M3.
+
 ### Proof and aggregation
 - `PERMITTED` only if every positive-length atomic interval is affirmatively allowed by complete required authority/coverage proof and all applicable whole-stay constraints are verified satisfied.
 - `PROHIBITED` if **any** positive-length sub-interval has a decisive reviewed and applicable prohibition after all outcome-changing exceptions, exemptions, authority conflicts and superseding permissions are accounted for. Other intervals may still be UNKNOWN.
 - Else `UNKNOWN`. An unverified sign, unresolved geometry/side, missing permit facts or relevant incomplete temporal coverage does not get converted to permission or prohibition.
 - Malformed request, reversed dates, stay > 168h: `INVALID_INPUT / UNKNOWN`; corrupt snapshot, budget overflow, unsupported internal integrity: `FAILED / UNKNOWN`. No positive result after failure.
+
 ### Exact boundary algorithm
 1. Validate synthetic request and snapshot lineage/identity before large allocations.
 2. Clip already-normalized absolute rule and permit/coverage transitions to `[stay.start,stay.end)`.
@@ -60,8 +76,11 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 4. Evaluate each resulting half-open interval with explicit three-valued applicability and fixture-reviewed proof assumptions.
 5. Evaluate whole-stay constraints where supported (not generic max stay in PR-01).
 6. Aggregate outcome, preserve atomic interval explanations and deterministic reason/evidence ordering; never truncate missing evidence.
+
 **Proposed synthetic v1 work budgets (benchmark-adjustable, subject to final audit):** 168 elapsed hours maximum requested stay; 256 rules; 1,024 unique boundaries; 2,048 evidence refs. Check before expensive allocations where possible; `EVALUATION_LIMIT` on work budget failures. No invented P95 target.
+
 ## 4. Original audit scope and evidence checklist (historical planning record)
+
 **Audit A — Existing implementation surface and integration contracts**
 - [ ] Verify main SHA, PR #15 head/diff/status, current AGENTS.md and CI commands, exact Go module and `internal` packages.
 - [ ] Read existing `backend/internal/discovery`, `backend/internal/platform/postgres` and related tests: where does snapshot pinning occur and which version/generation is read?
@@ -72,6 +91,7 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 - [ ] Review test matrix to ensure PR-01 expectations do not require PR-02 or PR-03 semantics; identify precise unresolved cases.
 - [ ] Produce `AUDIT_FINDINGS` table: ID, evidence/file lines, severity, type (blocker/decision/defer), owner, closure test, current status.
 - [ ] Decide whether PR #15 needs corrections; ONLY AFTER audit can it be edited for approved scope.
+
 **Audit B — Independent data and law evidence research (separate from code acceptance)**
 - [ ] Confirm exact source file URI, checksum, legal usage/retention/redistribution permissions and attribution; do not infer authorization from open webpage visibility.
 - [ ] Under authorized, isolated private use, replay real DS11/DS13 and optional DS12 through capture/QA; compare identical denominators to historical M0 observations.
@@ -79,11 +99,14 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 - [ ] Identify authoritative ordinance, posted-sign, permit and temporary-order coverage including effective dates, conflict/exception types and jurisdiction.
 - [ ] Decide minimum completeness and freshness by source/rule type; identify reviewer qualification and independent approval procedure.
 - [ ] Capture exact evidence, unknowns, reproducible result and source citations; do not assert pilot can be publicly served.
+
 **Audit C — Risk and readiness matrix**
 - [ ] Confirm M2 closeout remains `ENGINEERING_ACCEPTED / REAL_SOURCE_ACCEPTANCE_BLOCKED / REAL_PUBLICATION_NO_GO` until verified evidence changes it.
 - [ ] Identify real-source blockers whose resolution is needed for private audit vs private legal evaluation vs public serving; these are distinct gates.
 - [ ] Explicitly classify relevant M3 D1–D4 synthetic design approvals and still-open D5 (real pilot/evidence) and D6 (public legal claims).
+
 ## 5. M3 PR plan and feedback/checkpoint protocol
+
 | Stage | Owner | Gate / feedback | Authorized now? |
 |---|---|---|---|
 | **M3-00A Audit** | User + ChatGPT | Audit findings + evidenced blockers; optionally Codex read-only repo inventory/test logs. | **Yes — review/research only** |
@@ -95,6 +118,7 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | **M3 PR-04** | Codex | Additive rule/evidence persistence and cross-release constraints. | Not yet |
 | **M3 PR-05** | Codex | Private coherent Postgres loader/use-time recheck; no public route. | Not yet |
 | **M3 PR-06** | Codex | Bounded synthetic replay, acceptance evidence and milestone closeout. | Not yet |
+
 **Codex response template for EVERY step:**
 1. Baseline commit/branch and current repo state (dirty? divergence?).
 2. Scope and files inspected/changed.
@@ -104,7 +128,9 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 6. Risks, trust boundary impact, source/data rights impact, rollback.
 7. Engineering Learning Note (3–6 sentences).
 8. Stop and ask for human review; do not merge or start next PR.
+
 ## 6. Earliest real-data checkpoints (stage-based, not promised dates)
+
 | When | What can be observed | What cannot be claimed |
 |---|---|---|
 | **Now, separate M0/M2 research audit** | Licensed/authorized **private** source data can be parsed, counted, geospatially examined and QA'd using existing pipeline; not contingent on M6/M7. | Public-use rights, verified legal parking, live occupancy, public launch. |
@@ -114,16 +140,22 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | **M6** | Live transport/reconciliation of already authorized observations if a live feed exists. | Authorization or real coverage created by WebSocket technology. |
 | **M7** | Opt-in community reports, private sessions, review and privacy controls. | Community consensus substitutes for law or sensor authority. |
 | **M8 / later operational gate** | Production hardening, monitoring, independent acceptance, deployment and public demo only when approved. | Automatic public go-live from engineering test success. |
+
 ## 7. Open questions and deliberate deferrals
+
 - Real pilot geography, source files, applicability/redistribution rights, physical curb alignment, independent reviewer qualification (**D5 unresolved**).
 - Public legal claim wording, publishing authorization, runtime recheck and withdrawal latency (**D6 unresolved**).
 - Formal `IntervalResult` exact identifiers, output shape, reason vocabulary; compatibility of T01–T44 and PR-01 minimal boundary.
 - Decide whether 'Verified Recommendations' means merely verified legal candidate or also backed by measured arrival-availability data (M4 decision).
 - Evidence timeline/updates UX, media retention, community trust and opt-in GPS (later design; do not build in M3 PR-01).
 - Separate explicit permission for local authorized real archive replay and any source downloads; no secret/public leak.
+
 ## 8. First next action (not a coding task)
+
 **M3-00D: Docs-only correction of Draft PR #15 is the next eligible Codex task, after explicit human approval of this handoff.** Independent static audit is documented below; test execution and real-source audits remain separate open gates. Do not implement M3 runtime or merge without subsequent review and authorization.
+
 ## 9. Required source paths for future cross-chat handoff
+
 - https://github.com/KaiwenMo1/CurbOS/pull/15
 - `docs/milestones/M2_ACCEPTANCE_REPORT.md`
 - `docs/milestones/M3_DESIGN_REVIEW_HANDOFF.md`
@@ -134,11 +166,18 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 - `docs/core/ARCHITECTURE_BASELINE_v1.0.md`
 - `docs/architecture/DECISION_REGISTER.md`
 - `AGENTS.md`
+
 **Refresh refs/status before taking any action.** This pack is a checkpoint of the 2026-11-21 discussion, not automatically synchronized with GitHub.
+
+
 ---
+
 ## 10. M3-00A static audit summary — 2026-11-21
+
 **Scope and epistemic limit.** This was a source-code and design-contract inspection, not a full security audit, test re-run, field survey, or approval of real legal claims. The team reviewed actual main-branch sources (`backend/internal/discovery/{model,http,integration_test}.go`, `backend/cmd/api/main.go`, `db/migrations/00004–00006`, `data/cds_capture/stage.py`, `data/cds_validate/quality.py`, `data/cds_readiness/{review,snapshot}.py`, `AGENTS.md`, M2 closeout) and PR #15 design sources at `33ce826`. Static observations below must not be conflated with a CI pass. A-IDs are discussion audit labels, not GitHub issues.
+
 ### 10.1 Findings and closure ownership
+
 | IDs | Source-supported observation or identified requirement | Severity / role | Closure gate |
 |---|---|---|---|
 | A-01 | `backend/internal/regulations` not present in inspected main directory listing. | Expected; new code | PR-01 package and focused tests. |
@@ -165,9 +204,13 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | A-22 | Public USDOT dataset page indicates CC BY 4.0; exact file- and use-bound rights approvals not independently verified. | Medium research lead, gate still open | Artifact hash/terms/attribution receipt, review D5. |
 | A-23 | No independently checked block-face sample has been admitted as real M3 eligibility evidence. | Real pilot blocker | Select 3–5 then target 20 reviewed pilot faces, exact scope/evidence. |
 | A-24 | Enforcement suspension, citation practices, and legal parking permission are distinct. | High semantic issue | PR-03 authoritative mapping/exception review. |
+
 **Source pointers (main unless noted):** `data/cds_capture/stage.py` `_policy_supported`, `_zone_policies`; `data/cds_validate/quality.py` `_EXCLUSIONS`, `_policy_qa`, `assess`; `data/cds_readiness/review.py` `_policy_usage`, `checklist`, `outcomes`; `db/migrations/00004_m2_candidate_verification.sql`, `00005_m2_discovery_reads.sql`, `00006_m2_scope_withdrawal_reads.sql`; `backend/internal/discovery/model.go`, `integration_test.go`; PR #15 `M3_RULE_EVALUATION_CONTRACT.md` sections “Time and interval semantics,” “Applicability, authority and full-stay decision,” “Snapshot, current use and replay.” Refresh exact lines and SHAs before reviewing implementation.
+
 **Real-law caveat:** A-18–A-24 were gathered as research concerns, not independently adjudicated ordinance interpretations or permission to use any specific street record. Confirm official/current provision, effective date, exceptions, issuing authority, acquisition URL, license and reviewer before admitting as real proof. A standalone web page or street photo is not automatically certified coverage.
+
 ### 10.2 Five required design-document corrections
+
 | Correction | Required edit on Draft PR #15 | Acceptance condition |
 |---|---|---|
 | C-01 | Add typed, first-class `[]IntervalResult` to `Result` and documented exact UTC intervals/proof refs. | Deterministic complete partition of `[start,end)` without gaps/overlap; preserve separate UNKNOWN slices when global PROHIBITED. |
@@ -175,15 +218,20 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | C-03 | Define exclusion-aware, per-layer, per-target and per-time legal Coverage Certificate review boundary; distinguish source-structural coverage vs legal completeness. | Relevant unsupported/excluded record prevents false PERMITTED, unless reviewed non-impact proof; unrelated gaps only bypass proven decisive restriction with closed exception/authority scope. |
 | C-04 | State mandatory event-driven exact-boundary algorithm + synthetic initial work limits 168h / 256 rules / 1,024 unique boundaries / 2,048 evidence refs. | No fixed-interval sampling; resource limit fail-closed, input duration violation invalid, no fabricated P95. |
 | C-05 | Allocate test-matrix sections to PR-01 absolute normalized core, PR-02 calendar/DST/max stay, PR-03 authority/proof, PR-05 concurrency and PR-06 replay. | Each PR test actually checks supported scope; no fake support or deleting hard tests to green CI. |
+
 **Time validation nuance:** PR-01 receives `time.Time` values; it can validate zero/equal/reversed instants, elapsed stay length and half-open intervals. It cannot claim comprehensive RFC3339 text parsing coverage unless a separate parser exists. Capture this distinction in PR #15.
+
 ### 10.3 Required proof closure model
+
 - **Source coverage:** input dataset and geometry completeness for a bounded artifact, not a declaration that all legal restrictions were discovered.
 - **Legal coverage certificate:** exact target/side/geometry/revision, jurisdiction, activity, vehicle/permit applicability, stay interval and required layers (base ordinances, signs, permits, exemptions, temporary orders, source exclusions) with evidence artifact, reviewed source method, timestamps, approval identity and version, exclusions and unresolved gaps.
 - **PERMITTED:** reviewed affirmative permission + all outcome-changing restriction/exception layers closed for each atomic interval + verified applicable whole-stay constraints. Absence of a record is not proof of absence of restriction.
 - **PROHIBITED:** one exact reviewed applicable restriction and complete *restriction-specific* negative proof for every potentially applicable exception, superseding permission and authority conflict in that subinterval. Unrelated unknown intervals stay visible.
 - **UNKNOWN:** no conclusive proof; preserve provenance and structured reasons including relevant omissions. Missing permits do not mean verified absent.
 - **Snapshot trust:** M2 publication receipts certify a publication path within its bounded trust model; M3 legal review must be separately authorized. Recheck current-use eligibility after coherent load at the later application boundary (PR-05); a previously checked result may become stale after return, hence any later use needs authorization recheck.
+
 ## 11. Detailed PR gates and research split
+
 | Stage | Human+ChatGPT required review | Codex allowed action | Gate to next |
 |---|---|---|---|
 | M3-00D Docs-only PR #15 | Diff check C-01–C-05 against H01–H11, AGENTS.md and M2 report | Update only four Draft PR design docs, report diff/links/test mapping | Independent review + explicit human merge decision. |
@@ -194,9 +242,13 @@ Source: `docs/milestones/M2_ACCEPTANCE_REPORT.md`, `docs/milestones/M3_DESIGN_RE
 | PR-05 Internal Integration | Coherent PG snapshot, current-use revocation recheck, internal purpose and trust boundary | Internal private loader/integration tests | Deterministic concurrent withdrawal/switch tests, no public route. |
 | PR-06 Synthetic Closeout | Audit/replay privacy and authorization, tests/CI, acceptance/rollback | Bounded synthetic audit + acceptance docs | Recorded synthetic engineering ACCEPTED/BLOCKED with actual evidence, separate real NO-GO. |
 | Real Pilot Track | Independent laws, rights, geometry, signage, temporary notices and review D5/D6 | Optional small tooling only after authorization | Actual verified evidence; **not** automatically closed by M3 PR-06. |
+
 **Real-data pilot research approach:** request exact complete DS11/DS13/optional DS12 artifact bytes and applicable rights, record SHA-256/uri/source-as-of, replay private QA under permission; select diverse pilot classes (metered/loading/permit/unsupported/temporary) using actual released source rows; independently check 3–5 block faces then expand toward 20 if feasible. No pilot location/name claimed verified before sampling. Never substitute a source data dictionary for current signs or temporary orders.
+
 ## 12. Codex Feedback Contract (mandatory for every task)
+
 Ask for a brief, structured PR response:
+
 1. `BASELINE`: base SHA, branch, worktree clean/dirty, expected files.
 2. `CHANGESET`: actual diff file list and one-line rationale per file; no unrelated edits.
 3. `DECISIONS`: exact H/C/A IDs implemented; any gap or alternative requiring human choice.
@@ -206,8 +258,11 @@ Ask for a brief, structured PR response:
 7. `ROLLBACK`: safe revert approach, impact on existing migrations/data.
 8. `LEARNING NOTE`: concise description of algorithm, tradeoffs and failure cases.
 9. `STOP`: ask for human review; never merge, launch next PR, change real publication status, or invent evidence.
+
 **Efficiency:** Codex should NOT re-research LA law or broadly refactor. Supply links/SHAs and a bounded checklist. Reviewer should independently inspect changed code and relevant adjacent contracts rather than trusting agent summary. If tests fail, resolve scoped issue and rerun; no shortcuts that weaken the safety invariants.
+
 ## 13. Gate state at design freeze
+
 - [x] M2 accepted bounded synthetic engineering baseline located; real-source/public NO-GO inherited.
 - [x] M3 design decisions H01–H11 written into this external master pack.
 - [x] Static source/contract audit A-01–A-24 consolidated with limits stated.
@@ -217,4 +272,5 @@ Ask for a brief, structured PR response:
 - [ ] Actual updated documentation CI and PR review complete.
 - [ ] Human explicitly authorizes implementation PR-01.
 - [ ] Production or real-data source acceptance (separate gate; NOT required for synthetic PR-01).
+
 **Decision:** `DOC_ONLY_CORRECTION_READY`; `PR01_IMPLEMENTATION_NOT_AUTHORIZED`; `REAL_SOURCE_ELIGIBILITY_BLOCKED`; `REAL_PUBLICATION_NO_GO`. User+ChatGPT control review and merge. The Master Pack is an external handoff artifact only; committing it or merging draft PR #15 requires separate explicit action.

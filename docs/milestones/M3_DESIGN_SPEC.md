@@ -68,7 +68,7 @@ erDiagram
 
 ## Design decision register
 
-**Approval updates.** The D1-F row records the civil-time design freeze. The human subsequently approved the [civil ceilings](M3_RULE_EVALUATION_CONTRACT.md#d1-f--bounded-normalization) and authorized their synthetic implementation, merged in [PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18). The human also approved the D2 synthetic manifest and scoped directed precedence for [Draft PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20). The [decision log](../context/DECISION_LOG.md) records current scope and approval gates.
+**Approval updates.** The D1-F row records the civil-time design freeze. The human subsequently approved the [civil ceilings](M3_RULE_EVALUATION_CONTRACT.md#d1-f--bounded-normalization) and authorized their synthetic implementation, merged in [PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18). The human also approved the D2 synthetic manifest and scoped directed precedence for [merged PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20). The [decision log](../context/DECISION_LOG.md) records current scope and approval gates.
 
 | ID | Status and decision | Required approval |
 |---|---|---|

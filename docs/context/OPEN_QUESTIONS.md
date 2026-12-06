@@ -2,10 +2,10 @@
 
 ## Before PR-04 and PR-05
 
-1. [CONFIRMED] PR-03 uses one scoped synthetic manifest, a test-owned independent review record and directed exact precedence. Review Draft PR #20 before integration. [D2 and D3](../milestones/M3_DESIGN_SPEC.md#design-decision-register)
+1. [CONFIRMED] PR-03 uses one scoped synthetic manifest, a test-owned independent review record and directed exact precedence. The synthetic implementation and temporary-order follow-up merged in PR #20. [D2 and D3](../milestones/M3_DESIGN_SPEC.md#design-decision-register)
 2. [PLANNED] Approve the first persisted rule-set selection, seal/codec and precision contract. The synthetic manifest currently binds its own vehicle and permit facts. Decide a separate binding for request-specific facts before real use. [Rule contract](../milestones/M3_RULE_EVALUATION_CONTRACT.md) · [Next gate](../milestones/M3_PR_PLAN_AND_GATES.md#pr-03--reviewed-applicability-evidence-and-authority-profiles)
 3. [UNKNOWN] Who approves the vocabulary, evidence mapping and orientation for a first private adapter? Review the separate draft before adopting any shared mapper. Draft PR #19 contains proposals. [Draft](https://github.com/KaiwenMo1/CurbOS/pull/19)
-4. [PLANNED] Before PR-04–06, review exact composite keys, retention and rights revocation generations, authorized readers, minimal audit facts, and safe denied/revoked results. [D4 and sequencing](../milestones/M3_PR_PLAN_AND_GATES.md)
+4. [PLANNED] D4 storage, explicit version selection, role separation, a one-way revocation and exact use-time checks are approved. Confirm the PR-05 integration evidence and review PR-06 audit access and retention before those slices. [D4 and sequencing](../milestones/M3_PR_PLAN_AND_GATES.md)
 
 ## Before private real-data replay or public operation
 

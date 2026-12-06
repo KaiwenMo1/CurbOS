@@ -7,7 +7,7 @@
 | M0 | [PARTIAL] Data feasibility and architecture confirmation. Source metadata and limited CDS evidence exist. Meter join/freshness and field/legal audits remain open. |
 | M1 | [CONFIRMED] Runnable monorepo, HTTP health, dev database, map shell and CI delivered. |
 | M2 | [PARTIAL] Evidence foundation, private approval and release engineering accepted in the demonstrated synthetic scope. Real-source acceptance is blocked and real publication remains NO-GO. |
-| M3 | [PARTIAL] Pure absolute and civil-time synthetic evaluators merged. Reviewed authority and applicability are implemented in Draft PR #20. D4 design follows review. |
+| M3 | [PARTIAL] Pure absolute and civil-time synthetic evaluators merged. Reviewed authority and applicability merged in PR #20. D4 storage is approved for implementation. |
 | M4 | [PLANNED] Routing, shared search and evidence-gated recommendations. Candidate-specific ETA, travel/walk bias and a full-stay legal gate. |
 | M5 | [PLANNED] Durable inbox/outbox, Redis Streams, source-aware observation handling and isolated simulation. |
 | M6 | [PLANNED] WebSocket state notifications with versioning and snapshot reconciliation. |
@@ -16,8 +16,8 @@
 
 ## Next M3 design gates
 
-1. [CONFIRMED] **PR-03**. The human approved a scoped reviewed synthetic manifest and explicit directed precedence. Review the implementation and temporary-order closure follow-up in Draft PR #20. [PR-03 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-03--reviewed-applicability-evidence-and-authority-profiles)
-2. [PLANNED] **PR-04**. After PR-03, decide exact keys, role boundaries and retention before an additive rules migration. [PR-04 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-04--additive-rules-evidence-storage)
+1. [CONFIRMED] **PR-03**. The human approved a scoped reviewed synthetic manifest and explicit directed precedence. PR #20 merged with the temporary-order closure follow-up. [PR-03 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-03--reviewed-applicability-evidence-and-authority-profiles)
+2. [PLANNED] **PR-04**. Implement the authorized additive synthetic storage using exact M2 keys, independent roles and immutable review. Audit retention remains PR-06 scope. [PR-04 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-04--additive-rules-evidence-storage)
 3. [PLANNED] **PR-05**. After PR-04, agree on coherent snapshot loading, version/scope pinning, revocation generations and a current-use recheck. [PR-05 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-05--internal-coherent-evaluation-and-current-use-gate)
 4. [PLANNED] **PR-06**. Approve the private synthetic audit/replay policy and gather scoped acceptance evidence. Keep real-world publication authorization independent. [PR-06 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-06--synthetic-replay-and-release-acceptance-evidence)
 
@@ -25,7 +25,7 @@
 
 ## Proposed parallel private real-data pilot
 
-[PLANNED] Select **3–5 contiguous, individually identified curb faces in the DTLA Historic Core research Area** as a first candidate. Its existing geometry review register is a starting point for sampling. It contains pending candidates, not approved curb placements or a legal boundary. Confirm the exact faces, side and independently reviewed polygon before importing. Include a clear example and a known uncertain policy or geometry case if present. This is a proposed private engineering slice. [DTLA research priority](../research/M0_06_CODE_THE_CURB_DISCOVERY_2026-11-18.md#4-updated-pilot-decision) · [M2 blocker register](../milestones/M2_ACCEPTANCE_REPORT.md#blocker-register)
+[PLANNED] Prepare **3–5 contiguous, individually identified curb faces in the DTLA Historic Core research Area**, the approved candidate geography pending source coverage and authorization. Its existing geometry review register is a starting point for sampling. It contains pending candidates, not approved curb placements or a legal boundary. Confirm the exact faces, side and independently reviewed polygon before importing. Include a clear example and a known uncertain policy or geometry case if present. This is a proposed private engineering slice. [DTLA research priority](../research/M0_06_CODE_THE_CURB_DISCOVERY_2026-11-18.md#4-updated-pilot-decision) · [M2 blocker register](../milestones/M2_ACCEPTANCE_REPORT.md#blocker-register)
 
 | Available evidence | What it supports |
 | --- | --- |
