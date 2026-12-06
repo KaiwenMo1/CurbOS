@@ -209,6 +209,11 @@ if [[ "$mode" != db ]]; then
     cd backend
     unset PGSERVICE PGSERVICEFILE PGOPTIONS
     export CURBOS_API_INTEGRATION=1 PGPASSWORD="$POSTGRES_PASSWORD"
+    if [[ "$mode" == e2e ]]; then
+      export CURBOS_BROWSER_INTEGRATION=1
+    else
+      unset CURBOS_BROWSER_INTEGRATION
+    fi
     CURBOS_TEST_DB_CONTAINER=$("${compose[@]}" ps -q db)
     export CURBOS_TEST_DB_CONTAINER
     export CURBOS_DATABASE_URL="postgres://curbos@$endpoint/curbos?sslmode=disable"
@@ -229,5 +234,11 @@ if [[ "$mode" == e2e ]]; then
   result=0
   wait "$e2e_pid" || result=$?
   e2e_pid=
+  if [[ "$result" == 0 ]]; then
+    node apps/web/tests/private-preview.e2e.mjs &
+    e2e_pid=$!
+    wait "$e2e_pid" || result=$?
+    e2e_pid=
+  fi
   exit "$result"
 fi

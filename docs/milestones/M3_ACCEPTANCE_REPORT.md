@@ -1,10 +1,10 @@
 # M3 acceptance report
 
-Reviewed 2026-12-06 on `m3/pr06-synthetic-replay`, based on `805531d5ea50ec511d16163bf95bf4da1b1228ad` (the PR #23 merge). The PR #23 reviewed head `b1b4523df713f1a53913e7c5e9f7b17ee14b3860` passed both hosted jobs before merge. The [M3 decision register](M3_DESIGN_SPEC.md#design-decision-register), [evaluation contract](M3_RULE_EVALUATION_CONTRACT.md), [test matrix](M3_TEST_MATRIX.md) and [PR plan](M3_PR_PLAN_AND_GATES.md) define the accepted scope.
+Reviewed 2026-12-06 on `m3/pr06-synthetic-replay`, based on `805531d5ea50ec511d16163bf95bf4da1b1228ad` (the PR #23 merge). PR-06 merged as `7e617ccabc9758eadfeae46706a949b25351c073` in [PR #24](https://github.com/KaiwenMo1/CurbOS/pull/24). The PR #23 reviewed head `b1b4523df713f1a53913e7c5e9f7b17ee14b3860` passed both hosted jobs before merge. The [M3 decision register](M3_DESIGN_SPEC.md#design-decision-register), [evaluation contract](M3_RULE_EVALUATION_CONTRACT.md), [test matrix](M3_TEST_MATRIX.md) and [PR plan](M3_PR_PLAN_AND_GATES.md) define the accepted scope.
 
 | Decision | State |
 | --- | --- |
-| Synthetic engineering | **PASS** for the scoped local gates. Milestone acceptance awaits independent review of PR-06 and its hosted evidence. |
+| Synthetic engineering | **ENGINEERING_ACCEPTED** for the demonstrated synthetic scope. Independent review accepted the exact PR-06 head and both hosted jobs passed before merge. |
 | Private real-source technical pilot | **COMPLETE** for the authorized, checksum-pinned CDS capture, QA, analysis and offline source preview. |
 | Private real-source legal evaluation | **BLOCKED**. D5 requires independent review of legal authority, coverage, applicability and the physical curb. |
 | Real public publication and legal claims | **NO-GO**. M2 source acceptance and public authorization remain open. M3 D6 requires a separate decision. |
@@ -18,7 +18,7 @@ Reviewed 2026-12-06 on `m3/pr06-synthetic-replay`, based on `805531d5ea50ec511d1
 | PR-03 · Applicability and authority | [#20](https://github.com/KaiwenMo1/CurbOS/pull/20) · `e3ac5717259d7fdc13b914b47680db668d2ae93c` · [PASS](https://github.com/KaiwenMo1/CurbOS/actions/runs/47593271462) | `make check` · T08–T11, T15–T16, T19, T49–T50, T52 and T54. Reviewed scope, exact validity, conflicting authority, exclusions and negative proof for temporary-order gaps. [Reviewed proof tests](../../backend/internal/regulations/reviewed_test.go) |
 | PR-04 · Evidence persistence | [#22](https://github.com/KaiwenMo1/CurbOS/pull/22) · `265a2542791fd6fe140ac2fefa0052cb40ae797a` · [PASS](https://github.com/KaiwenMo1/CurbOS/actions/runs/47596119344) | `make rules-test` · T51 exact M2 lineage, typed digest round trip, separated roles, immutability and rollback in disposable PostgreSQL. [Storage tests](../../backend/internal/discovery/rule_storage_test.go) |
 | PR-05 · Internal coherent evaluation | [#23](https://github.com/KaiwenMo1/CurbOS/pull/23) · `805531d5ea50ec511d16163bf95bf4da1b1228ad` · [PASS](https://github.com/KaiwenMo1/CurbOS/actions/runs/47616146552) | `make e2e-test` · T17, T38–T39 and T41–T43 cover rollback and interleaved pointer switches, withdrawal, exact rights and review recheck, malformed bindings, cancellation and dependency failure. [Integration tests](../../backend/internal/discovery/rule_evaluation_test.go) |
-| PR-06 · Historical synthetic audit | Pending review on `m3/pr06-synthetic-replay` | `make e2e-test` · T40 repeats exact permitted and prohibited synthetic stays after scope withdrawal. Wrong role, altered inputs, changed evidence and revoked source rights return safe unavailability with no references. [Replay implementation](../../backend/internal/platform/postgres/ruleevidence/replay.go) · [T40](../../backend/internal/discovery/rule_evaluation_test.go) |
+| PR-06 · Historical synthetic audit | [#24](https://github.com/KaiwenMo1/CurbOS/pull/24) · `7e617ccabc9758eadfeae46706a949b25351c073` · [Reviewed head CI PASS](https://github.com/KaiwenMo1/CurbOS/actions/runs/47618284844) · [Merged main CI PASS](https://github.com/KaiwenMo1/CurbOS/actions/runs/47618915427) | `make e2e-test` · T40 repeats exact permitted and prohibited synthetic stays after scope withdrawal. Wrong role, altered inputs, changed evidence and revoked source rights return safe unavailability with no references. [Replay implementation](../../backend/internal/platform/postgres/ruleevidence/replay.go) · [T40](../../backend/internal/discovery/rule_evaluation_test.go) |
 
 | Command | Observed result |
 | --- | --- |
@@ -27,7 +27,7 @@ Reviewed 2026-12-06 on `m3/pr06-synthetic-replay`, based on `805531d5ea50ec511d1
 | `make api-test` and `make e2e-test` | **PASS**. Live Go/PostgreSQL release and authorization tests, T40, ordinary Chromium readiness/Discovery through Vite and tested recovery. Chromium source-evidence rendering used an isolated synthetic response fixture. |
 | `make cds-lint` and `make cds-test` | **PASS**. 74 synthetic tests. |
 | `bash db/goose.sh validate`, `cd backend && go mod verify`, shell syntax, Actionlint and whitespace | **PASS**. Migration files 00001–00008 retain their previous bytes. |
-| Positive Chromium feature rendering from a real synthetic PostGIS release through the API (M2 T19) | **NOT ASSESSED** as a composed path. Positive browser rendering and database/API retrieval have separate evidence. [M2 exceptions](M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
+| Positive Chromium feature rendering from a real synthetic PostGIS release through the API (M2 T19) | **NOT ASSESSED** at M3 closeout. The later M4-A local run verifies the composed path. [Current evidence](../context/DEVELOPMENT_STATUS.md#m4-a-private-source-evidence-map) [M2 exceptions](M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
 | Browser compatibility beyond Chromium, production migration/replay, performance or real legal outcomes | **NOT RUN**. |
 
 ## Audit use and rollback

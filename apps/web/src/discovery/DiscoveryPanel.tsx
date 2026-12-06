@@ -1,5 +1,6 @@
 import { useId, useRef } from 'react'
 import type { useDiscovery } from './useDiscovery'
+import { SourceEvidenceDetails } from './SourceEvidenceDetails'
 
 type Discovery = ReturnType<typeof useDiscovery>
 type View = Discovery['view']
@@ -69,29 +70,8 @@ export function DiscoveryPanel({ discovery }: { discovery: Discovery }) {
             {detail.error.kind === 'TIMEOUT' ? 'Source detail request timed out.' : 'Source details are unavailable.'}
           </p>}
           {detail && 'detail' in detail && (
-            <>
-              <dl>
-                <dt>Publisher</dt><dd>{detail.detail.feature.properties.publisher}</dd>
-                <dt>Source Zone ID</dt><dd>{detail.detail.feature.id}</dd>
-                <dt>Source as of</dt><dd>{detail.detail.feature.properties.sourceAsOf ?? 'Unknown'}</dd>
-                <dt>Geometry provenance</dt><dd>{detail.detail.feature.properties.geometryEvidence}</dd>
-                <dt>Curb placement</dt><dd>{detail.detail.feature.properties.placement}</dd>
-                <dt>Street side</dt><dd>{detail.detail.feature.properties.side}</dd>
-                <dt>Road reference</dt><dd>{detail.detail.feature.properties.roadReference ?? 'Unknown'}</dd>
-                <dt>Policy reference status</dt><dd>{detail.detail.feature.properties.policyStatus}</dd>
-                <dt>Parking legality</dt><dd>{detail.detail.feature.properties.legality}</dd>
-                <dt>Occupancy</dt><dd>{detail.detail.feature.properties.occupancy}</dd>
-                <dt>Availability</dt><dd>{detail.detail.feature.properties.availability}</dd>
-              </dl>
-              {detail.detail.policies.length > 0 && <>
-                <h4>Source Policy references</h4>
-                <ul>{detail.detail.policies.map(({ id, position }) => <li key={`${id}:${position}`}>{id}</li>)}</ul>
-              </>}
-              {detail.detail.feature.properties.qaCodes.length > 0 && <>
-                <h4>Source evidence warnings</h4>
-                <ul>{detail.detail.feature.properties.qaCodes.map((code) => <li key={code}>{code}</li>)}</ul>
-              </>}
-            </>
+            <SourceEvidenceDetails id={detail.detail.feature.id} {...detail.detail.feature.properties}
+              policyIds={detail.detail.policies.map(({ id }) => id)} />
           )}
         </section>
       )}

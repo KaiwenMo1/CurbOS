@@ -1,16 +1,16 @@
 # Development status
 
-**Reconciled 2026-12-06** on the PR-06 branch from main `805531d5ea50ec511d16163bf95bf4da1b1228ad` after PR #23 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/805531d5ea50ec511d16163bf95bf4da1b1228ad)
+**Reconciled 2026-12-06** on the M4-A branch from main `7e617ccabc9758eadfeae46706a949b25351c073` after PR #24 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/7e617ccabc9758eadfeae46706a949b25351c073)
 
 | Status | Capability and evidence |
 | --- | --- |
 | Implemented | [CONFIRMED] M1 PRs #1–#5 merged, local foundation and ordinary browser-to-Go-to-PostGIS readiness. Map redesign #6 merged at `fa05138`. [M1 evidence](../../tracking/PROJECT_STATE.md) · [Workspace redesign](https://github.com/KaiwenMo1/CurbOS/pull/6) |
 | Implemented, bounded synthetic evidence | [CONFIRMED] M2 PRs #7–#13 merged. PR #14 formalized engineering acceptance. Capture, validation, publication guard, Discovery and readiness tools exist. `ENGINEERING_ACCEPTED` has acceptance exceptions. [M2 work items and exact merged evidence](../milestones/M2_ACCEPTANCE_REPORT.md#seven-approved-work-items-and-merged-evidence) · [Closeout](https://github.com/KaiwenMo1/CurbOS/pull/14) |
 | Implemented, synthetic only | [CONFIRMED] M3 design #15 merged `296c815`. PR-01 #16 merged `55c1a60`, including interval-relevant permit citations. Civil-time design #17 merged `bd00b42`. PR-02 #18 merged `75da062`, including final calendar removal/replacement provenance fix from `231aa3d`. [M3 design](https://github.com/KaiwenMo1/CurbOS/pull/15) · [Absolute core](https://github.com/KaiwenMo1/CurbOS/pull/16) · [Civil design](https://github.com/KaiwenMo1/CurbOS/pull/17) · [Civil implementation](https://github.com/KaiwenMo1/CurbOS/pull/18) |
-| Partial or blocked | [PARTIAL] Discovery layers can render test evidence and pin details. Real-source public serving and legal eligibility remain blocked. The original live positive Chromium-to-PostGIS render is unassessed as a composed run. [Acceptance exceptions](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
+| Partial or blocked | [PARTIAL] Discovery layers can render test evidence and pin details. Real-source public serving and legal eligibility remain blocked. The live synthetic PostGIS-to-Chromium feature path passed on the M4-A review branch. [Acceptance exceptions](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
 | Archived research | [CONFIRMED] PR #19 was closed without merge. Branch `spike/city-adapter-reuse` retains `ae1a3a717fa53b307bfc12a1e4b1c96ddb965ff8` and the two-profile synthetic experiment. [Closed PR](https://github.com/KaiwenMo1/CurbOS/pull/19) · [Draft CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/45068264390) |
 | Merged, synthetic only | [CONFIRMED] M3 PR-03 in merged PR #20 implements reviewed synthetic manifests, directed precedence, exclusions and tracked temporary-order freshness. The follow-up was pushed at `b610848a5b78dfc203cf3ca4a333241e683efd99`. Local focused regression, Go tests and race tests, and `make check` passed for that head. Both hosted CI jobs passed. [Merged PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20) · [Exact-head CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47593271462) |
-| Next gates | [PARTIAL] PR-04 storage and PR-05 internal integration merged. PR-06 synthetic replay passed local gates and awaits independent review. The private technical pilot completed capture, geometry QA, wider profiling and an offline preview. D5 private legal evaluation and D6 public authorization remain open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Roadmap](ROADMAP.md) |
+| Next gates | [PARTIAL] PR-04 storage and PR-05 internal integration merged. PR-06 synthetic replay passed local and hosted gates and merged. The private technical pilot completed capture, geometry QA, wider profiling and an offline preview. D5 private legal evaluation and D6 public authorization remain open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Roadmap](ROADMAP.md) |
 | Known broken behavior | [UNKNOWN] No baseline runtime failure was reproduced in the recovery checks. This is bounded validation. [Known limitations](KNOWN_ISSUES.md) |
 | Off-repository or unassessed | [UNKNOWN] Any production deployment, production migration application or operator approval, legal coverage, or performance beyond the recorded tests. [Open questions](OPEN_QUESTIONS.md) |
 
@@ -33,7 +33,11 @@
 
 ## PR-06 synthetic audit replay
 
-[PARTIAL] Review branch `m3/pr06-synthetic-replay` adds migration `00009`, a narrowly granted audit read, an internal receipt and replay, and T40. `make check`, `make db-test`, `make rules-test`, `make api-test`, `make e2e-test`, `make cds-lint` and `make cds-test` passed locally. The real-source technical pilot and the legal/publication gates have separate dispositions. [Exact scope and validation](../milestones/M3_ACCEPTANCE_REPORT.md)
+[CONFIRMED] Merged PR #24 includes migration `00009`, a narrowly granted audit read, an internal receipt and replay, and T40. `make check`, `make db-test`, `make rules-test`, `make api-test`, `make e2e-test`, `make cds-lint` and `make cds-test` passed locally. The real-source technical pilot and the legal/publication gates have separate dispositions. [Exact scope and validation](../milestones/M3_ACCEPTANCE_REPORT.md)
+
+## M4-A private source evidence map
+
+[PARTIAL] The loopback launcher renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-B through M4-D remain planned. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
 
 ## Historical recovery checks
 
