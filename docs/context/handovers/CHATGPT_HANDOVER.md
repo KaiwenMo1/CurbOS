@@ -8,7 +8,7 @@ Use this document to start a new conversation about CurbOS product design, engin
 
 [CONFIRMED] The local web/Go/PostGIS stack runs and exposes readiness plus ordinary no-release Discovery. The M2 private Python/DB workflow is engineered for immutable capture, validated staging and atomic release lifecycle with synthetic-only activation. M2 engineering acceptance has recorded exceptions. Real-source acceptance remains blocked and public publication remains NO-GO. [M2 acceptance](../../milestones/M2_ACCEPTANCE_REPORT.md)
 
-[PARTIAL] M3 absolute and pinned civil-time evaluators are merged as isolated synthetic Go packages. Reviewed authority, applicability and coverage were approved for synthetic use and merged in PR #20. The human approved the D4 storage design and authorized PR-04 implementation. Draft PR #19 separately explores reuse across cities without replacing the evaluator. [Current history](../DEVELOPMENT_STATUS.md) · [Open questions](../OPEN_QUESTIONS.md)
+[PARTIAL] M3 absolute and pinned civil-time evaluators are merged as isolated synthetic Go packages. Reviewed authority, applicability and coverage were approved for synthetic use and merged in PR #20. PR #22 merged D4 storage and PR-05 implements internal evaluation on its review branch. Closed PR #19 preserves the exploratory city-reuse research. [Current history](../DEVELOPMENT_STATUS.md) · [Open questions](../OPEN_QUESTIONS.md)
 
 ## How to continue the design discussion
 

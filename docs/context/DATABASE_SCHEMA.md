@@ -67,4 +67,4 @@ Run `make rules-test` on a local Docker engine for T51. It applies Goose from ze
 
 **Acceptance.** PR-04 owns T51. PR-05 owns T17, T38–T39 and T41–T43. Synchronize an ordinary switch, rollback, withdrawal, source-rights revocation and review revocation between load and emit. Assert snapshot consistency, suppression and safe dependency/cancellation failures. Keep the synthetic gate separate and retain M2 Discovery regressions. [Test matrix](../milestones/M3_TEST_MATRIX.md)
 
-**Remaining gates.** PR-05 must demonstrate coherent load and current-use checks. PR-06 audit retention and real-source authorizations remain separate decisions.
+**Implementation.** Migration `00008` exposes the synthetic-only read gate. PR-05 tests coherent load and current-use checks on disposable PostgreSQL. PR-06 audit retention and real-source legal authorization remain separate decisions. [Migration](../../db/migrations/00008_m3_internal_evaluation.sql) · [Integration tests](../../backend/internal/discovery/rule_evaluation_test.go)

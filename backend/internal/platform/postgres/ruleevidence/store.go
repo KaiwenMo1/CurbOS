@@ -17,6 +17,8 @@ type Identity struct {
 	ID, Scope, Release, Batch, Zone string
 }
 
+const exactUTC = "2006-01-02T15:04:05.000000000Z"
+
 // StoreV1 requires the exact ordered Go JSON representation. The
 // equality check rejects duplicate or mis-cased fields and time strings that
 // the standard decoder would otherwise silently normalize.
@@ -48,6 +50,10 @@ func ReadManifestV1(ctx context.Context, reader *pgxpool.Pool, id string, expect
 	if err := reader.QueryRow(ctx, query, id).Scan(&payload, &digest); err != nil {
 		return regulations.ReviewManifest{}, err
 	}
+	return decodeManifestPin(payload, digest, expected)
+}
+
+func decodeManifestPin(payload []byte, digest string, expected [32]byte) (regulations.ReviewManifest, error) {
 	manifest, err := regulations.DecodeReviewManifestV1(payload)
 	if err != nil {
 		return regulations.ReviewManifest{}, err
@@ -69,7 +75,6 @@ func AttestV1(ctx context.Context, reviewer *pgxpool.Pool, reviewID, ruleSetID s
 	if _, err := ReadManifestV1(ctx, reviewer, ruleSetID, digest); err != nil {
 		return err
 	}
-	const exactUTC = "2006-01-02T15:04:05.000000000Z"
 	_, err := reviewer.Exec(ctx, `SELECT rules.attest_rule_set_v1($1, $2, $3, $4, $5)`,
 		reviewID, ruleSetID, hex.EncodeToString(digest[:]), start.Format(exactUTC), end.Format(exactUTC))
 	return err
