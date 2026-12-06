@@ -55,6 +55,7 @@ type Evaluation struct {
 	LoadedSnapshotAt time.Time
 	AtLoad           *AuthorizationObservation
 	Authorization    *AuthorizationObservation
+	Receipt          *ReplayReceipt
 }
 
 type observationRow struct {
@@ -148,6 +149,14 @@ func Evaluate(ctx context.Context, reader *pgxpool.Pool, request EvaluationReque
 	loadedAt, authorizedAt := pin.observation(), current.observation()
 	out.LoadedSnapshotAt = pin.snapshotAt.UTC()
 	out.AtLoad, out.Authorization = &loadedAt, &authorizedAt
+	request.Input.AssessAt = assessed
+	request.Input.Stay.Start = request.Input.Stay.Start.UTC()
+	request.Input.Stay.End = request.Input.Stay.End.UTC()
+	out.Receipt = &ReplayReceipt{
+		Version: replayVersion, Request: request, ActivationVersion: authorizedAt.ActivationVersion,
+		AuthorizedAt: authorizedAt.ObservedAt, EvidenceSHA256: bindingDigest(pin.Binding),
+	}
+	out.Receipt.ResultSHA256 = out.Receipt.resultDigest(decision)
 	return out
 }
 

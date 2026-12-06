@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -204,6 +205,8 @@ func TestT17T38T39T41T43InternalEvaluation(t *testing.T) {
 		assertStorageSQLState(t, err, "42501")
 	})
 
+	permitted := ruleevidence.Evaluate(ctx, reader, aRequest)
+	original := ruleevidence.Evaluate(ctx, reader, bRequest)
 	t.Run("T39 scope withdrawal suppresses historical B then T41 denies reload", func(t *testing.T) {
 		result := interleaveEvaluation(t, reader, bRequest, false, func(_ context.CancelFunc, _ uint32) {
 			change(t, operator, a.scope, nil, 3, "WITHDRAW")
@@ -213,6 +216,78 @@ func TestT17T38T39T41T43InternalEvaluation(t *testing.T) {
 			assertUnavailableEvaluation(t, ruleevidence.Evaluate(t.Context(), reader, request),
 				regulations.Complete, ruleevidence.NoEligibleRelease)
 		}
+	})
+
+	t.Run("T40 authorized historical replay and safe denials", func(t *testing.T) {
+		assertAuthorizedEvaluation(t, original, bRequest, regulations.Prohibited, 3, 3, false)
+		if original.Receipt == nil {
+			t.Fatal("missing minimal synthetic receipt")
+		}
+		receipt := *original.Receipt
+		auditor := testLogin(t, admin, "eval_auditor", "curbos_rule_auditor")
+		execSQL(t, revoker, `SELECT rules.revoke_rule_review($1)`, bRequest.ReviewID)
+
+		assertDenied := func(got ruleevidence.ReplayResult) {
+			t.Helper()
+			if got.Purpose != ruleevidence.HistoricalSyntheticAudit || got.CurrentUseEligible ||
+				got.Version != nil || !got.AssessmentAt.IsZero() || !got.OriginalAuthorizedAt.IsZero() ||
+				!got.AuditRightsObservedAt.IsZero() {
+				t.Fatalf("unexpected denied audit metadata: %+v", got)
+			}
+			assertUnavailableEvaluation(t, ruleevidence.Evaluation{Result: got.Result},
+				regulations.Failed, ruleevidence.AuditReplayUnavailable)
+		}
+		assertDenied(ruleevidence.Replay(t.Context(), nil, receipt))
+		assertDenied(ruleevidence.Replay(t.Context(), reader, receipt))
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		assertDenied(ruleevidence.Replay(canceled, auditor, receipt))
+		_, err := auditor.Exec(t.Context(), `SELECT manifest FROM rules.rule_set_version`)
+		assertStorageSQLState(t, err, "42501")
+
+		assertAuthorizedEvaluation(t, permitted, aRequest, regulations.Permitted, 3, 3, true)
+		if permitted.Receipt == nil {
+			t.Fatal("missing authorized permission receipt")
+		}
+		historicalPermission := ruleevidence.Replay(t.Context(), auditor, *permitted.Receipt)
+		if historicalPermission.CurrentUseEligible || historicalPermission.Purpose != ruleevidence.HistoricalSyntheticAudit ||
+			!reflect.DeepEqual(historicalPermission.Result, permitted.Result) {
+			t.Fatalf("historical permission replay changed the original proof: %+v", historicalPermission)
+		}
+
+		for range 2 {
+			got := ruleevidence.Replay(t.Context(), auditor, receipt)
+			if got.Purpose != ruleevidence.HistoricalSyntheticAudit || got.CurrentUseEligible ||
+				got.Version == nil || *got.Version != *original.Version ||
+				!got.AssessmentAt.Equal(original.AssessmentAt) ||
+				!got.OriginalAuthorizedAt.Equal(original.AuthorizationObservedAt) ||
+				got.AuditRightsObservedAt.Before(got.OriginalAuthorizedAt) ||
+				!reflect.DeepEqual(got.Result, original.Result) {
+				t.Fatalf("historical result did not reproduce original proof: %+v", got)
+			}
+		}
+		assertUnavailableEvaluation(t, ruleevidence.Evaluate(t.Context(), reader, bRequest),
+			regulations.Complete, ruleevidence.NoEligibleRelease)
+		for _, mutate := range []func(*ruleevidence.ReplayReceipt){
+			func(r *ruleevidence.ReplayReceipt) { r.Request.ReviewID = aRequest.ReviewID },
+			func(r *ruleevidence.ReplayReceipt) { r.Request.Input.Stay.End = r.Request.Input.Stay.End.Add(-1) },
+			func(r *ruleevidence.ReplayReceipt) { r.Request.Input.AssessAt = r.Request.Input.AssessAt.Add(1) },
+			func(r *ruleevidence.ReplayReceipt) { r.EvidenceSHA256[0] ^= 1 },
+			func(r *ruleevidence.ReplayReceipt) { r.ActivationVersion += 100 },
+		} {
+			bad := receipt
+			mutate(&bad)
+			assertDenied(ruleevidence.Replay(t.Context(), auditor, bad))
+		}
+
+		execSQL(t, admin, `ALTER TABLE rules.rule_set_evidence DISABLE TRIGGER immutable_row`)
+		execSQL(t, admin, `UPDATE rules.rule_set_evidence SET record_locator='changed' WHERE rule_set_id=$1`, bRequest.ID)
+		assertDenied(ruleevidence.Replay(t.Context(), auditor, receipt))
+		execSQL(t, admin, `UPDATE rules.rule_set_evidence SET record_locator='policies:0' WHERE rule_set_id=$1`, bRequest.ID)
+		execSQL(t, admin, `ALTER TABLE rules.rule_set_evidence ENABLE TRIGGER immutable_row`)
+
+		execSQL(t, admin, `UPDATE sources.source_dataset SET rights_status = 'WITHDRAWN' WHERE dataset_id = $1`, b.datasetID)
+		assertDenied(ruleevidence.Replay(t.Context(), auditor, receipt))
 	})
 }
 
@@ -314,7 +389,7 @@ func assertUnavailableEvaluation(
 	if got.Result.Status != status || got.Result.Legal != regulations.Unknown ||
 		len(got.Result.Reasons) != 1 || got.Result.Reasons[0] != reason ||
 		len(got.Result.Intervals) != 0 || got.Result.Review != nil || got.Result.CalendarEvidence != nil ||
-		got.Version != nil || got.AtLoad != nil || got.Authorization != nil || !got.LoadedSnapshotAt.IsZero() {
+		got.Version != nil || got.AtLoad != nil || got.Authorization != nil || !got.LoadedSnapshotAt.IsZero() || got.Receipt != nil {
 		t.Fatalf("unexpected or unredacted result %+v", got)
 	}
 }
