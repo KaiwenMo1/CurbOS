@@ -212,7 +212,7 @@ if [[ "$mode" != db ]]; then
     CURBOS_TEST_DB_CONTAINER=$("${compose[@]}" ps -q db)
     export CURBOS_TEST_DB_CONTAINER
     export CURBOS_DATABASE_URL="postgres://curbos@$endpoint/curbos?sslmode=disable"
-    go test -race -count=1 -v -run '^TestDiscoveryIntegration$' ./internal/discovery
+    go test -race -count=1 -v -run '^(TestDiscoveryIntegration|TestT17T38T39T41T43InternalEvaluation)$' ./internal/discovery
   )
 fi
 

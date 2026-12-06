@@ -40,8 +40,8 @@
 
 ## PR-05 — Internal coherent evaluation and current-use gate
 
-- **Objective and code area.** Add one internal application use case after review of package names, proposed under `backend/internal/regulations/evaluation`, with a pgx adapter under `backend/internal/platform/postgres`. Load the exact eligible synthetic snapshot, evaluate it and recheck authorization before returning a live internal result. Keep testing entry points private under `backend/internal` and `tests/db`.
-- **Prerequisite.** Merged PR-04. Agree on D4 snapshot isolation, eligible historical pin rules, revocation generation, role boundaries, sanitized failure behavior and deterministic interleaving harness.
+- **Objective and code area.** Add one internal use case to the existing pgx `backend/internal/platform/postgres/ruleevidence` boundary and one private SQL read gate. Load the exact eligible synthetic snapshot, evaluate it and recheck authorization before returning a live internal result. Keep testing entry points private under `backend/internal` and `tests/db`.
+- **Prerequisite.** Merged PR-04 at `265a254` and the approved D4 version selection, read isolation and current-use gate.
 - **Non-goals.** New public or admin routes, synthetic runtime switches, public eligibility, M2 API rework and activation privileges.
 - **Tests and evidence gate.** T17, T38–T39 and T41–T43 in disposable PostgreSQL with explicit synchronization around load and recheck. Assert permissions, cancellation, cross-release rejection, retained snapshot identity and whole-stay `UNKNOWN` with no restricted references after revocation. Run `make api-test`, `make cds-test` and `make check`.
 - **Risk and rollback.** A pointer switch may cause mixed reads or a revoked conclusion. Verify both the immutable snapshot and fresh serving eligibility and document the recheck's observation boundary. Remove the unexposed use-case hookup and leave retained evidence intact.
