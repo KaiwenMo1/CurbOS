@@ -1,6 +1,6 @@
 # CurbOS Project State
 
-Updated 2026-12-05.
+Updated 2026-12-06.
 
 - **Milestone** M2 engineering closeout at main `646e2454c0c34655bad9962cd273c6a2860270b5`. `ENGINEERING_ACCEPTED` for the bounded merged slice. `REAL_SOURCE_ACCEPTANCE_BLOCKED` and `REAL_PUBLICATION_NO_GO`. M1 foundation merged. [M2 acceptance report](../docs/milestones/M2_ACCEPTANCE_REPORT.md)
 - **PR-01** Merged in [PR #1](https://github.com/KaiwenMo1/CurbOS/pull/1) as `d023604`. [PR CI passed](https://github.com/KaiwenMo1/CurbOS/actions/runs/44622343482).
@@ -18,7 +18,9 @@ Updated 2026-12-05.
 - **M2 acceptance exceptions** Historical archive regression, rights/attribution and reviewer verification, per-record QA dispositions, field placement and scope approval, production authorization, and real withdrawal rehearsal remain open. Live synthetic Go/PostGIS reads and Chromium feature rendering were verified separately. The original composed browser-to-PostGIS feature test remains `NOT_ASSESSED`. [Acceptance evidence](../docs/milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) · [Blocker register](../docs/milestones/M2_ACCEPTANCE_REPORT.md#blocker-register)
 - **M3 PR-01 and PR-02** Merged in [PR #16](https://github.com/KaiwenMo1/CurbOS/pull/16) at `55c1a60` and [PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18) at `75da062`. The pure Go evaluator supports exact absolute intervals and pinned synthetic civil-time normalization.
 - **M3 PR-03** The reviewed-synthetic evaluator merged in [PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20) at `e3ac571`. The recovered context and verified original Master Pack merged in [PR #21](https://github.com/KaiwenMo1/CurbOS/pull/21) at `5e5e3cd`. It binds fixture evidence, applicability and scoped precedence to the shared exact interval evaluator. The regulation matrix, race tests and `make check` passed locally. [PR-03 contract](../docs/milestones/M3_RULE_EVALUATION_CONTRACT.md#pr-03-reviewed-synthetic-entry-point)
-- **Next engineering action** Review the PR-05 internal evaluation and current-use checks on `m3/pr05-internal-evaluation`. [PR #22](https://github.com/KaiwenMo1/CurbOS/pull/22) merged PR-04 storage. The authorized private technical pilot completed with three excluded source segments. Verified legal evaluation and public authorization remain separately gated. [M3 PR plan](../docs/milestones/M3_PR_PLAN_AND_GATES.md)
+- **M3 PR-04 and PR-05** [PR #22](https://github.com/KaiwenMo1/CurbOS/pull/22) merged synthetic rule evidence storage. [PR #23](https://github.com/KaiwenMo1/CurbOS/pull/23) merged the coherent internal evaluator and current-use recheck as `805531d5ea50ec511d16163bf95bf4da1b1228ad`. Both reviewed-head hosted jobs passed.
+- **M3 PR-06** Synthetic replay and T40 passed locally on `m3/pr06-synthetic-replay`. Milestone engineering acceptance awaits independent review. The authorized private technical pilot and dataset profiling completed. Real legal evaluation is blocked and real public release remains NO-GO. [M3 acceptance report](../docs/milestones/M3_ACCEPTANCE_REPORT.md)
+- **Next engineering action** Review PR-06, then authorize a bounded M4 Discovery slice and a private map integration. Review of real legal evidence proceeds independently. [Roadmap](../docs/context/ROADMAP.md#next-m4-engineering-slice)
 
 ## M1 acceptance evidence
 

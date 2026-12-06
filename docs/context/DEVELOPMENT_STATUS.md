@@ -1,6 +1,6 @@
 # Development status
 
-**Reconciled 2026-12-05** at `origin/main` `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. This was the initial recovery baseline. The subsequent PR #20 merge advanced main to `e3ac5717259d7fdc13b914b47680db668d2ae93c`. [Baseline tree](https://github.com/KaiwenMo1/CurbOS/tree/75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f)
+**Reconciled 2026-12-06** on the PR-06 branch from main `805531d5ea50ec511d16163bf95bf4da1b1228ad` after PR #23 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/805531d5ea50ec511d16163bf95bf4da1b1228ad)
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -10,9 +10,9 @@
 | Partial or blocked | [PARTIAL] Discovery layers can render test evidence and pin details. Real-source public serving and legal eligibility remain blocked. The original live positive Chromium-to-PostGIS render is unassessed as a composed run. [Acceptance exceptions](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) |
 | Archived research | [CONFIRMED] PR #19 was closed without merge. Branch `spike/city-adapter-reuse` retains `ae1a3a717fa53b307bfc12a1e4b1c96ddb965ff8` and the two-profile synthetic experiment. [Closed PR](https://github.com/KaiwenMo1/CurbOS/pull/19) · [Draft CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/45068264390) |
 | Merged, synthetic only | [CONFIRMED] M3 PR-03 in merged PR #20 implements reviewed synthetic manifests, directed precedence, exclusions and tracked temporary-order freshness. The follow-up was pushed at `b610848a5b78dfc203cf3ca4a333241e683efd99`. Local focused regression, Go tests and race tests, and `make check` passed for that head. Both hosted CI jobs passed. [Merged PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20) · [Exact-head CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47593271462) |
-| Next gates | [PLANNED] PR-04 storage merged in PR #22. The PR-05 internal integration is on `m3/pr05-internal-evaluation` for review. PR-06 replay remains separate. The authorized Historic Core pilot completed private capture and geometry QA for three source-reported segments. M4–M8 remain roadmap. [Gates](../milestones/M3_PR_PLAN_AND_GATES.md) · [Roadmap](ROADMAP.md) |
+| Next gates | [PARTIAL] PR-04 storage and PR-05 internal integration merged. PR-06 synthetic replay passed local gates and awaits independent review. The private technical pilot completed capture, geometry QA, wider profiling and an offline preview. D5 private legal evaluation and D6 public authorization remain open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Roadmap](ROADMAP.md) |
 | Known broken behavior | [UNKNOWN] No baseline runtime failure was reproduced in the recovery checks. This is bounded validation. [Known limitations](KNOWN_ISSUES.md) |
-| Off-repository or unassessed | [UNKNOWN] Any production deployment, migration application, actual rights/operator approval, current empirical dataset quality, policy coverage, or performance beyond the recorded tests. [Open questions](OPEN_QUESTIONS.md) |
+| Off-repository or unassessed | [UNKNOWN] Any production deployment, production migration application or operator approval, legal coverage, or performance beyond the recorded tests. [Open questions](OPEN_QUESTIONS.md) |
 
 ## PR-04 synthetic rule storage
 
@@ -29,9 +29,13 @@
 
 ## PR-05 internal evaluation
 
-[CONFIRMED] The review branch adds migration `00008`, a bounded synthetic loader and a separate use-time authorization statement. Local `make api-test` and `make e2e-test` passed T17, T38–T39 and T41–T43 with deterministic database interleavings, geometry and evidence mismatch rejection, exact review validity, cancellation and database failures. `make check`, `make rules-test`, `make cds-lint` and all 74 `make cds-test` cases passed. Keep the migration and proof path private. [D4 contract](../milestones/M3_RULE_EVALUATION_CONTRACT.md#snapshot-current-use-and-replay) · [Private pilot findings](ROADMAP.md#proposed-parallel-private-real-data-pilot)
+[CONFIRMED] PR #23 merged migration `00008`, a bounded synthetic loader and a separate use-time authorization statement. Local `make api-test` and `make e2e-test` passed T17, T38–T39 and T41–T43 with deterministic database interleavings, geometry and evidence mismatch rejection, exact review validity, cancellation and database failures. `make check`, `make rules-test`, `make cds-lint` and all 74 `make cds-test` cases passed. Both hosted jobs passed on the reviewed head. The proof path is available only internally. [Merged PR #23](https://github.com/KaiwenMo1/CurbOS/pull/23) · [Exact-head CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47616146552) [D4 contract](../milestones/M3_RULE_EVALUATION_CONTRACT.md#snapshot-current-use-and-replay) · [Private pilot findings](ROADMAP.md#proposed-parallel-private-real-data-pilot)
 
-## Verification evidence
+## PR-06 synthetic audit replay
+
+[PARTIAL] Review branch `m3/pr06-synthetic-replay` adds migration `00009`, a narrowly granted audit read, an internal receipt and replay, and T40. `make check`, `make db-test`, `make rules-test`, `make api-test`, `make e2e-test`, `make cds-lint` and `make cds-test` passed locally. The real-source technical pilot and the legal/publication gates have separate dispositions. [Exact scope and validation](../milestones/M3_ACCEPTANCE_REPORT.md)
+
+## Historical recovery checks
 
 | Check | Result |
 | --- | --- |
