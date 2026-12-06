@@ -8,7 +8,7 @@
 | M1 | [CONFIRMED] Runnable monorepo, HTTP health, dev database, map shell and CI delivered. |
 | M2 | [PARTIAL] Evidence foundation, private approval and release engineering accepted in the demonstrated synthetic scope. Real-source acceptance is blocked and real publication remains NO-GO. |
 | M3 | [CONFIRMED] Synthetic engineering accepted through PR #24. The authorized private technical pilot completed. Real legal evaluation remains blocked and public use remains NO-GO. |
-| M4 | [PARTIAL] M4-A private map awaits review. Shared search, routing and evidence-gated recommendations remain subsequent slices. |
+| M4 | [PARTIAL] M4-A private map merged. M4-B shared destination search awaits review. Routing and evidence-gated ranking remain subsequent slices. |
 | M5 | [PLANNED] Durable inbox/outbox, Redis Streams, source-aware observation handling and isolated simulation. |
 | M6 | [PLANNED] WebSocket state notifications with versioning and snapshot reconciliation. |
 | M7 | [PLANNED] Private parking sessions and separately consented community evidence. |
@@ -46,7 +46,7 @@
 
 ## Minimal private map integration
 
-[PARTIAL] M4-A reuses the shared MapLibre canvas and Discovery evidence details from a separate loopback entry. The in-memory file picker accepts a bounded GeoJSON collection with original and conditional QA, artifact digests and attribution. The source map shows the three owner-authorized regression segments and four comparison Zones in the local pilot. The private map keeps legal eligibility `UNKNOWN` and retains the explicit CRS assumption. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md)
+[CONFIRMED] Merged M4-A reuses the shared MapLibre canvas and Discovery evidence details from a separate loopback entry. The in-memory file picker accepts a bounded GeoJSON collection with original and conditional QA, artifact digests and attribution. The source map shows the three owner-authorized regression segments and four comparison Zones in the local pilot. The private map keeps legal eligibility `UNKNOWN` and retains the explicit CRS assumption. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md)
 
 ## Source mapping after the pilot
 
@@ -58,6 +58,6 @@
 
 ## Next M4 engineering slice
 
-[PLANNED] M4-B can start with a map-picked destination and one shared Go use case for Going Home and Going Out. Pass journey defaults as configuration. Use indexed PostGIS `ST_DWithin` on one authorized snapshot, expand radius only up to a configured maximum, cap the results, and order by approximate distance with stable Zone-ID ties. Return the searched radius, evidence gaps, and explicit unknowns for the separate legal, cost, fit, occupancy and arrival dimensions. The first tests can reuse the existing disposable synthetic release path. Before enabling real results, confirm the authorized private PostGIS corpus and access boundary for destination queries. The seven-Zone browser file picker itself grants no serving authorization. [Discovery model](../../backend/internal/discovery/model.go) · [Architecture roadmap](../core/ARCHITECTURE_BASELINE_v1.0.md#9-release-milestones-plan-only)
+[PARTIAL] M4-B exercises one private indexed PostGIS search over a digest-pinned corpus. The owner-authorized Historic Core run starts from map-picked coordinates and uses configurable journey defaults. The read-only query keeps radius expansion and stable distance ordering within one snapshot. The ordinary serving gate stays separate. [Private search runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
 
-[PLANNED] M4-C adds replaceable OSRM driving and walking estimates. M4-D adds explainable grouping and ranking. Verified recommendations require authoritative full-stay proof and current-use authorization. Real evidence validation and the private map proceed in parallel. [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md) · [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md)
+[PLANNED] M4-C adds a replaceable routing adapter for candidate-specific drive time from a separately supplied origin and walking distance from each candidate to the destination. Start with bounded batches using separate car and foot graph profiles on a pinned, approved local extract. Keep a routing access point as a separate assumption. Excessive snap distance, unavailable graph coverage, timeout or no route leave the affected leg unknown. Geographic distance and source geometry remain available. M4-D adds grouping and explainable ranking. Verified recommendations require authoritative full-stay proof and current-use authorization. [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md) · [OSRM HTTP API](https://project-osrm.org/docs/)

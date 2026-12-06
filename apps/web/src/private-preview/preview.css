@@ -122,3 +122,66 @@
   .preview-header, .preview-source { align-items: start; flex-direction: column; }
   .preview-map .map-viewport { block-size: max(19rem, 48vh); }
 }
+
+.search-workspace { grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); }
+.search-map-caption { color: var(--muted); margin-block: 0.6rem; }
+.map-canvas--picking .maplibregl-canvas { cursor: crosshair; }
+
+.search-controls form,
+.search-results { display: grid; gap: 0.8rem; }
+.search-controls fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.search-controls legend { margin-block-end: 0.5rem; font-weight: 700; }
+.search-controls input[type="number"] {
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 0.4rem;
+  padding: 0.45rem;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.search-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-block-start: 0.4rem; }
+.search-controls form > label { display: grid; gap: 0.3rem; }
+.search-controls .search-submit {
+  background: var(--accent);
+  color: light-dark(white, #142822);
+  justify-self: start;
+}
+.search-controls .search-submit:disabled { opacity: 0.65; }
+.search-results { border-block-start: 1px solid var(--line); padding-block-start: 0.8rem; }
+.search-results > p { color: var(--muted); }
+.search-steps ol { padding-inline-start: 1.4rem; color: var(--muted); }
+.search-candidates {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  max-block-size: 18rem;
+  overflow-y: auto;
+}
+.search-candidates button {
+  inline-size: 100%;
+  display: flex;
+  text-align: start;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.search-candidates button[aria-pressed="true"] { background: var(--selection); }
+.search-candidates strong { white-space: nowrap; }
+.search-candidates small { display: block; color: var(--muted); }
+.preview-navigation { padding: var(--gutter); padding-block-end: 0; }
+.preview-navigation button, .search-secondary {
+  font: inherit;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.75rem;
+}
+.search-page :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 52rem) {
+  .search-workspace { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,9 +1,10 @@
-import { createServer } from 'node:http'
+import { createServer, request as proxyRequest } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 
 const host = '127.0.0.1'
+const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
 const root = fileURLToPath(new URL('..', import.meta.url))
 const output = await build({
   root,
@@ -35,12 +36,12 @@ files.set('/', { type: 'text/html', content: `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CurbOS Private Curb Evidence</title>${styles.join('')}</head>
-<body><div id="root"></div><script type="module" src="${entry}"></script></body>
+<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}></div><script type="module" src="${entry}"></script></body>
 </html>` })
 
 const headers = {
   'Cache-Control': 'no-store',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src ${searchSocket ? "'self'" : "'none'"}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
@@ -48,6 +49,35 @@ const headers = {
 const server = createServer((request, response) => {
   if (request.headers.host !== address) {
     response.writeHead(421, headers).end()
+    return
+  }
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search')) {
+    const search = request.url === '/private/search'
+    if (request.method !== (search ? 'POST' : 'GET') ||
+        request.headers['x-curbos-private-search'] !== '1' ||
+        (search && (request.headers.origin !== `http://${address}` ||
+          request.headers['content-type'] !== 'application/json' ||
+          !/^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') ||
+          Number(request.headers['content-length']) > 512))) {
+      response.writeHead(403, headers).end()
+      return
+    }
+    const upstream = proxyRequest({ socketPath: searchSocket, path: request.url, method: request.method,
+      headers: search ? { 'Content-Type': 'application/json', 'Content-Length': request.headers['content-length'] } : {},
+      agent: false, timeout: 7500,
+    }, (result) => {
+      response.writeHead(result.statusCode, { ...headers, 'Content-Type': 'application/json',
+        ...(result.headers['server-timing'] && { 'Server-Timing': result.headers['server-timing'] }),
+      })
+      result.pipe(response)
+    })
+    upstream.on('error', () => {
+      if (response.headersSent) response.destroy()
+      else response.writeHead(503, headers).end()
+    })
+    upstream.on('timeout', () => upstream.destroy(new Error('Private search timed out')))
+    response.on('close', () => upstream.destroy())
+    request.pipe(upstream)
     return
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

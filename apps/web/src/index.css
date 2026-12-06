@@ -468,7 +468,7 @@ body {
   line-height: 1.5;
 }
 
-#mode-description {
+.mode-description {
   min-height: 3em;
 }
 
@@ -738,7 +738,7 @@ body {
     height: 0.75rem;
   }
 
-  #mode-description {
+  .mode-description {
     min-height: 0;
   }
 }
