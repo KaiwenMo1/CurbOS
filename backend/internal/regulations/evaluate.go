@@ -13,6 +13,7 @@ const (
 	assumptionWindow
 	unresolvedWindow
 	permitWindow
+	reviewWindow
 	windowKinds
 )
 
@@ -50,7 +51,7 @@ func Evaluate(input EvaluationInput, snapshot SyntheticSnapshot) Result {
 	if !ok {
 		return newResult(Failed, SnapshotInvalid)
 	}
-	events, boundaries, ok := prepareEvents(stay, snapshot, input.Permits, windows)
+	events, boundaries, ok := prepareEvents(stay, snapshot, input.Permits, windows, nil)
 	if !ok {
 		return newResult(Failed, EvaluationLimit)
 	}
@@ -65,11 +66,13 @@ func Evaluate(input EvaluationInput, snapshot SyntheticSnapshot) Result {
 		}}
 		return result
 	}
-	return sweep(events, boundaries, snapshot, input.Permits)
+	return sweep(events, boundaries, snapshotWindows(snapshot, input.Permits), func(window Stay, active activeWindows) IntervalResult {
+		return prove(window, active, snapshot, input.Permits)
+	})
 }
 
-func prepareEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventory, windows int) ([]event, int, bool) {
-	events, ok := collectEvents(stay, snapshot, permits, windows)
+func prepareEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventory, windows int, reviews []Stay) ([]event, int, bool) {
+	events, ok := collectEvents(stay, snapshot, permits, windows, reviews)
 	if !ok {
 		return nil, 0, false
 	}
@@ -86,7 +89,7 @@ func prepareEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventor
 	return events, boundaries, true
 }
 
-func collectEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventory, windows int) ([]event, bool) {
+func collectEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventory, windows int, reviews []Stay) ([]event, bool) {
 	capacity := 2 + 2*windows // preflight has bounded windows.
 	events := make([]event, 0, capacity)
 	events = append(events, event{at: stay.Start, kind: windowKinds}, event{at: stay.End, kind: windowKinds})
@@ -135,6 +138,11 @@ func collectEvents(stay Stay, snapshot SyntheticSnapshot, permits PermitInventor
 			return nil, false
 		}
 	}
+	for i, window := range reviews {
+		if !add(window, reviewWindow, i) {
+			return nil, false
+		}
+	}
 	return events, true
 }
 
@@ -158,14 +166,17 @@ func compareEvents(a, b event) int {
 	return -1
 }
 
-func sweep(events []event, boundaries int, snapshot SyntheticSnapshot, permits PermitInventory) Result {
-	active := activeWindows{
+func snapshotWindows(snapshot SyntheticSnapshot, permits PermitInventory) activeWindows {
+	return activeWindows{
 		ruleWindow:       make([]bool, len(snapshot.Rules)),
 		coverageWindow:   make([]bool, len(snapshot.Coverage)),
 		assumptionWindow: make([]bool, len(snapshot.Restrictions)),
 		unresolvedWindow: make([]bool, len(snapshot.Unresolved)),
 		permitWindow:     make([]bool, len(permits.Facts)),
 	}
+}
+
+func sweep(events []event, boundaries int, active activeWindows, proveInterval func(Stay, activeWindows) IntervalResult) Result {
 	result := newResult(Complete)
 	result.Legal = Permitted
 	result.Intervals = make([]IntervalResult, 0, boundaries-1)
@@ -182,7 +193,7 @@ func sweep(events []event, boundaries int, snapshot SyntheticSnapshot, permits P
 		if i == len(events) {
 			break
 		}
-		interval := prove(Stay{Start: at, End: events[i].at}, active, snapshot, permits)
+		interval := proveInterval(Stay{Start: at, End: events[i].at}, active)
 		result.Intervals = append(result.Intervals, interval)
 		for _, reason := range interval.Reasons {
 			reasonSet[reason.Code] = struct{}{}

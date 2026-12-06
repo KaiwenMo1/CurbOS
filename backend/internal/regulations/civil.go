@@ -71,9 +71,9 @@ type CalendarUse struct {
 	Operation CalendarOperation
 }
 
-func civilPreflight(input EvaluationInput, fixture CivilSnapshot) bool {
+func civilPreflight(input EvaluationInput, fixture CivilSnapshot, reserved workBudget) bool {
 	budget, ok := remainingBudget(input, fixture.Absolute)
-	if !ok || fixture.Timezone != nil && len(fixture.Timezone.Data) > maxTimezoneBytes {
+	if !ok || !budget.take(reserved.windows, reserved.rules, reserved.references) || fixture.Timezone != nil && len(fixture.Timezone.Data) > maxTimezoneBytes {
 		return false
 	}
 	declarations := maxCivilDeclarations
@@ -114,6 +114,10 @@ func civilPreflight(input EvaluationInput, fixture CivilSnapshot) bool {
 // NormalizeCivil validates and projects synthetic fixtures. A nonempty
 // diagnostic returns a zero normalization. It does not decide parking legality.
 func NormalizeCivil(input EvaluationInput, fixture CivilSnapshot) (CivilNormalization, ReasonCode) {
+	return normalizeCivil(input, fixture, workBudget{}, nil)
+}
+
+func normalizeCivil(input EvaluationInput, fixture CivilSnapshot, reserved workBudget, reviewWindows []Stay) (CivilNormalization, ReasonCode) {
 	stay := input.Stay.utc()
 	if !stay.valid() {
 		return CivilNormalization{}, InvalidStayTime
@@ -124,7 +128,7 @@ func NormalizeCivil(input EvaluationInput, fixture CivilSnapshot) (CivilNormaliz
 	if input.Target.Side > SideRight {
 		return CivilNormalization{}, InvalidTarget
 	}
-	if !civilPreflight(input, fixture) {
+	if !civilPreflight(input, fixture, reserved) {
 		return CivilNormalization{}, EvaluationLimit
 	}
 
@@ -143,13 +147,13 @@ func NormalizeCivil(input EvaluationInput, fixture CivilSnapshot) (CivilNormaliz
 	if len(fixture.Rules) != 0 || len(fixture.Coverage) != 0 {
 		location, reason := loadFixtureTimezone(fixture.Absolute.Target.Jurisdiction, fixture.TimezoneBinding, fixture.Timezone)
 		if reason != "" {
-			if reason == JurisdictionUnresolved && !absoluteBoundariesFit(input, fixture.Absolute) {
+			if reason == JurisdictionUnresolved && !absoluteBoundariesFit(input, fixture.Absolute, reviewWindows) {
 				return CivilNormalization{}, EvaluationLimit
 			}
 			return CivilNormalization{}, reason
 		}
 		if input.Target.Jurisdiction == "" {
-			if !absoluteBoundariesFit(input, fixture.Absolute) {
+			if !absoluteBoundariesFit(input, fixture.Absolute, reviewWindows) {
 				return CivilNormalization{}, EvaluationLimit
 			}
 			return CivilNormalization{}, JurisdictionUnresolved
@@ -165,7 +169,7 @@ func NormalizeCivil(input EvaluationInput, fixture CivilSnapshot) (CivilNormaliz
 		}
 	}
 
-	out := newCivilOutput(input, fixture.Absolute, expandedIDs)
+	out := newCivilOutput(input, fixture.Absolute, expandedIDs, reserved)
 	var calendarUses map[calendarKey]CalendarUse
 	for _, rule := range fixture.Rules {
 		for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
@@ -254,7 +258,7 @@ func NormalizeCivil(input EvaluationInput, fixture CivilSnapshot) (CivilNormaliz
 	if !ok {
 		return CivilNormalization{}, SnapshotInvalid
 	}
-	if !absoluteBoundariesFit(input, snapshot) {
+	if !absoluteBoundariesFit(input, snapshot, reviewWindows) {
 		return CivilNormalization{}, EvaluationLimit
 	}
 	sortCivilWindows(stay, snapshot)
@@ -288,16 +292,7 @@ func EvaluateCivil(input EvaluationInput, fixture CivilSnapshot) Result {
 	switch reason {
 	case "":
 		result := Evaluate(input, normalized.Snapshot)
-		for _, exclusion := range normalized.calendarExclusions {
-			if slices.ContainsFunc(result.Intervals, func(interval IntervalResult) bool {
-				return interval.Legal == Permitted && intersection(interval.Window, exclusion.Window).valid()
-			}) {
-				if result.CalendarEvidence == nil {
-					result.CalendarEvidence = &CalendarEvidence{Pin: normalized.Calendar}
-				}
-				result.CalendarEvidence.Exclusions = append(result.CalendarEvidence.Exclusions, exclusion)
-			}
-		}
+		addCalendarEvidence(normalized, &result)
 		return result
 	case JurisdictionUnresolved:
 		result := newResult(Complete, reason)
@@ -312,12 +307,25 @@ func EvaluateCivil(input EvaluationInput, fixture CivilSnapshot) Result {
 	}
 }
 
-func absoluteBoundariesFit(input EvaluationInput, snapshot SyntheticSnapshot) bool {
+func addCalendarEvidence(normalized CivilNormalization, result *Result) {
+	for _, exclusion := range normalized.calendarExclusions {
+		if slices.ContainsFunc(result.Intervals, func(interval IntervalResult) bool {
+			return interval.Legal == Permitted && intersection(interval.Window, exclusion.Window).valid()
+		}) {
+			if result.CalendarEvidence == nil {
+				result.CalendarEvidence = &CalendarEvidence{Pin: normalized.Calendar}
+			}
+			result.CalendarEvidence.Exclusions = append(result.CalendarEvidence.Exclusions, exclusion)
+		}
+	}
+}
+
+func absoluteBoundariesFit(input EvaluationInput, snapshot SyntheticSnapshot, reviewWindows []Stay) bool {
 	windows, ok := preflight(input, snapshot)
 	if !ok {
 		return false
 	}
-	_, _, ok = prepareEvents(input.Stay.utc(), snapshot, input.Permits, windows)
+	_, _, ok = prepareEvents(input.Stay.utc(), snapshot, input.Permits, windows+len(reviewWindows), reviewWindows)
 	return ok
 }
 
@@ -406,7 +414,7 @@ type civilOutput struct {
 	calendarExclusions []CalendarExclusion
 }
 
-func newCivilOutput(input EvaluationInput, absolute SyntheticSnapshot, expanded map[RuleID]bool) civilOutput {
+func newCivilOutput(input EvaluationInput, absolute SyntheticSnapshot, expanded map[RuleID]bool, reserved workBudget) civilOutput {
 	base := SyntheticSnapshot{
 		Target: absolute.Target, Rules: slices.Clone(absolute.Rules), Coverage: slices.Clone(absolute.Coverage),
 	}
@@ -422,6 +430,7 @@ func newCivilOutput(input EvaluationInput, absolute SyntheticSnapshot, expanded 
 	}
 	// The base is a subset of the preflighted absolute collections.
 	budget, _ := remainingBudget(input, base)
+	budget.take(reserved.windows, reserved.rules, reserved.references)
 	// Generated windows, including calendar exclusions carried only as
 	// evidence, share the intermediate allowance.
 	budget.windows = min(budget.windows, maxIntermediateWindows)

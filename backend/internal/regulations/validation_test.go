@@ -65,7 +65,7 @@ func TestT47WorkBudgets(t *testing.T) {
 		if !ok || windows != 1024 {
 			t.Fatalf("preflight returned %d windows, %v", windows, ok)
 		}
-		events, ok := collectEvents(input.Stay, snapshot, input.Permits, windows)
+		events, ok := collectEvents(input.Stay, snapshot, input.Permits, windows, nil)
 		if !ok || len(events) != 2050 {
 			t.Fatalf("collection produced %d endpoint entries, %v", len(events), ok)
 		}
