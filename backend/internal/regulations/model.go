@@ -166,6 +166,10 @@ const (
 	PermissionMissing      ReasonCode = "PERMISSION_MISSING"
 	TargetUnresolved       ReasonCode = "TARGET_UNRESOLVED"
 	SideMismatch           ReasonCode = "SIDE_MISMATCH"
+	VehicleUnresolved      ReasonCode = "VEHICLE_UNRESOLVED"
+	PrecedenceApplied      ReasonCode = "PRECEDENCE_APPLIED"
+	EvidenceStale          ReasonCode = "EVIDENCE_STALE"
+	InvalidAssessmentTime  ReasonCode = "INVALID_ASSESSMENT_TIME"
 	AuthorityConflict      ReasonCode = "AUTHORITY_CONFLICT"
 	InvalidTarget          ReasonCode = "INVALID_TARGET"
 	InvalidStayTime        ReasonCode = "INVALID_STAY_TIME"
@@ -203,6 +207,13 @@ type IntervalResult struct {
 	EvidenceRefs []EvidenceRef
 }
 
+// ReviewPin identifies the independently bound synthetic manifest in a result.
+type ReviewPin struct {
+	Record  EvidenceRef
+	Version string
+	SHA256  [32]byte
+}
+
 type Result struct {
 	Status    EvaluationStatus
 	Legal     LegalOutcome
@@ -212,7 +223,8 @@ type Result struct {
 	Fit       DimensionStatus
 	Occupancy DimensionStatus
 	Arrival   DimensionStatus
-	// CalendarEvidence is set by EvaluateCivil when a resolved exception
-	// suppresses a scheduled restriction over a permitted part of the stay.
+	// CalendarEvidence identifies calendar exclusions overlapping permitted
+	// intervals when civil rules are evaluated.
 	CalendarEvidence *CalendarEvidence
+	Review           *ReviewPin
 }
