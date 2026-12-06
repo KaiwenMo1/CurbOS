@@ -1,6 +1,6 @@
 # CurbOS — AGENTS.md (Coding Agent Rules)
 
-**Status:** Approved execution guardrails for M0–M1 planning. Read this first, then `docs/core/ARCHITECTURE_BASELINE_v1.0.md`, `docs/architecture/DECISION_REGISTER.md`, and the applicable milestone spec. **Do not implement code unless the human explicitly asks you to begin a task.**
+**Status:** Approved execution guardrails, including the M1 scope freeze below. Read this first. Before major work, read `docs/context/MASTER_PROJECT_CONTEXT.md`, the canonical architecture and decision register, and the applicable milestone spec. **Do not implement code unless the human explicitly asks you to begin a task.**
 
 ## Mission
 Build a trustworthy street-parking-first map application, **not** a parking guarantee or a simulator masquerading as real data. Two entry modes, Going Home and Going Out, share the same search engine. The stack and constraints follow ADR-001–028.
@@ -44,4 +44,11 @@ Build a trustworthy street-parking-first map application, **not** a parking guar
 - M2+: import atomicity and rollback; invalid/missing policy relationships; topology/precision; contradiction and full-stay rule cases; M5+: duplicate/out-of-order/crash recovery; M6+: websocket stale/duplicate/reconnect resync; M7+: access control/consent/deletion.
 
 ## Handoff
-Canonical architecture: `docs/core/ARCHITECTURE_BASELINE_v1.0.md` plus `docs/architecture/DECISION_REGISTER.md`. Latest task guidance: `docs/milestones/M1_IMPLEMENTATION_SPEC.md` and `docs/codex/M1_FIRST_PR_TASKS.md`. When files disagree, **accepted ADRs and explicit later human decisions** prevail; flag any unresolved conflict instead of guessing.
+Canonical architecture lives in `docs/core/ARCHITECTURE_BASELINE_v1.0.md` and `docs/architecture/DECISION_REGISTER.md`. Read `docs/context/handovers/CODEX_HANDOVER.md` for session setup. The M1 implementation spec and first-PR task list preserve the historical M1 scope. Use current Git evidence and the applicable milestone contract for active work. When files disagree, **accepted ADRs and explicit later human decisions** govern the design. Verify implemented behavior from source and tests, and flag unresolved conflicts.
+
+## Context maintenance
+
+1. Read `docs/context/MASTER_PROJECT_CONTEXT.md` before major work. Before changes, read the relevant context page, technical contracts, implementation and tests. Verify the current branch and baseline.
+2. Preserve accepted architectural decisions. Discuss major changes before implementation and obtain explicit approval before superseding an accepted ADR. Document inferred decisions as inferences.
+3. After implementation, update `docs/context/DEVELOPMENT_STATUS.md` with actual scope, baseline, test results and open gates. When a decision is made, update `docs/context/DECISION_LOG.md` and link the governing approval record. Keep affected context pages synchronized with code and preserve historical evidence.
+4. Keep planned, partial, unknown and confirmed capabilities explicit. Use the context labels consistently. Keep private data, credentials and unverified conclusions out of durable handovers.

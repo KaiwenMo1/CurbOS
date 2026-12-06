@@ -1,0 +1,16 @@
+# Feature catalog
+
+| Feature | Recovered capability | Evidence |
+| --- | --- | --- |
+| Map workspace and trip modes | [CONFIRMED] Responsive workspace, Going Home/Going Out radio modes, persistent no-verified-data notice. Mode changes preserve the map. | [App](../../apps/web/src/App.tsx) |
+| Basemap and renderer | [CONFIRMED] MapLibre lazy startup from an opted-in style URL, distinct no-basemap/loading/failure states, disposal and WebGL loss handling. | [Map viewport](../../apps/web/src/MapViewport.tsx) |
+| Backend status | [CONFIRMED] Readiness state and manual retry distinguish API readiness from parking evidence. | [Status UI](../../apps/web/src/BackendStatus.tsx) |
+| Release-pinned Discovery | [PARTIAL] Release metadata, viewport GeoJSON and Zone details are implemented. Ordinary mode displays the known-scope no-release state or typed failure. Isolated tests exercise source lines, Policy links, coverage, pins and withdrawal. | [OpenAPI](../../contracts/openapi/discovery.yaml) · [UI runbook](../../apps/web/DISCOVERY.md) |
+| Operational API | [CONFIRMED] Liveness, PostGIS/Goose baseline readiness, bounded query deadlines and HTTP/pool shutdown. | [API startup](../../backend/cmd/api/main.go) · [Health contract](../../contracts/openapi/health.yaml) |
+| Offline CDS data workflow | [CONFIRMED] Manifest-driven DS13/DS11 capture with optional DS12, exact raw byte retention, structural QA, deterministic stage and private candidate export with exclusions. | [Capture](../../data/cds_capture/README.md) · [Validation](../../data/cds_validate/README.md) |
+| Publication and readiness | [PARTIAL] Private registration, attestation, approval, freeze and synthetic pointer workflow exist. The private readiness CLI records unverified evidence assertions and remains public NO-GO. Real source readiness remains blocked. | [Publish](../../data/cds_publish/README.md) · [Readiness](../../data/cds_readiness/README.md) |
+| Absolute and civil eligibility | [CONFIRMED] Pure Go, bounded synthetic full-stay evaluator, exact permits, civil recurrence, calendar exceptions including exclusion evidence, and continuous elapsed cap. Used in tests, without a runtime route. | [Core](../../backend/internal/regulations/evaluate.go) · [Normalizer](../../backend/internal/regulations/civil.go) |
+| Authoritative legal eligibility | [PLANNED] Reviewed vehicle, permit and authority applicability, coverage certificates and scoped override evidence, then additive storage, internal use and audit replay. | [M3 sequence](../milestones/M3_PR_PLAN_AND_GATES.md) |
+| Search, routing and ranking | [PLANNED] Shared adaptive search, OSRM adapter and explainable evidence-gated recommendations. | [Architecture baseline](../core/ARCHITECTURE_BASELINE_v1.0.md) |
+| Occupancy, fit, prediction and live updates | [PLANNED] Source-aware observations, separate fit and forecast evidence, later eventing, simulation and WebSocket reconciliation. | [ADR-006, 017, 022 and 027](../architecture/DECISION_REGISTER.md) |
+| Accounts, parking sessions and feedback | [PLANNED] Private sessions and consented contributions. The repository has no user sign-in, geolocation workflow or external reminder integration. | [ADR-014, 025 and 027](../architecture/DECISION_REGISTER.md) · [API entry point](../../backend/cmd/api/main.go) |
