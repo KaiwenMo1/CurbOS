@@ -181,6 +181,10 @@ func prove(window Stay, active activeWindows, snapshot SyntheticSnapshot, permit
 			result.Legal = Permitted
 		}
 	}
+	return finishInterval(result)
+}
+
+func finishInterval(result IntervalResult) IntervalResult {
 	slices.SortFunc(result.Reasons, func(a, b Reason) int {
 		if order := cmp.Compare(a.Code, b.Code); order != 0 {
 			return order

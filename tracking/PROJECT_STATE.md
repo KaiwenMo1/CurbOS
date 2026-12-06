@@ -1,6 +1,6 @@
 # CurbOS Project State
 
-Updated 2026-11-21.
+Updated 2026-12-05.
 
 - **Milestone** M2 engineering closeout at main `646e2454c0c34655bad9962cd273c6a2860270b5`. `ENGINEERING_ACCEPTED` for the bounded merged slice. `REAL_SOURCE_ACCEPTANCE_BLOCKED` and `REAL_PUBLICATION_NO_GO`. M1 foundation merged. [M2 acceptance report](../docs/milestones/M2_ACCEPTANCE_REPORT.md)
 - **PR-01** Merged in [PR #1](https://github.com/KaiwenMo1/CurbOS/pull/1) as `d023604`. [PR CI passed](https://github.com/KaiwenMo1/CurbOS/actions/runs/44622343482).
@@ -16,7 +16,9 @@ Updated 2026-11-21.
 - **M2 PR-06** Merged in [PR #12](https://github.com/KaiwenMo1/CurbOS/pull/12) as `52e80ea`. The browser uses the pinned Discovery API and shows no verified parking data in ordinary mode. [Frontend runbook](../apps/web/DISCOVERY.md)
 - **M2 PR-07** Merged in [PR #13](https://github.com/KaiwenMo1/CurbOS/pull/13) as `646e2454c0c34655bad9962cd273c6a2860270b5`. The offline assessor verifies private artifacts, stage, candidate and projection in a read-only transaction. The original synthetic CDS suite passed 72 tests, including no database changes after successful or failed assessments. The review fix preserves supplied approvals as unverified assertions in report schema v2. Its 74-test synthetic suite and both hosted jobs passed on the final PR head and merged `main`. Real-source independent verification remains `NOT_ASSESSED`. Technical integrity can pass while evidence and publication readiness remain blocked. [Final PR CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/44881372175) · [Merged main CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/44881832483) · [Readiness runbook](../data/cds_readiness/README.md)
 - **M2 acceptance exceptions** Historical archive regression, rights/attribution and reviewer verification, per-record QA dispositions, field placement and scope approval, production authorization, and real withdrawal rehearsal remain open. Live synthetic Go/PostGIS reads and Chromium feature rendering were verified separately. The original composed browser-to-PostGIS feature test remains `NOT_ASSESSED`. [Acceptance evidence](../docs/milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions) · [Blocker register](../docs/milestones/M2_ACCEPTANCE_REPORT.md#blocker-register)
-- **Next engineering action** Independent human and ChatGPT review of the closeout, followed by M3 rules and eligibility design review. M3 coding requires explicit approval. Authoritative attestations, private real-archive assessment, field review and publication authorization have separate gates. [M3 design review handoff](../docs/milestones/M3_DESIGN_REVIEW_HANDOFF.md)
+- **M3 PR-01 and PR-02** Merged in [PR #16](https://github.com/KaiwenMo1/CurbOS/pull/16) at `55c1a60` and [PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18) at `75da062`. The pure Go evaluator supports exact absolute intervals and pinned synthetic civil-time normalization.
+- **M3 PR-03** The reviewed-synthetic evaluator on `m3/pr03-reviewed-eligibility` is for independent review. It binds fixture evidence, applicability and scoped precedence to the shared exact interval evaluator. The regulation matrix, race tests and `make check` passed locally. [PR-03 contract](../docs/milestones/M3_RULE_EVALUATION_CONTRACT.md#pr-03-reviewed-synthetic-entry-point)
+- **Next engineering action** Review M3 PR-03. M3 PR-04 storage design and PR-05 coherent loading and current-use checks have separate gates, as do real-source assessment and public authorization. [M3 PR plan](../docs/milestones/M3_PR_PLAN_AND_GATES.md)
 
 ## M1 acceptance evidence
 
