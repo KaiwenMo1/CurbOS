@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint'
 export default tseslint.config(
   { ignores: ['dist', 'coverage'] },
   {
-    files: ['tests/*.mjs'],
+    files: ['tests/*.mjs', 'tools/*.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },

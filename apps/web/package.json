@@ -13,7 +13,8 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit --pretty false",
-    "test": "vitest"
+    "test": "vitest",
+    "private-preview": "node tools/private-preview.mjs"
   },
   "dependencies": {
     "maplibre-gl": "6.19.0",

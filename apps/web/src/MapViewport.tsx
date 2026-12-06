@@ -1,10 +1,15 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { ErrorEvent as MapErrorEvent, Map as LibreMap, MapLayerMouseEvent } from 'maplibre-gl'
+import type { ErrorEvent as MapErrorEvent, Map as LibreMap, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerURL from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline'
 import type { Bounds, Zone } from './discovery/client'
 
 const startupTimeoutMs = 15_000
 const evidenceLayer = 'curbos-source-evidence'
+const previewStyle: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#e9ede8' } }],
+}
 
 function permittedStyleURL(value?: string) {
   const candidate = value?.trim()
@@ -23,21 +28,28 @@ function permittedStyleURL(value?: string) {
   }
 }
 
+type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string }
+
 type Evidence = {
-  features: Zone[]
-  onBounds(bounds: Bounds | null): void
+  features: MapFeature[]
+  onBounds?(bounds: Bounds | null): void
   onSelect(id: string): void
 }
 
-function MapCanvas({ styleURL, evidence }: { styleURL: string; evidence?: Evidence }) {
+function MapCanvas({ style, evidence, initialBounds, selectedId }: {
+  style: string | StyleSpecification
+  evidence?: Evidence
+  initialBounds?: Bounds
+  selectedId?: string | null
+}) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
-  const [failedFeatures, setFailedFeatures] = useState<Zone[]>()
+  const [failedFeatures, setFailedFeatures] = useState<MapFeature[]>()
   const sourceVersion = useRef(0)
   const discoveryEnabled = Boolean(evidence)
   const features = evidence?.features
-  const publishBounds = useEffectEvent((bounds: Bounds | null) => evidence?.onBounds(bounds))
+  const publishBounds = useEffectEvent((bounds: Bounds | null) => evidence?.onBounds?.(bounds))
   const selectFeature = useEffectEvent((id: string) => evidence?.onSelect(id))
 
   useLayoutEffect(() => {
@@ -51,12 +63,14 @@ function MapCanvas({ styleURL, evidence }: { styleURL: string; evidence?: Eviden
     let added = false
     try {
       map.addSource(source, { type: 'geojson', promoteId: 'source_zone_id', data: {
-        type: 'FeatureCollection', features: features.map(({ type, id, geometry }) =>
-          ({ type, geometry, properties: { source_zone_id: id } })),
+        type: 'FeatureCollection', features: features.map(({ type, id, geometry, color }) =>
+          ({ type, geometry, properties: { source_zone_id: id, ...(color && { color }) } })),
       } })
       added = true
       map.addLayer({ id: evidenceLayer, source, type: 'line',
-        layout: { 'line-cap': 'round' }, paint: { 'line-color': '#64728c', 'line-width': 4 },
+        layout: { 'line-cap': 'round' }, paint: {
+          'line-color': initialBounds ? ['to-color', ['get', 'color']] : '#64728c', 'line-width': 4,
+        },
       })
     } catch {
       queueMicrotask(() => { if (current) setFailedFeatures(features) })
@@ -67,7 +81,14 @@ function MapCanvas({ styleURL, evidence }: { styleURL: string; evidence?: Eviden
       if (map.getLayer(evidenceLayer)) map.removeLayer(evidenceLayer)
       if (map.getSource(source)) map.removeSource(source)
     }
-  }, [features, status])
+  }, [features, initialBounds, status])
+
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (selectedId === undefined || !map?.getLayer(evidenceLayer)) return
+    map.setPaintProperty(evidenceLayer, 'line-width', ['case', ['==', ['id'], selectedId ?? ''], 8, 4])
+    // A replacement geometry source recreates the layer even if selection stays the same.
+  }, [features, selectedId, status])
 
   useEffect(() => {
     const element = container.current
@@ -154,8 +175,13 @@ function MapCanvas({ styleURL, evidence }: { styleURL: string; evidence?: Eviden
         setWorkerUrl(workerURL)
         map = new Map({
           container: target,
-          style: styleURL,
+          style,
           cooperativeGestures: true,
+          ...(initialBounds && {
+            attributionControl: false,
+            bounds: [...initialBounds] as [number, number, number, number],
+            fitBoundsOptions: { padding: 48, maxZoom: 18, duration: 0 },
+          }),
         })
         map.on('load', onLoad)
         map.on('error', onError)
@@ -172,13 +198,13 @@ function MapCanvas({ styleURL, evidence }: { styleURL: string; evidence?: Eviden
       window.clearTimeout(startupTimeout)
       removeMap()
     }
-  }, [discoveryEnabled, styleURL])
+  }, [discoveryEnabled, initialBounds, style])
 
   return (
     <>
       <div className="map-canvas" ref={container} inert={status !== 'ready'} />
       <div className="map-message" role="status">
-        {status === 'loading' && <p>Loading basemap…</p>}
+        {status === 'loading' && <p>{initialBounds ? 'Loading source map…' : 'Loading basemap…'}</p>}
         {status === 'ready' && failedFeatures && failedFeatures === features && <p>Map evidence layer unavailable. Use the source segment selector.</p>}
         {status === 'unavailable' && (
           <>
@@ -198,7 +224,7 @@ export function MapViewport({ styleURL, evidence }: { styleURL?: string; evidenc
   return (
     <section className="map-viewport" aria-label="Map viewport">
       {style ? (
-        <MapCanvas key={style} styleURL={style} evidence={evidence} />
+        <MapCanvas key={style} style={style} evidence={evidence} />
       ) : (
         <div className="map-message">
           <span className="map-symbol" aria-hidden="true" />
@@ -208,4 +234,14 @@ export function MapViewport({ styleURL, evidence }: { styleURL?: string; evidenc
       )}
     </section>
   )
+}
+
+export function PrivateEvidenceMap({ bounds, evidence, selectedId }: {
+  bounds: Bounds
+  evidence: Evidence
+  selectedId: string | null
+}) {
+  return <section className="map-viewport" aria-label="Private source map">
+    <MapCanvas style={previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} />
+  </section>
 }

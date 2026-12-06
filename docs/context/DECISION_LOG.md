@@ -38,6 +38,8 @@ The [2026-11-21 Master Pack](history/M3_MASTER_PACK_v1.0_2026-11-21.md) is the o
 
 [CONFIRMED] On 2026-12-06 the owner approved D4 synthetic audit under a separate access role with minimal receipts, frozen versions and exact replay of the original request and assessment time. Historical results carry no current-use entitlement. Independently, the owner approved private profiling and comparison sampling of the same three checksummed CDS components. Neither action confers independent legal authority or public release authorization. [PR-06 policy and evidence](../milestones/M3_ACCEPTANCE_REPORT.md#audit-use-and-rollback) · [Pilot scope](ROADMAP.md#proposed-parallel-private-real-data-pilot)
 
+[CONFIRMED] On 2026-12-06 the owner accepted synthetic M3 engineering and authorized merging reviewed PR #24. The owner approved the M4-A loopback map using the exact seven source Zones in the private workspace. M4 search remains shared across both journeys. Real legal evaluation remains separately subject to D5 and public recommendations to D6 and M2 serving approval. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Private preview and next slice](ROADMAP.md#minimal-private-map-integration)
+
 ## Recorded implementation choices and inferences
 
 - [INFERRED] React hooks suffice for the current small workspace. The absence of a TanStack Query dependency and presence of dedicated local hooks establishes today's design, with no recovered decision to amend ADR-019. [Web package](../../apps/web/package.json) · [Discovery hook](../../apps/web/src/discovery/useDiscovery.ts)

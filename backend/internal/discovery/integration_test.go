@@ -155,6 +155,26 @@ func TestDiscoveryIntegration(t *testing.T) {
 
 	change(t, operator, a.scope, &a.releaseID, 0, "ACTIVATE")
 	change(t, operator, c.scope, &c.releaseID, 0, "ACTIVATE")
+	t.Run("composed synthetic browser evidence", func(t *testing.T) {
+		if os.Getenv("CURBOS_BROWSER_INTEGRATION") != "1" {
+			t.Skip("browser composition runs under make e2e-test")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "node", "../../../apps/web/tests/discovery-live.e2e.mjs",
+			synthetic.URL, a.scope, a.releaseID, a.policyID)
+		// The browser check needs no database configuration or credentials.
+		for _, key := range []string{"PATH", "HOME", "XDG_CACHE_HOME", "PLAYWRIGHT_BROWSERS_PATH", "LD_LIBRARY_PATH"} {
+			if value, ok := os.LookupEnv(key); ok {
+				cmd.Env = append(cmd.Env, key+"="+value)
+			}
+		}
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("composed browser evidence: %v\n%s", err, output)
+		}
+		t.Logf("%s", output)
+	})
 	t.Run("synthetic guard and read only login", func(t *testing.T) {
 		expectMap(t, get(t, normal, mapping), "NO_PUBLIC_RELEASE", "NO_PUBLIC_RELEASE", fixture{}, 0)
 		got := get(t, normal, current)

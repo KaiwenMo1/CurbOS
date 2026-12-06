@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-06. **Code baseline** `805531d5ea50ec511d16163bf95bf4da1b1228ad`, the PR #23 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-06. **Code baseline** `7e617ccabc9758eadfeae46706a949b25351c073`, the PR #24 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
 
 ## Start here
 
@@ -23,7 +23,7 @@
 | M0 feasibility | [PARTIAL] Los Angeles official sources and pilot candidates have research references. Meter inventory quality, occupancy joins and freshness, and the planned 20-block-face field/legal audit remain open. Later M2 CDS snapshot observations have a different evidence basis. [M0 source of truth](../../tracking/M0_STATUS_AND_SOURCE_OF_TRUTH.md) · [M2 acceptance](../milestones/M2_ACCEPTANCE_REPORT.md) |
 | M1 foundation | [CONFIRMED] React/Vite/MapLibre workspace, Go HTTP health/readiness, PostgreSQL/PostGIS/Goose, local Compose and CI. [Baseline checks](../../Makefile) · [M1 evidence](../../tracking/PROJECT_STATE.md) |
 | M2 evidence engineering | [CONFIRMED] Offline manifest capture, private QA and candidate preparation, separated synthetic publication workflow, pinned Discovery API and browser surface, and private readiness reporting. `ENGINEERING_ACCEPTED` is limited to the demonstrated slice. `REAL_SOURCE_ACCEPTANCE_BLOCKED` and `REAL_PUBLICATION_NO_GO` still apply. [Formal acceptance](../milestones/M2_ACCEPTANCE_REPORT.md) |
-| M3 eligibility | [PARTIAL] M3 PR-01 exact absolute-time proof and PR-02 pinned civil-time normalization merged. The reviewed manifest, applicability, authority and coverage are human-approved and merged in PR #20. Reviewed persistence merged in PR #22. Coherent internal loading and use-time checks merged in PR #23. PR-06 audit replay passed local checks and awaits independent review. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Current status](DEVELOPMENT_STATUS.md) |
+| M3 eligibility | [PARTIAL] M3 PR-01 exact absolute-time proof and PR-02 pinned civil-time normalization merged. The reviewed manifest, applicability, authority and coverage are human-approved and merged in PR #20. Reviewed persistence merged in PR #22. Coherent internal loading and use-time checks merged in PR #23. PR-06 audit replay merged in PR #24. Synthetic engineering is accepted. Independent real-source legal review remains open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Current status](DEVELOPMENT_STATUS.md) |
 | City reuse | [CONFIRMED] Closed PR #19 demonstrated two differently configured synthetic cities with the same evaluator. The branch and research are retained. [Closed PR #19](https://github.com/KaiwenMo1/CurbOS/pull/19) |
 
 [CONFIRMED] The web app runs React/TypeScript with local component state and MapLibre, the HTTP application is a Go modular monolith using pgx, and Python tools handle offline capture and review prep. PostgreSQL/PostGIS is authoritative for the stored evidence and publication pointers. Go's pure `regulations` package is exercised directly in tests. [Architecture map](TECHNICAL_ARCHITECTURE.md) · [Repository map](CODEBASE_STRUCTURE.md)
@@ -33,7 +33,7 @@
 ## Continue from here
 
 1. [CONFIRMED] Read [AGENTS.md](../../AGENTS.md), check status and fetch current main when permitted. Review the current source and named milestone gates before assuming an earlier session's progress.
-2. [PLANNED] Review PR-06. The Historic Core pilot completed owner-authorized private capture, geometry QA, dataset-wide profiling and source visualization. Independent curb placement and legal evidence remain pending. Source use, private ingestion, private legal evaluation and public authorization are separate gates. [Roadmap](ROADMAP.md) · [Open decisions](OPEN_QUESTIONS.md)
+2. [PLANNED] Review the M4-A private preview against the separate serving boundary. The Historic Core pilot completed owner-authorized private capture, geometry QA, dataset-wide profiling and source visualization. Independent curb placement and legal evidence remain pending. Source use, private ingestion, private legal evaluation and public authorization are separate gates. [Roadmap](ROADMAP.md) · [Open decisions](OPEN_QUESTIONS.md)
 3. [CONFIRMED] Keep real-source acquisition/replay, independently verified rights and evidence, public release and legal assertions behind their own approvals. Record exact checks, baseline and what remains unassessed. [Known limitations](KNOWN_ISSUES.md)
 4. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
 
