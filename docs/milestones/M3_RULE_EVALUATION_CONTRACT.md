@@ -219,9 +219,9 @@ Carry normalization reasons and their source references on the affected interval
 
 Preflight typed raw civil inputs and calendar entries before copying, sorting or expanding them. Count duplicate declarations and exceptions before filtering. Validate the requested duration and count absolute inputs against their existing limits. For each UTC offset span, derive the first and last local dates actually touched by the half-open stay, including the local date of its last included instant. Check the resulting civil date envelope with at most one extra preceding local date for overnight anchors. Bound offset iteration and require monotonic progress between transitions.
 
-The following inclusive PR-02 ceilings are bounded **candidates**, pending approval before implementation. They express admission limits, with no measured time or memory claim.
+The human PR-02 implementation authorization approved the following inclusive admission ceilings, implemented in [merged PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18). They express work limits without a measured time or memory claim.
 
-| Pre-expansion work | Candidate ceiling |
+| Pre-expansion work | Approved ceiling |
 |---|---:|
 | Raw civil declarations across the request and fixture | 256 |
 | Supplied calendar entries across memberships and exceptions | 256 |
