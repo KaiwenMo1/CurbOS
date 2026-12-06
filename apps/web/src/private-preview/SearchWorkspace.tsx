@@ -6,7 +6,8 @@ import { TripModePicker, type TripMode } from '../TripModePicker'
 import { SourceEvidenceDetails } from '../discovery/SourceEvidenceDetails'
 import { qaStates } from './bundle'
 import { Preview } from './Preview'
-import { findCandidates, loadSummary, type Candidate, type SearchResult, type Summary } from './searchClient'
+import { CandidateTravelSummary, RouteDetails } from './RouteDetails'
+import { findCandidates, loadCandidatePath, loadSummary, type Candidate, type CandidatePath, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
 export function SearchWorkspace() {
   const [inspection, inspect] = useState(false)
@@ -23,7 +24,14 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
   const [longitude, setLongitude] = useState('')
   const [latitude, setLatitude] = useState('')
   const [stay, setStay] = useState('')
-  const [picking, setPicking] = useState(false)
+  const [originLongitude, setOriginLongitude] = useState('')
+  const [originLatitude, setOriginLatitude] = useState('')
+  const [departure, setDeparture] = useState('')
+  const [picking, setPicking] = useState<'destination' | 'origin' | null>(null)
+  const [submitted, setSubmitted] = useState<SearchInput>()
+  const [path, setPath] = useState<CandidatePath>()
+  const [pathFailed, setPathFailed] = useState(false)
+  const pendingPath = useRef<AbortController | null>(null)
   const [result, setResult] = useState<SearchResult>()
   const [selected, select] = useState('')
   const [waiting, setWaiting] = useState(false)
@@ -37,13 +45,30 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true)
     })
-    return () => { controller.abort(); pending.current?.abort() }
+    return () => { controller.abort(); pending.current?.abort(); pendingPath.current?.abort() }
   }, [])
 
-  const destination = useMemo<MapPoint | undefined>(() => {
-    const point = [Number(longitude), Number(latitude)] as const
-    return longitude && latitude && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85 ? point : undefined
-  }, [longitude, latitude])
+  useEffect(() => {
+    if (!submitted || !selected || !result?.routingGraphId) return
+    const controller = new AbortController()
+    pendingPath.current = controller
+    const pin = { candidateId: selected, snapshotSHA256: result.snapshotSHA256, routingGraphId: result.routingGraphId }
+    void loadCandidatePath(submitted, pin, controller.signal).then((detail) => {
+      if (controller.signal.aborted) return
+      if (detail.candidateId !== pin.candidateId || detail.snapshotSHA256 !== pin.snapshotSHA256 ||
+        detail.routingGraphId !== pin.routingGraphId) {
+        setPathFailed(true)
+        return
+      }
+      setPath(detail)
+    }).catch(() => {
+      if (!controller.signal.aborted) setPathFailed(true)
+    })
+    return () => controller.abort()
+  }, [result, selected, submitted])
+
+  const destination = useMemo(() => coordinates(longitude, latitude), [longitude, latitude])
+  const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
   const features = useMemo(() => (result?.candidates ?? summary?.overview ?? []).map(({ id, geometry, qa }) => ({
     type: 'Feature' as const, id, geometry, color: result ? qaStates[qa].color : '#6a8679',
   })), [result, summary])
@@ -51,48 +76,73 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
     if (!destination || !result?.candidates.length) return undefined
     let [west, south] = destination
     let [east, north] = destination
-    for (const candidate of result.candidates) for (const [x, y] of candidate.geometry.coordinates) {
+    const points = [...result.candidates.flatMap((candidate) => candidate.geometry.coordinates),
+      ...(path?.routing.driving.geometry ?? []), ...(path?.routing.walking.geometry ?? [])]
+    for (const [x, y] of points) {
       west = Math.min(west, x)
       east = Math.max(east, x)
       south = Math.min(south, y)
       north = Math.max(north, y)
     }
     return east - west <= 0.5 ? [west, south, east, north] : undefined
-  }, [destination, result])
+  }, [destination, result, path])
   const selectedCandidate = result?.candidates.find(({ id }) => id === selected)
   const last = result?.steps.at(-1)
 
   function resetResults() {
     pending.current?.abort()
+    pendingPath.current?.abort()
+    setPath(undefined)
+    setPathFailed(false)
+    setSubmitted(undefined)
     setWaiting(false)
     setResult(undefined)
     select('')
     setError('')
   }
 
+  function chooseCandidate(id: string) {
+    if (selected === id) return
+    pendingPath.current?.abort()
+    setPath(undefined)
+    setPathFailed(false)
+    select(id)
+  }
+
   function pick(point: MapPoint) {
     resetResults()
-    setLongitude(point[0].toFixed(7))
-    setLatitude(point[1].toFixed(7))
-    setPicking(false)
+    if (picking === 'origin') {
+      setOriginLongitude(point[0].toFixed(7))
+      setOriginLatitude(point[1].toFixed(7))
+    } else {
+      setLongitude(point[0].toFixed(7))
+      setLatitude(point[1].toFixed(7))
+    }
+    setPicking(null)
   }
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     resetResults()
     const minutes = stay === '' ? undefined : Number(stay)
-    if (!destination || (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080))) {
-      setError('Choose a destination and a whole-minute stay from 1 to 10,080 minutes.')
+    const departureMS = departure ? Date.parse(departure + 'Z') : undefined
+    if (!destination || ((originLongitude || originLatitude) && !origin) ||
+      (departureMS !== undefined && !Number.isFinite(departureMS)) ||
+      (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080))) {
+      setError('Check the coordinates, UTC departure and planned stay.')
       return
     }
     const controller = new AbortController()
     pending.current = controller
-    setPicking(false)
+    setPicking(null)
     setWaiting(true)
     try {
-      const found = await findCandidates(destination, journey, minutes, controller.signal)
+      const query = { destination, journey, origin, stayMinutes: minutes,
+        departureAt: departureMS === undefined ? undefined : new Date(departureMS).toISOString() }
+      const found = await findCandidates(query, controller.signal)
       if (controller.signal.aborted) return
       if (found.snapshotSHA256 !== summary?.snapshotSHA256) throw new Error('The snapshot changed. Reload the search.')
+      setSubmitted(query)
       setResult(found)
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Private search is unavailable.')
@@ -123,22 +173,28 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
       <div className="preview-workspace search-workspace">
         <div className="preview-map">
           {summary.bounds ?
-            <PrivateEvidenceMap bounds={summary.bounds} evidence={{ features, onSelect: (id) => { if (result) select(id) } }}
-              selectedId={selected} destination={{ point: destination, resultBounds, picking, onPick: pick }} /> :
+            <PrivateEvidenceMap bounds={summary.bounds} evidence={{ features, onSelect: (id) => { if (result) chooseCandidate(id) } }}
+              selectedId={selected} destination={{ point: destination, origin, resultBounds, picking: !!picking, onPick: pick,
+                drivePath: path?.routing.driving.geometry, walkPath: path?.routing.walking.geometry }} /> :
             <p className="preview-empty">This snapshot has no searchable source geometry.</p>}
           <p className="search-map-caption" role="status">
-            {picking ? 'Click the map to set your destination.' :
+            {picking ? `Click the map to set your ${picking}.` :
               result ? 'Map lines show the returned source segments.' :
                 'Map lines provide a bounded source overview. Select a destination to search.'}
           </p>
+          {summary.routingGraphId && <p className="route-legend">
+            <span className="route-legend-drive">Driving</span>
+            <span className="route-legend-walk">Walking</span>
+            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+          </p>}
         </div>
         <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
           <form onSubmit={(event) => void search(event)}>
             <TripModePicker mode={journey} onChange={(mode) => { resetResults(); setJourney(mode) }} showDescription={false} />
             <fieldset>
               <legend>Destination</legend>
-              {summary.bounds && <button type="button" aria-pressed={picking} onClick={() => setPicking(!picking)}>
-                {picking ? 'Cancel map pick' : 'Pick on map'}
+              {summary.bounds && <button type="button" aria-pressed={picking === 'destination'} onClick={() => setPicking(picking === 'destination' ? null : 'destination')}>
+                {picking === 'destination' ? 'Cancel map pick' : 'Pick on map'}
               </button>}
               <div className="search-coordinates">
                 <label>Longitude
@@ -151,6 +207,27 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
                 </label>
               </div>
             </fieldset>
+            {summary.routingGraphId && <fieldset>
+              <legend>Origin (optional)</legend>
+              {summary.bounds && <button type="button" aria-pressed={picking === 'origin'}
+                onClick={() => setPicking(picking === 'origin' ? null : 'origin')}>
+                {picking === 'origin' ? 'Cancel origin pick' : 'Pick origin on map'}
+              </button>}
+              <div className="search-coordinates">
+                <label>Origin longitude
+                  <input type="number" min="-180" max="180" step="any" value={originLongitude}
+                    onChange={(event) => { resetResults(); setOriginLongitude(event.target.value) }} />
+                </label>
+                <label>Origin latitude
+                  <input type="number" min="-85" max="85" step="any" value={originLatitude}
+                    onChange={(event) => { resetResults(); setOriginLatitude(event.target.value) }} />
+                </label>
+              </div>
+              <label className="departure-time">Departure from origin (UTC)
+                <input type="datetime-local" value={departure}
+                  onChange={(event) => { resetResults(); setDeparture(event.target.value) }} />
+              </label>
+            </fieldset>}
             <label>Planned stay (minutes, optional)
               <input type="number" min="1" max="10080" step="1" value={stay}
                 onChange={(event) => { resetResults(); setStay(event.target.value) }} />
@@ -170,9 +247,11 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
               <ol>{result.steps.map((step) =>
                 <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} candidates</li>)}</ol>
             </details>
-            {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} close={() => select('')} />}
-            <CandidateGroup title="Potential Discovery" list={result.candidates.filter((c) => c.group === 'POTENTIAL_DISCOVERY')} selected={selected} onSelect={select} />
-            <CandidateGroup title="Unverified Discovery · Incomplete evidence" list={result.candidates.filter((c) => c.group === 'INCOMPLETE_DISCOVERY')} selected={selected} onSelect={select} />
+            {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
+              waiting={!path && !pathFailed} failed={pathFailed} />}
+            {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} close={() => chooseCandidate('')} />}
+            <CandidateGroup title="Potential Discovery" list={result.candidates.filter((c) => c.group === 'POTENTIAL_DISCOVERY')} selected={selected} onSelect={chooseCandidate} />
+            <CandidateGroup title="Unverified Discovery · Incomplete evidence" list={result.candidates.filter((c) => c.group === 'INCOMPLETE_DISCOVERY')} selected={selected} onSelect={chooseCandidate} />
           </section>}
         </section>
       </div>
@@ -182,6 +261,7 @@ function DestinationSearch({ inspect }: { inspect(): void }) {
           <summary>Snapshot and artifact provenance</summary>
           <dl>
             <dt>Search snapshot SHA-256</dt><dd><code>{summary.snapshotSHA256}</code></dd>
+            {summary.routingGraphId && <><dt>Local OSRM graph</dt><dd><code>{summary.routingGraphId}</code></dd></>}
             <dt>Source Area</dt><dd>{summary.areaId}</dd>
             <dt>Captured batch</dt><dd>{summary.batchId}</dd>
             <dt>Original QA report SHA-256</dt><dd><code>{summary.reportSHA256}</code></dd>
@@ -208,7 +288,9 @@ function CandidateGroup({ title, list, selected, onSelect }: {
     <ul className="search-candidates">
       {list.map((candidate) => <li key={candidate.id}>
         <button type="button" aria-pressed={candidate.id === selected} onClick={() => onSelect(candidate.id)}>
-          <span>{candidate.street}<small>{candidate.id.slice(0, 8)}</small></span>
+          <span>{candidate.street}<small>{candidate.id.slice(0, 8)}</small>
+            {candidate.routing && <CandidateTravelSummary routing={candidate.routing} />}
+          </span>
           <strong>{Math.round(candidate.distanceMeters).toLocaleString()} m</strong>
         </button>
       </li>)}
@@ -233,4 +315,9 @@ function CandidateDetails({ candidate, source, close }: { candidate: Candidate; 
       <dt>Predicted arrival availability</dt><dd>{candidate.predictedArrivalAvailability}</dd>
     </SourceEvidenceDetails>
   </section>
+}
+
+function coordinates(longitude: string, latitude: string): MapPoint | undefined {
+  const point = [Number(longitude), Number(latitude)] as const
+  return longitude && latitude && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85 ? point : undefined
 }

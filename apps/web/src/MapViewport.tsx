@@ -40,6 +40,9 @@ type Evidence = {
 
 type DestinationTool = {
   point?: MapPoint
+  origin?: MapPoint
+  drivePath?: MapPoint[]
+  walkPath?: MapPoint[]
   resultBounds?: Bounds
   picking: boolean
   onPick(point: MapPoint): void
@@ -75,19 +78,36 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: 
     const [west, south, east, north] = resultBounds
     mapRef.current?.fitBounds([west, south, east, north], { padding: 48, maxZoom: 18, duration: 0 })
   }, [resultBounds, status])
+  const origin = destination?.origin
+  const drivePath = destination?.drivePath
+  const walkPath = destination?.walkPath
   useLayoutEffect(() => {
     const map = mapRef.current
-    if (!map || status !== 'ready' || !point) return
-    const id = 'curbos-destination'
-    map.addSource(id, { type: 'geojson', data: { type: 'Point', coordinates: [...point] } })
-    map.addLayer({ id, source: id, type: 'circle',
-      paint: { 'circle-color': '#172d25', 'circle-radius': 7, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
+    if (!map || status !== 'ready') return
+    const layers: string[] = []
+    for (const [id, path, color] of [['curbos-drive', drivePath, '#1557a0'], ['curbos-walk', walkPath, '#a35417']] as const) {
+      if (!path?.length) continue
+      map.addSource(id, { type: 'geojson', data: { type: 'LineString', coordinates: path.map((coordinate) => [...coordinate]) } })
+      map.addLayer({ id, source: id, type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': color, 'line-width': 5, ...(id === 'curbos-walk' && { 'line-dasharray': [1.5, 1.5] }) },
+      })
+      layers.push(id)
+    }
+    for (const [id, location, color] of [['curbos-destination', point, '#172d25'], ['curbos-origin', origin, '#1557a0']] as const) {
+      if (!location) continue
+      map.addSource(id, { type: 'geojson', data: { type: 'Point', coordinates: [...location] } })
+      map.addLayer({ id, source: id, type: 'circle',
+        paint: { 'circle-color': color, 'circle-radius': 7, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
+      layers.push(id)
+    }
     return () => {
       if (mapRef.current !== map) return
-      if (map.getLayer(id)) map.removeLayer(id)
-      if (map.getSource(id)) map.removeSource(id)
+      for (const id of layers) {
+        if (map.getLayer(id)) map.removeLayer(id)
+        if (map.getSource(id)) map.removeSource(id)
+      }
     }
-  }, [point, status])
+  }, [point, origin, drivePath, walkPath, status])
 
   useLayoutEffect(() => {
     const map = mapRef.current

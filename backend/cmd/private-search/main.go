@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/KaiwenMo1/CurbOS/backend/internal/parkingsearch"
+	"github.com/KaiwenMo1/CurbOS/backend/internal/routing"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -70,13 +71,21 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 		return errors.New("private search initialization failed")
 	}
 	defer engine.Close()
+	var router routing.Router
+	if id := os.Getenv("CURBOS_OSRM_GRAPH_ID"); id != "" {
+		adapter, err := routing.NewOSRM(os.Getenv("CURBOS_OSRM_CAR_ORIGIN"), os.Getenv("CURBOS_OSRM_FOOT_ORIGIN"), id)
+		if err != nil {
+			return err
+		}
+		router = adapter
+	}
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		return errors.New("private search socket unavailable")
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler: engine.Handler(), ReadHeaderTimeout: 2 * time.Second,
+		Handler: engine.Handler(router), ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout: 3 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}

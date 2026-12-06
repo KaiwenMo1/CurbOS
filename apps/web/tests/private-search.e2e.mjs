@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,8 +36,47 @@ const corpus = {
 }
 await writeFile(input, JSON.stringify(corpus), { mode: 0o600 })
 const digest = createHash('sha256').update(JSON.stringify(corpus)).digest('hex')
+const graph = 'f'.repeat(64)
+let routingAvailable = true
+let renderedPaths = 0
+async function osrmFixture(mode) {
+  const server = createServer((request, response) => {
+    if (!routingAvailable) { response.writeHead(503).end(); return }
+    const url = new URL(request.url, 'http://127.0.0.1')
+    const [, service, , profile, path] = url.pathname.split('/')
+    assert.equal(profile, mode)
+    const points = path.split(';').map((point) => point.split(',').map(Number))
+    const waypoint = (p) => ({ location: p, distance: 0, hint: 'synthetic_hint' })
+    const meta = { code: 'Ok', data_version: graph + '-' + mode }
+    const seconds = mode === 'car' ? 90 : 150
+    const meters = mode === 'car' ? 250 : 170
+    let body
+    if (service === 'nearest') {
+      body = { waypoints: points.map(waypoint) }
+    } else if (service === 'table') {
+      const source = url.searchParams.get('sources').split(';').map(Number)
+      const dest = url.searchParams.get('destinations').split(';').map(Number)
+      const matrix = (value) => source.map(() => dest.map(() => value))
+      body = { sources: source.map((i) => waypoint(points[i])), destinations: dest.map((i) => waypoint(points[i])),
+        distances: matrix(meters), durations: matrix(seconds) }
+    } else {
+      assert.equal(service, 'route')
+      renderedPaths++
+      body = { waypoints: points.map(waypoint), routes: [{ distance: meters, duration: seconds,
+        geometry: { type: 'LineString', coordinates: points } }] }
+    }
+    response.setHeader('Content-Type', 'application/json')
+    response.end(JSON.stringify({ ...meta, ...body }))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return { server, origin: `http://127.0.0.1:${server.address().port}` }
+}
+const [car, foot] = await Promise.all([osrmFixture('car'), osrmFixture('foot')])
 const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
-  cwd: root, stdio: ['ignore', 'pipe', 'inherit'],
+  cwd: root, stdio: ['ignore', 'pipe', 'inherit'], env: {
+    ...process.env, CURBOS_OSRM_GRAPHS_DIR: '', CURBOS_OSRM_GRAPH_ID: graph,
+    CURBOS_OSRM_CAR_ORIGIN: car.origin, CURBOS_OSRM_FOOT_ORIGIN: foot.origin,
+  },
 })
 const lines = createInterface({ input: launcher.stdout })
 let browser
@@ -76,7 +116,10 @@ try {
   await page.getByText('Synthetic fixture · 2 searchable of 3 Zones · 1 quarantined', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Pick on map' }).click()
   await page.locator('.map-canvas:not([inert]) canvas').click()
-  assert.notEqual(await page.getByLabel('Longitude').inputValue(), '')
+  assert.notEqual(await page.getByLabel('Longitude', { exact: true }).inputValue(), '')
+  await page.getByLabel('Origin longitude').fill('0.001')
+  await page.getByLabel('Origin latitude').fill('0.0005')
+  await page.getByLabel('Departure from origin (UTC)').fill('2026-12-06T16:00')
   await page.getByLabel('Planned stay').fill('60')
   await page.getByRole('button', { name: 'Search this destination' }).click()
   const results = page.getByRole('region', { name: 'Search results' })
@@ -84,22 +127,49 @@ try {
   await results.getByRole('heading', { name: 'Potential Discovery', exact: true }).waitFor()
   await results.getByRole('heading', { name: /Unverified Discovery/ }).waitFor()
   assert.equal(await results.getByRole('button', { name: /Synthetic Street/ }).count(), 2)
+  assert.equal(renderedPaths, 0)
   await results.getByRole('button', { name: /Synthetic Street/ }).first().click()
+  const legs = page.getByRole('region', { name: 'Routing details' })
+  await legs.getByText('2026-12-06 16:01:30 UTC', { exact: true }).waitFor()
+  await legs.getByText('2026-12-06 17:01:30 UTC', { exact: true }).waitFor()
+  await legs.getByText(/Driving route drawn.*Walking route drawn/).waitFor()
+  assert.equal(renderedPaths, 2)
   const detail = page.getByRole('region', { name: 'Source segment details' })
   await detail.getByText(uid(9), { exact: true }).waitFor()
   await detail.getByText('UNVERIFIED', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   assert(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth))
+  let intercepted
+  const pathStarted = new Promise((resolve) => {
+    intercepted = resolve
+  })
+  let releaseOldPath
+  const gate = new Promise((resolve) => {
+    releaseOldPath = resolve
+  })
+  await page.route('**/private/route', async (route) => {
+    intercepted()
+    await gate
+    await route.continue().catch(() => {})
+  })
+  await results.getByRole('button', { name: /Synthetic Street/ }).last().click()
+  await pathStarted
   await page.getByRole('radio', { name: 'Going Out' }).check()
+  routingAvailable = false
+  releaseOldPath()
+  await page.unroute('**/private/route')
   assert.equal(await detail.count(), 0)
+  assert.equal(await legs.count(), 0)
   await page.getByRole('button', { name: 'Search this destination' }).click()
   await results.getByText('2 shown · 2 within 1,000 m', { exact: true }).waitFor()
+  await results.getByText('Drive UNKNOWN · Walk UNKNOWN').first().waitFor()
+  assert.equal(await legs.count(), 0)
   await page.getByRole('button', { name: 'Open evidence file' }).click()
   await page.getByRole('heading', { name: 'No evidence loaded' }).waitFor()
   assert.deepEqual(payloads.map((request) => request.journey), ['home', 'out'])
-  assert(payloads.every((request) => request.stayMinutes === 60))
+  assert(payloads.every((request) => request.stayMinutes === 60 && request.departureAt === '2026-12-06T16:00:00.000Z'))
   assert.deepEqual([...origins], [origin])
-  console.log('PASS shared private PostGIS search, map picking, both journey bounds, grouped details, quarantine and loopback isolation')
+  console.log('PASS shared private PostGIS search, map picking, both journey bounds, selected routing, UTC stay, stale response and outage isolation')
 } finally {
   await browser?.close()
   lines.close()
@@ -107,5 +177,7 @@ try {
     launcher.kill()
     await once(launcher, 'exit')
   }
+  car.server.close()
+  foot.server.close()
   await rm(scratch, { recursive: true, force: true })
 }

@@ -51,14 +51,14 @@ const server = createServer((request, response) => {
     response.writeHead(421, headers).end()
     return
   }
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search')) {
-    const search = request.url === '/private/search'
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route')) {
+    const search = request.url !== '/private/corpus'
     if (request.method !== (search ? 'POST' : 'GET') ||
         request.headers['x-curbos-private-search'] !== '1' ||
         (search && (request.headers.origin !== `http://${address}` ||
           request.headers['content-type'] !== 'application/json' ||
           !/^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') ||
-          Number(request.headers['content-length']) > 512))) {
+          Number(request.headers['content-length']) > 768))) {
       response.writeHead(403, headers).end()
       return
     }

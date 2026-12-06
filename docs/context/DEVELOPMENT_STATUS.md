@@ -1,6 +1,6 @@
 # Development status
 
-**Reconciled 2026-12-06** on the M4-B branch from main `ae5250c69d44d13b999ad1aec30c1099a0d654bc` after PR #25 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/ae5250c69d44d13b999ad1aec30c1099a0d654bc)
+**Reconciled 2026-12-06** on the M4-C branch from main `af793fa907beb90f6f470c9243bd9028e29bbcb0` after PR #26 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/af793fa907beb90f6f470c9243bd9028e29bbcb0)
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -37,11 +37,15 @@
 
 ## M4-A private source evidence map
 
-[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-C and M4-D remain planned. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
+[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-D remains planned. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
 
 ## M4-B shared private destination search
 
-[PARTIAL] The owner extended local engineering use to the checksum-verified Historic Core source Area. The export checks reciprocal Area membership and retained QA. A temporary, indexed PostGIS corpus supports one shared adaptive query for both journeys. Private browser tests and the real pilot observed the radius, counts and repeatable ordering. The local measurements remain in the private workspace. Legal evidence, public serving, OSRM and ranking retain separate gates. [Runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
+[CONFIRMED] PR #26 merged private destination search. The owner extended local engineering use to the checksum-verified Historic Core source Area. The export checks reciprocal Area membership and retained QA. A temporary, indexed PostGIS corpus supports one shared adaptive query for both journeys. Private browser tests and the real pilot observed the radius, counts and repeatable ordering. The local measurements remain in the private workspace. Legal evidence, public serving, OSRM and ranking retain separate gates. [Runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
+
+## M4-C local routing
+
+[PARTIAL] The review branch enriches the same private search using pinned local car and foot OSRM graphs. The private pilot checked both profile matrices, compared selected routes with their matrix estimates, tested an out-of-graph origin and captured desktop and mobile Chromium. Routing keeps static ETAs, candidate snap evidence and estimated stays separate from legal eligibility and physical access. Measurements and screenshots are retained in the authorized private workspace. `make check`, `make db-test`, `make api-test`, `make e2e-test`, `make cds-lint`, `make cds-test`, `make rules-test` and Goose validation passed locally. Next action is independent M4-C review. [Routing runbook](../../apps/web/PRIVATE_PREVIEW.md#add-local-routing) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
 
 ## Historical recovery checks
 

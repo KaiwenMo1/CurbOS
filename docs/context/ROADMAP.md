@@ -8,7 +8,7 @@
 | M1 | [CONFIRMED] Runnable monorepo, HTTP health, dev database, map shell and CI delivered. |
 | M2 | [PARTIAL] Evidence foundation, private approval and release engineering accepted in the demonstrated synthetic scope. Real-source acceptance is blocked and real publication remains NO-GO. |
 | M3 | [CONFIRMED] Synthetic engineering accepted through PR #24. The authorized private technical pilot completed. Real legal evaluation remains blocked and public use remains NO-GO. |
-| M4 | [PARTIAL] M4-A private map merged. M4-B shared destination search awaits review. Routing and evidence-gated ranking remain subsequent slices. |
+| M4 | [PARTIAL] M4-A private map and M4-B shared destination search merged. M4-C local routing awaits review. Evidence-aware ranking remains subsequent. |
 | M5 | [PLANNED] Durable inbox/outbox, Redis Streams, source-aware observation handling and isolated simulation. |
 | M6 | [PLANNED] WebSocket state notifications with versioning and snapshot reconciliation. |
 | M7 | [PLANNED] Private parking sessions and separately consented community evidence. |
@@ -58,6 +58,8 @@
 
 ## Next M4 engineering slice
 
-[PARTIAL] M4-B exercises one private indexed PostGIS search over a digest-pinned corpus. The owner-authorized Historic Core run starts from map-picked coordinates and uses configurable journey defaults. The read-only query keeps radius expansion and stable distance ordering within one snapshot. The ordinary serving gate stays separate. [Private search runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
+[CONFIRMED] Merged M4-B uses one private indexed PostGIS search over a digest-pinned corpus. The owner-authorized Historic Core run starts from map-picked coordinates and uses configurable journey defaults. The read-only query keeps radius expansion and stable distance ordering within one snapshot. The ordinary serving gate stays separate. [Private search runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
 
-[PLANNED] M4-C adds a replaceable routing adapter for candidate-specific drive time from a separately supplied origin and walking distance from each candidate to the destination. Start with bounded batches using separate car and foot graph profiles on a pinned, approved local extract. Keep a routing access point as a separate assumption. Excessive snap distance, unavailable graph coverage, timeout or no route leave the affected leg unknown. Geographic distance and source geometry remain available. M4-D adds grouping and explainable ranking. Verified recommendations require authoritative full-stay proof and current-use authorization. [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md) · [OSRM HTTP API](https://project-osrm.org/docs/)
+[PARTIAL] M4-C uses a replaceable adapter with local pinned OSRM car and foot instances. It reports leg estimates, midpoint anchors, bounded snaps, and UTC parking timing, with full geometry only for a selected candidate. The private Historic Core run measured both legs and compared matrix estimates to selected paths. Keep physical curb access and authoritative legal review separate. [Routing runbook](../../apps/web/PRIVATE_PREVIEW.md#add-local-routing)
+
+[PLANNED] M4-D can group Potential and Incomplete Discovery first, then apply transparent, configurable ordering of comparable static drive and walk estimates within each group. Keep geographic distance visible and preserve route-unknown candidates with an explicit reason. Use stable Zone IDs for ties and hold ranking outside the source adapter and legal gates. Verified recommendations still need authoritative full-stay proof and current-use authorization. [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md)

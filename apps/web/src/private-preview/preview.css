@@ -185,3 +185,33 @@
 @media (max-width: 52rem) {
   .search-workspace { grid-template-columns: minmax(0, 1fr); }
 }
+
+.departure-time { display: grid; gap: 0.25rem; margin-block-start: 0.65rem; }
+.search-controls input[type="datetime-local"] {
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 0.4rem;
+  padding: 0.45rem;
+  min-inline-size: 0;
+}
+.route-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding-block-start: 0.4rem;
+}
+.route-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 1rem;
+  margin-inline-end: 0.4rem;
+  vertical-align: middle;
+}
+.route-legend-drive::before { border-block-start: 0.2rem solid #1557a0; }
+.route-legend-walk::before { border-block-start: 0.2rem dashed #a35417; }
+.route-legend a { color: var(--accent); }
+.route-details { display: grid; gap: 0.5rem; border-block: 1px solid var(--line); padding-block: 0.7rem; }
+.route-details dl { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.5fr); gap: 0.4rem; font-size: 0.9rem; }
+.route-details dd { margin: 0; overflow-wrap: anywhere; }

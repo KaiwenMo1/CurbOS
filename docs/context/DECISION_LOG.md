@@ -42,6 +42,8 @@ The [2026-11-21 Master Pack](history/M3_MASTER_PACK_v1.0_2026-11-21.md) is the o
 
 [CONFIRMED] The owner approved private search and source visualization over the checksum-verified Historic Core source Area. Reviewed PR #25 merged at `ae5250c69d44d13b999ad1aec30c1099a0d654bc`. M4-B uses the same discovery engine for both journeys and an owner-controlled, read-only local serving path. Real legal review and publication remain separately gated. [Private search boundary](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
 
+[CONFIRMED] The owner approved local routed discovery using a pinned OSM extract and separate car and foot profiles. PR #26 merged shared private destination search at `af793fa907beb90f6f470c9243bd9028e29bbcb0`. M4-C holds source geometries, modeled routing anchors, per-profile snaps, and physical curb access as distinct evidence. Geography remains usable when a routing dependency fails. [Local routing boundary](../../apps/web/PRIVATE_PREVIEW.md#add-local-routing)
+
 ## Recorded implementation choices and inferences
 
 - [INFERRED] React hooks suffice for the current small workspace. The absence of a TanStack Query dependency and presence of dedicated local hooks establishes today's design, with no recovered decision to amend ADR-019. [Web package](../../apps/web/package.json) · [Discovery hook](../../apps/web/src/discovery/useDiscovery.ts)

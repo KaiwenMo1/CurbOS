@@ -49,3 +49,23 @@ Use the existing private capture virtual environment and its retained input and 
 ```
 
 The printed digest is the search snapshot pin. Keep launch arguments, real corpus, screenshots and measurements out of commits. `make e2e-test` exercises the same launcher using a separate disposable synthetic database and corpus.
+
+## Add local routing
+
+The local pilot downloaded the [BBBike Los Angeles PBF](https://download.bbbike.org/osm/bbbike/LosAngeles/LosAngeles.osm.pbf) on 2026-12-06. The PBF header records OSM replication as of 2026-12-05 00:00 UTC. The download matched the publisher checksum. The exact SHA-256 of the retained PBF is `e469db294144fa8bfd039a49cd0cff36d39e85b081b280ff806f91721af27e85`. This endpoint is refreshed. Rebuilding that snapshot requires the retained bytes. [BBBike checksum list](https://download.bbbike.org/osm/bbbike/LosAngeles/CHECKSUM.txt)
+
+OSM data are © OpenStreetMap contributors under ODbL 1.0. Keep the graph and derived route artifacts local and carry attribution in the preview. Use the verified extract for local processing under the owner-approved routing scope. The graph has a separate source clock and provides no legal evidence. [OpenStreetMap license and attribution](https://www.openstreetmap.org/copyright)
+
+The preparation tool uses Osmium 1.16.0 with `complete_ways` to crop the static public envelope `-118.2875,34.025,-118.2125,34.078`. This 5.2 MB clip covers the Historic Core and local approaches from nearby streets. Route coverage outside the clip is limited. The official OSRM v6.0.0 image is pinned to manifest digest `sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564`. Each stock profile is extracted, partitioned, and customized separately with MLD. The graph recipe records the cropped input hash and the car and foot Lua hashes. Each profile is tagged with the graph recipe SHA-256 and its mode. Launch verifies the generated file checksums. [Preparation command](../../tools/private-osrm-prepare.sh) · [Pinned Compose overlay](../../infra/private-osrm.compose.yaml)
+
+From the repository root, use an existing private mode-0700 directory outside Git. Run graph preparation once per exact snapshot, then reuse the output.
+
+```sh
+bash tools/private-osrm-prepare.sh "$OSM_PBF" "$OSM_PBF_SHA256" "$PRIVATE_OSRM_GRAPHS"
+CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
+  bash tools/private-search.sh "$CURBOS_PRIVATE_CORPUS" "$CURBOS_PRIVATE_CORPUS_SHA256"
+```
+
+A system `osmium` or an isolated executable provided via `CURBOS_OSMIUM` works. The Docker graph mounts are read-only. The services use random IPv4 loopback ports on a separate Compose network, with request logging disabled. Go checks the expected graph and profile on successful response and allows only loopback OSRM origins. The browser uses the same private search origin. Ctrl+C removes the containers and temporary PostGIS data and retains the reusable graphs. Omit `CURBOS_OSRM_GRAPHS_DIR` for geographic-only search.
+
+Pick or enter a destination and optional origin. The **Departure from origin** input is explicitly UTC. Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic point-to-line distance, the along-line midpoint anchor, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Estimated parking starts at departure plus driving time, and the supplied stay begins then. Walking is separate. Physical curb access and legal eligibility remain unverified.

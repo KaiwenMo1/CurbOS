@@ -1,0 +1,76 @@
+import type { CandidateRouting, RoutingLeg } from './searchClient'
+
+function travelDuration(seconds: number) {
+  return seconds === 0 ? '0 min' : `${Math.ceil(seconds / 60)} min`
+}
+
+function travelDistance(meters: number) {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`
+}
+
+export function CandidateTravelSummary({ routing }: { routing: CandidateRouting }) {
+  return <small>
+    Drive {routing.driving.seconds === undefined ? 'UNKNOWN' : travelDuration(routing.driving.seconds)}
+    {' · '}Walk {routing.walking.meters === undefined ? 'UNKNOWN' : travelDistance(routing.walking.meters)}
+  </small>
+}
+
+function explanation(reason?: string) {
+  switch (reason) {
+    case 'ORIGIN_REQUIRED': return 'Add an origin for a driving estimate.'
+    case 'NO_SNAP_WITHIN_LIMIT': return 'No routing-network point passed the 35 m snap limit.'
+    case 'UNREACHABLE': return 'The local graph returned no path.'
+    case 'ROUTING_DEADLINE': return 'The local graph timed out.'
+    default: return 'The local graph could not supply this leg.'
+  }
+}
+
+function time(value?: string) {
+  return value ? new Date(value).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'UNKNOWN'
+}
+
+function point(p: readonly [number, number]) {
+  return p.map((value) => value.toFixed(6)).join(', ')
+}
+
+function LegDetail({ leg, drive }: { leg: RoutingLeg; drive: boolean }) {
+  const candidate = drive ? leg.to : leg.from
+  const other = drive ? leg.from : leg.to
+  return <>
+    <dt>{drive ? 'Driving' : 'Walking'}</dt>
+    <dd>{leg.seconds !== undefined && leg.meters !== undefined
+      ? `${travelDuration(leg.seconds)} · ${travelDistance(leg.meters)}`
+      : `UNKNOWN. ${explanation(leg.reason)}`}</dd>
+    {candidate && <>
+      <dt>{drive ? 'Driving snap at curb' : 'Walking snap at curb'}</dt>
+      <dd>{point(candidate.point)} · {candidate.meters.toFixed(1)} m from anchor</dd>
+    </>}
+    {other && <>
+      <dt>{drive ? 'Origin snap' : 'Destination snap'}</dt>
+      <dd>{point(other.point)} · {other.meters.toFixed(1)} m</dd>
+    </>}
+  </>
+}
+
+export function RouteDetails({ estimate, path, waiting, failed }: {
+  estimate: CandidateRouting
+  path?: CandidateRouting
+  waiting: boolean
+  failed: boolean
+}) {
+  return <section className="route-details" aria-label="Routing details">
+    <h3>Static routing estimates</h3>
+    <p>Physical curb access is unverified. The routing anchor is the source line’s along-line midpoint.</p>
+    {waiting && <p role="status">Loading selected route lines…</p>}
+    {failed && <p role="status">Selected route lines are unavailable.</p>}
+    <dl>
+      <dt>Routing anchor (longitude, latitude)</dt><dd>{point(estimate.anchor)}</dd>
+      <LegDetail leg={estimate.driving} drive />
+      <LegDetail leg={estimate.walking} drive={false} />
+      <dt>Estimated curb arrival</dt><dd>{time(estimate.estimatedParkingAt)}</dd>
+      <dt>Planned parking ends</dt><dd>{time(estimate.estimatedParkingEnd)}</dd>
+    </dl>
+    {path && <p>{path.driving.geometry ? 'Driving route drawn. ' : `Driving geometry UNKNOWN. ${explanation(path.driving.reason)} `}
+      {path.walking.geometry ? 'Walking route drawn.' : `Walking geometry UNKNOWN. ${explanation(path.walking.reason)}`}</p>}
+  </section>
+}
