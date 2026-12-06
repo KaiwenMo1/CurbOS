@@ -35,7 +35,7 @@ Three apparent contract conflicts matter. The architecture roadmap's shorthand â
 
 ## Proposed relational model
 
-Conceptual relationships. Only the entities prefixed `M2` exist at this baseline. The rule schema is a design for a later PR, with no DDL or runtime changes in PR-00.
+Conceptual relationships. The diagram records the design vocabulary from PR-00. The approved initial storage below groups typed rules and coverage in one versioned manifest.
 
 ```mermaid
 erDiagram
@@ -66,6 +66,12 @@ erDiagram
 - `APPROVAL_VERSION` identifies verified reviewer, authority, independence, exact evidence/coverage digests, review decision, validity and predecessor/revocation record. `COVERAGE_REVIEW` records required legal evidence layers, exclusions with possible applicability, and the exception and override classes checked. The required layers include base restrictions, signs, permits, exceptions, temporary orders, and potentially relevant excluded or unsupported records. Structural coverage is recorded separately. A prohibition depends on restriction-specific negative proof. Approval claims alone leave the coverage unverified.
 - `AUDIT_SNAPSHOT` describes a private, versioned receipt for replay, including semantics, authority, rules, review and time versions with the minimal request facts. Storage, access, redaction, retention and erasure require approval before persisting real evaluations. Synthetic integration can use in-memory receipts. No raw permits, home addresses or source payloads are required.
 
+### D4 synthetic storage and selection
+
+The human closeout on 2026-12-05 approved the initial storage slice against merged PR-03 and the recovered context. PR-04 adds Goose `00007` with immutable `rules.rule_set_version`, `rules.rule_set_evidence` and `rules.rule_set_review`. It reuses the exact M2 scope, frozen and verified synthetic release, import batch, Zone and artifact memberships. The fixture target binds the source Zone key, frozen geometry digest, side and source coordinate order. It uses the synthetic scope key as the fixture jurisdiction. The binding establishes synthetic premises only. [Storage contract](M3_RULE_EVALUATION_CONTRACT.md#pr-04-versioned-synthetic-storage) Â· [Migration](../../db/migrations/00007_m3_rule_evidence.sql)
+
+One writer seals the typed v1 manifest and its evidence links atomically. An independent reviewer attests to that immutable digest. A separately authorized revoker can append one revocation per review. Its per-scope count is a monotonic generation for committed revocations. Explicit rule-set and review versions are required for the initial loader. PR-05 still checks exact current eligibility and rights under the M2 pin and withdrawal rules. Vehicle and permit facts stay in this synthetic fixture. Separate reusable street evidence from request-specific facts before any real evaluation.
+
 ## Design decision register
 
 **Approval updates.** The D1-F row records the civil-time design freeze. The human subsequently approved the [civil ceilings](M3_RULE_EVALUATION_CONTRACT.md#d1-f--bounded-normalization) and authorized their synthetic implementation, merged in [PR #18](https://github.com/KaiwenMo1/CurbOS/pull/18). The human also approved the D2 synthetic manifest and scoped directed precedence for [merged PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20). The [decision log](../context/DECISION_LOG.md) records current scope and approval gates.
@@ -80,7 +86,7 @@ erDiagram
 | D1-F | **Frozen in M3-02D.** Bound normalization before the absolute sweep. Charge each generated entry against the shared PR-01 budgets and fail closed on excess. | `OPEN_DECISION` on approval of the proposed pre-expansion ceilings. Approve or revise them, then give separate explicit coding authorization for PR-02. [Bounded normalization](M3_RULE_EVALUATION_CONTRACT.md#d1-f--bounded-normalization) |
 | D2 | **Accepted in M3-00D.** Authority is scope-, applicability-, effective-time- and provenance-bound, with explicit precedence. Permission requires exclusion-aware legal completeness. One decisive restriction can prohibit the stay after checking its potentially controlling exceptions and overrides. | PR-03 human approval selects one scoped, versioned synthetic manifest bound to independent test-owned review records and directed precedence scoped to the exact rules, authority, target, applicability and time. Real precedence remains jurisdiction- and rule-specific. |
 | D3 | **Accepted in M3-00D.** Bounded synthetic pure Go Minimal Core with one exact fixture binding, absolute time and simple permits. No fixture approval carries production authority. | `OPEN_DECISION` before real use for eligible resource kinds, verified permit facts and minimum private inputs. The proposed minimal fixture shapes remain implementation details for PR-01 review. |
-| D4 | **Accepted staging in M3-00D.** PR-04 additive persistence, PR-05 coherent loading and current-use revocation, PR-06 synthetic replay. | `OPEN_DECISION` at integration for exact composite keys, revocation generation (per scope or per relied-upon component), audit access and retention. |
+| D4 | **Approved on 2026-12-05 for the synthetic integration.** PR-04 versioned M2-bound storage and independent review. PR-05 explicit versions, coherent load and exact current-use recheck. PR-06 authorized replay. | PR-05 behavior still needs integration evidence. PR-06 replay access and retention require separate approval. |
 | D5 | **`OPEN_DECISION`.** Pilot, lawful use, authoritative laws/signs/orders, freshness, independent reviewer qualification and legal coverage thresholds. | Authorize a bounded private real-source pilot after verification, or retain synthetic-only scope. M2 blockers remain in force. |
 | D6 | **`OPEN_DECISION`.** Public legal claims, public contract, rights, independence, freshness, redaction, withdrawal latency and operational safeguards. | Retain `NO_GO` unless separate M2 release, real M3 eligibility and public authorization gates are met. Future MapLibre separation is a product architecture decision only. |
 

@@ -1,7 +1,7 @@
 PYTHON ?= python3
 RUFF ?= ruff
 
-.PHONY: bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test api-test e2e-test cds-unit cds-lint cds-test
+.PHONY: bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test rules-test api-test e2e-test cds-unit cds-lint cds-test
 
 bootstrap:
 	npm --prefix apps/web ci
@@ -43,6 +43,9 @@ db-status:
 
 db-test:
 	bash tests/db/smoke.sh
+
+rules-test:
+	bash tests/db/smoke.sh rules
 
 api-test:
 	bash tests/db/smoke.sh api
