@@ -1,0 +1,212 @@
+package parkingsearch
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	a = "00000000-0000-4000-8000-000000000001"
+	b = "00000000-0000-4000-8000-000000000002"
+	c = "00000000-0000-4000-8000-000000000003"
+	d = "00000000-0000-4000-8000-000000000004"
+)
+
+func sample() Corpus {
+	makeZone := func(id string, latitude float64) Zone {
+		return Zone{ID: id, Geometry: &Line{"LineString", []Point{{-0.003, latitude}, {0.003, latitude}}},
+			Side: "LEFT", Street: "Synthetic Line", PolicyStatus: "COMPLETE", PolicyParseStatus: "PASSED",
+			PolicyIDs: []string{a}, QA: "ACCEPTED", OriginalQA: "REVIEW_REQUIRED", OriginalReasons: []string{"SOURCE_CRS_UNDECLARED"}}
+	}
+	unverified := makeZone(c, .0014)
+	unverified.QA = "REVIEW_REQUIRED"
+	unverified.Reasons = []string{"STREET_SIDE_UNKNOWN"}
+	unverified.Side = "UNKNOWN"
+	excluded := makeZone(d, .0001)
+	excluded.Geometry = nil
+	excluded.QA, excluded.OriginalQA = "EXCLUDED", "EXCLUDED"
+	excluded.Reasons = []string{"POLICY_REFERENCE_NOT_FOUND"}
+	excluded.OriginalReasons = []string{"POLICY_REFERENCE_NOT_FOUND", "SOURCE_CRS_UNDECLARED"}
+	sha := strings.Repeat("b", 64)
+	return Corpus{Version: 1, Provenance: Provenance{AreaID: a, BatchID: b, Title: "Synthetic area",
+		Publisher: "Synthetic", Attribution: "Synthetic", Kind: "SYNTHETIC_FIXTURE", ReportSHA256: sha,
+		Artifacts: []Artifact{
+			{"zones", a, sha, "2026-01-01T00:00:00Z", "Synthetic"},
+			{"policies", b, sha, "2026-01-01T00:00:00Z", "Synthetic"},
+			{"areas", c, sha, "2026-01-01T00:00:00Z", "Synthetic"},
+		}},
+		Zones: []Zone{makeZone(b, .0005), unverified, makeZone(a, .0005), excluded}}
+}
+
+func TestPrivateCorpusPinAndDuplicateIDs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "synthetic.json")
+	corpus := sample()
+	put := func() string {
+		t.Helper()
+		body, err := json.Marshal(corpus)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sha := sha256.Sum256(body)
+		return hex.EncodeToString(sha[:])
+	}
+	sha := put()
+	if got, err := LoadCorpus(path, sha); err != nil || len(got.Zones) != len(corpus.Zones) {
+		t.Fatalf("valid pinned corpus refused: %v", err)
+	}
+	if _, err := LoadCorpus(path, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("incorrect digest was accepted")
+	}
+	corpus.Zones = append(corpus.Zones, corpus.Zones[0])
+	if _, err := LoadCorpus(path, put()); err == nil {
+		t.Fatal("duplicate source Zone was accepted")
+	}
+}
+
+func TestRequestRejectsInvalidInput(t *testing.T) {
+	app := (&Engine{options: Defaults()}).Handler()
+	for _, body := range []string{
+		`{"journey":"home"}`,
+		`{"destination":[0],"journey":"home"}`,
+		`{"destination":[0,0,0],"journey":"home"}`,
+		`{"destination":[null,0],"journey":"home"}`,
+		`{"destination":[180.0001,0],"journey":"home"}`,
+		`{"destination":[0,86],"journey":"out"}`,
+		`{"destination":[0,0],"journey":"other"}`,
+		`{"destination":[0,0],"journey":"home","stayMinutes":0}`,
+		`{"destination":[0,0],"journey":"home","stayMinutes":1.5}`,
+		`{"destination":[0,0],"journey":"home","stayMinutes":10081}`,
+		`{"destination":[0,0],"journey":"home","max":20}`,
+		`{"destination":[0,0],"journey":"home"}{}`,
+		strings.Repeat(" ", 513),
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/private/search", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%q: expected 400, got %d", body, rec.Code)
+		}
+	}
+}
+
+func TestPostGISSearch(t *testing.T) {
+	if os.Getenv("CURBOS_API_INTEGRATION") != "1" || os.Getenv("CURBOS_TEST_DB_CONTAINER") == "" {
+		t.Skip("run with the disposable database integration gate")
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("CURBOS_DATABASE_URL"))
+	if err != nil || cfg.ConnConfig.Host != "127.0.0.1" {
+		t.Fatal("expected a disposable loopback database")
+	}
+	ctx := t.Context()
+	corpus := sample()
+	options := Defaults()
+	options.Target, options.Cap = 3, 2
+	sha := strings.Repeat("a", 64)
+	engine, err := Open(ctx, cfg, corpus, sha, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	for _, tc := range []struct {
+		mode  string
+		steps []Step
+	}{
+		{"home", []Step{{100, 2}, {200, 3}}},
+		{"out", []Step{{200, 3}}},
+	} {
+		got, err := engine.Search(ctx, Request{Destination: &Point{0, 0}, Journey: tc.mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Steps, tc.steps) || got.StopReason != "CANDIDATE_TARGET" ||
+			!got.Truncated || len(got.Candidates) != 2 || got.SnapshotSHA256 != sha ||
+			got.Candidates[0].ID != a || got.Candidates[1].ID != b ||
+			got.Candidates[0].DistanceMeters < 55 || got.Candidates[0].DistanceMeters > 56 ||
+			got.Candidates[0].DistanceMeters != got.Candidates[1].DistanceMeters {
+			t.Fatalf("unexpected geography, tie, cap or stops: %+v", got)
+		}
+	}
+
+	t.Run("sparse and empty at maximum, incomplete group, snapshot isolation", func(t *testing.T) {
+		options.Target, options.Cap = 20, 50
+		newData := sample()
+		newData.Zones = newData.Zones[1:2]
+		replacement, err := Open(ctx, cfg, newData, strings.Repeat("c", 64), options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer replacement.Close()
+		response := make(chan Result, 1)
+		errs := make(chan error, 1)
+		go func() {
+			got, err := engine.Search(ctx, Request{Destination: &Point{0, 0}, Journey: "home"})
+			response <- got
+			errs <- err
+		}()
+		exact, err := replacement.Search(ctx, Request{Destination: &Point{0, 0}, Journey: "home"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(exact.Steps, []Step{{100, 0}, {200, 1}, {400, 1}, {600, 1}}) ||
+			exact.StopReason != "RADIUS_LIMIT" || len(exact.Candidates) != 1 ||
+			exact.Candidates[0].ID != c || exact.Candidates[0].Group != "INCOMPLETE_DISCOVERY" ||
+			exact.Candidates[0].LegalEligibility != "UNKNOWN" {
+			t.Fatalf("unexpected sparse result: %+v", exact)
+		}
+		if prior := <-response; prior.SnapshotSHA256 != sha || len(prior.Candidates) != 2 {
+			t.Fatalf("temporary snapshots mixed: %+v", prior)
+		}
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+		empty, err := replacement.Search(ctx, Request{Destination: &Point{1, 1}, Journey: "out"})
+		if err != nil || len(empty.Candidates) != 0 || !reflect.DeepEqual(empty.Steps, []Step{{200, 0}, {400, 0}, {800, 0}, {1000, 0}}) {
+			t.Fatalf("unexpected empty result: %+v %v", empty, err)
+		}
+	})
+
+	t.Run("spatial predicate has a GiST index plan", func(t *testing.T) {
+		conn, err := engine.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Release()
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rollback(tx)
+		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
+			t.Fatal(err)
+		}
+		var plan json.RawMessage
+		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+radiusSQL, 0, 0, 100, 20).Scan(&plan); err != nil ||
+			!strings.Contains(string(plan), "private_search_zones_line_idx") {
+			t.Fatalf("missing GiST plan: %s, %v", plan, err)
+		}
+	})
+
+	t.Run("cancel blocks proof and partial results", func(t *testing.T) {
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		result, err := engine.Search(canceled, Request{Destination: &Point{0, 0}, Journey: "out"})
+		if err == nil || len(result.Candidates) != 0 || result.SnapshotSHA256 != "" {
+			t.Fatalf("unexpected canceled search: %+v %v", result, err)
+		}
+	})
+}

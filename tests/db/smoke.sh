@@ -218,6 +218,7 @@ if [[ "$mode" != db ]]; then
     export CURBOS_TEST_DB_CONTAINER
     export CURBOS_DATABASE_URL="postgres://curbos@$endpoint/curbos?sslmode=disable"
     go test -race -count=1 -v -run '^(TestDiscoveryIntegration|TestT17T38T39T41T43InternalEvaluation)$' ./internal/discovery
+    go test -race -count=1 -v -run TestPostGISSearch ./internal/parkingsearch
   )
 fi
 
@@ -236,6 +237,12 @@ if [[ "$mode" == e2e ]]; then
   e2e_pid=
   if [[ "$result" == 0 ]]; then
     node apps/web/tests/private-preview.e2e.mjs &
+    e2e_pid=$!
+    wait "$e2e_pid" || result=$?
+    e2e_pid=
+  fi
+  if [[ "$result" == 0 ]]; then
+    node apps/web/tests/private-search.e2e.mjs &
     e2e_pid=$!
     wait "$e2e_pid" || result=$?
     e2e_pid=

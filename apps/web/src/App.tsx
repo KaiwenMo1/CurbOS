@@ -5,16 +5,13 @@ import { configuredScope, createDiscoveryClient, viewportQuery, type Bounds, typ
 import { DiscoveryPanel } from './discovery/DiscoveryPanel'
 import { useDiscovery } from './discovery/useDiscovery'
 
-const tripModes = [
-  { id: 'home', label: 'Going Home', description: 'Residential, free, and overnight street parking.' },
-  { id: 'out', label: 'Going Out', description: 'Metered street parking, cost, and walking distance.' },
-] as const
+import { TripModePicker, type TripMode } from './TripModePicker'
 
 const publicClient = createDiscoveryClient()
 const noFeatures: Zone[] = []
 
 function App({ discoveryClient = publicClient }: { discoveryClient?: DiscoveryClient }) {
-  const [mode, setMode] = useState<(typeof tripModes)[number]>(tripModes[0])
+  const [mode, setMode] = useState<TripMode>('home')
   const [viewport, setViewport] = useState({ bbox: 'NO_VIEWPORT', version: 0 })
   const scope = configuredScope(import.meta.env.VITE_PARKING_SCOPE)
   const discovery = useDiscovery(discoveryClient, scope, viewport)
@@ -54,28 +51,7 @@ function App({ discoveryClient = publicClient }: { discoveryClient?: DiscoveryCl
           aria-label="Parking controls"
           tabIndex={-1}
         >
-          <fieldset aria-describedby="mode-description">
-            <legend>Trip mode</legend>
-            <div className="mode-options">
-              {tripModes.map((option) => (
-                <label className="mode-option" key={option.id}>
-                  <input
-                    type="radio"
-                    name="trip-mode"
-                    value={option.id}
-                    checked={option.id === mode.id}
-                    onChange={() => setMode(option)}
-                  />
-                  <span className={`mode-symbol mode-symbol--${option.id}`} aria-hidden="true" />
-                  <span className="mode-label">
-                    {option.label}
-                  </span>
-                  <span className="mode-selection" aria-hidden="true" />
-                </label>
-              ))}
-            </div>
-            <p id="mode-description" aria-live="polite">{mode.description}</p>
-          </fieldset>
+          <TripModePicker mode={mode} onChange={setMode} />
           <DiscoveryPanel discovery={discovery} />
           <BackendStatus />
         </section>

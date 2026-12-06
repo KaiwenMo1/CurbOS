@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { ErrorEvent as MapErrorEvent, Map as LibreMap, MapLayerMouseEvent, StyleSpecification } from 'maplibre-gl'
+import type { ErrorEvent as MapErrorEvent, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerURL from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline'
 import type { Bounds, Zone } from './discovery/client'
 
@@ -28,6 +28,8 @@ function permittedStyleURL(value?: string) {
   }
 }
 
+export type MapPoint = readonly [number, number]
+
 type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string }
 
 type Evidence = {
@@ -36,11 +38,19 @@ type Evidence = {
   onSelect(id: string): void
 }
 
-function MapCanvas({ style, evidence, initialBounds, selectedId }: {
+type DestinationTool = {
+  point?: MapPoint
+  resultBounds?: Bounds
+  picking: boolean
+  onPick(point: MapPoint): void
+}
+
+function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: {
   style: string | StyleSpecification
   evidence?: Evidence
   initialBounds?: Bounds
   selectedId?: string | null
+  destination?: DestinationTool
 }) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | undefined>(undefined)
@@ -50,7 +60,34 @@ function MapCanvas({ style, evidence, initialBounds, selectedId }: {
   const discoveryEnabled = Boolean(evidence)
   const features = evidence?.features
   const publishBounds = useEffectEvent((bounds: Bounds | null) => evidence?.onBounds?.(bounds))
-  const selectFeature = useEffectEvent((id: string) => evidence?.onSelect(id))
+  const selectFeature = useEffectEvent((id: string) => {
+    if (!destination?.picking) evidence?.onSelect(id)
+  })
+  const pickPoint = useEffectEvent((event: MapMouseEvent) => {
+    if (!destination?.picking) return
+    const { lng, lat } = event.lngLat.wrap()
+    if (Math.abs(lat) <= 85) destination.onPick([lng, lat])
+  })
+  const point = destination?.point
+  const resultBounds = destination?.resultBounds
+  useLayoutEffect(() => {
+    if (status !== 'ready' || !resultBounds) return
+    const [west, south, east, north] = resultBounds
+    mapRef.current?.fitBounds([west, south, east, north], { padding: 48, maxZoom: 18, duration: 0 })
+  }, [resultBounds, status])
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !point) return
+    const id = 'curbos-destination'
+    map.addSource(id, { type: 'geojson', data: { type: 'Point', coordinates: [...point] } })
+    map.addLayer({ id, source: id, type: 'circle',
+      paint: { 'circle-color': '#172d25', 'circle-radius': 7, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
+    return () => {
+      if (mapRef.current !== map) return
+      if (map.getLayer(id)) map.removeLayer(id)
+      if (map.getSource(id)) map.removeSource(id)
+    }
+  }, [point, status])
 
   useLayoutEffect(() => {
     const map = mapRef.current
@@ -105,6 +142,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId }: {
 
       map = undefined
       mapRef.current = undefined
+      if (initialBounds) activeMap.off('click', onPick)
       activeMap.off('load', onLoad)
       activeMap.off('error', onError)
       activeMap.off('webglcontextlost', markUnavailable)
@@ -144,6 +182,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId }: {
           return
         }
       }
+      if (initialBounds) map.on('click', onPick)
       mapRef.current = map
       setStatus('ready')
     }
@@ -152,6 +191,8 @@ function MapCanvas({ style, evidence, initialBounds, selectedId }: {
       const bounds = map?.getBounds()
       if (bounds) publishBounds([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()])
     }
+
+    function onPick(event: MapMouseEvent) { pickPoint(event) }
 
     function onSelect(event: MapLayerMouseEvent) {
       const id = event.features?.[0]?.id
@@ -202,7 +243,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId }: {
 
   return (
     <>
-      <div className="map-canvas" ref={container} inert={status !== 'ready'} />
+      <div className={`map-canvas${destination?.picking ? ' map-canvas--picking' : ''}`} ref={container} inert={status !== 'ready'} />
       <div className="map-message" role="status">
         {status === 'loading' && <p>{initialBounds ? 'Loading source map…' : 'Loading basemap…'}</p>}
         {status === 'ready' && failedFeatures && failedFeatures === features && <p>Map evidence layer unavailable. Use the source segment selector.</p>}
@@ -236,12 +277,13 @@ export function MapViewport({ styleURL, evidence }: { styleURL?: string; evidenc
   )
 }
 
-export function PrivateEvidenceMap({ bounds, evidence, selectedId }: {
+export function PrivateEvidenceMap({ bounds, evidence, selectedId, destination }: {
   bounds: Bounds
   evidence: Evidence
   selectedId: string | null
+  destination?: DestinationTool
 }) {
   return <section className="map-viewport" aria-label="Private source map">
-    <MapCanvas style={previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} />
+    <MapCanvas style={previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} destination={destination} />
   </section>
 }
