@@ -47,6 +47,8 @@
 
 [PARTIAL] The review branch enriches the same private search using pinned local car and foot OSRM graphs. The private pilot checked both profile matrices, compared selected routes with their matrix estimates, tested an out-of-graph origin and captured desktop and mobile Chromium. Routing keeps static ETAs, candidate snap evidence and estimated stays separate from legal eligibility and physical access. Measurements and screenshots are retained in the authorized private workspace. `make check`, `make db-test`, `make api-test`, `make e2e-test`, `make cds-lint`, `make cds-test`, `make rules-test` and Goose validation passed locally. Next action is independent M4-C review. [Routing runbook](../../apps/web/PRIVATE_PREVIEW.md#add-local-routing) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
 
+[PARTIAL] The M4-C scope correction adds local street, building and POI context and shared destination and origin autocomplete from the same OSM crop. The planner keeps manual coordinates and detailed evidence behind disclosures. Desktop and mobile Chromium exercised real address and POI suggestions, private PostGIS search, selected local routes and loopback-only browser requests. Screenshots and browser evidence remain in the authorized workspace. [Private setup](../../apps/web/PRIVATE_PREVIEW.md#downtown-basemap-and-address-search)
+
 ## Historical recovery checks
 
 | Check | Result |

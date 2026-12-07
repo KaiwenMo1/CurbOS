@@ -34,13 +34,18 @@ function point(p: readonly [number, number]) {
 }
 
 function LegDetail({ leg, drive }: { leg: RoutingLeg; drive: boolean }) {
-  const candidate = drive ? leg.to : leg.from
-  const other = drive ? leg.from : leg.to
   return <>
     <dt>{drive ? 'Driving' : 'Walking'}</dt>
     <dd>{leg.seconds !== undefined && leg.meters !== undefined
       ? `${travelDuration(leg.seconds)} · ${travelDistance(leg.meters)}`
       : `UNKNOWN. ${explanation(leg.reason)}`}</dd>
+  </>
+}
+
+function SnapDetail({ leg, drive }: { leg: RoutingLeg; drive: boolean }) {
+  const candidate = drive ? leg.to : leg.from
+  const other = drive ? leg.from : leg.to
+  return <>
     {candidate && <>
       <dt>{drive ? 'Driving snap at curb' : 'Walking snap at curb'}</dt>
       <dd>{point(candidate.point)} · {candidate.meters.toFixed(1)} m from anchor</dd>
@@ -60,11 +65,10 @@ export function RouteDetails({ estimate, path, waiting, failed }: {
 }) {
   return <section className="route-details" aria-label="Routing details">
     <h3>Static routing estimates</h3>
-    <p>Physical curb access is unverified. The routing anchor is the source line’s along-line midpoint.</p>
+    <p>Physical curb access is unverified.</p>
     {waiting && <p role="status">Loading selected route lines…</p>}
     {failed && <p role="status">Selected route lines are unavailable.</p>}
     <dl>
-      <dt>Routing anchor (longitude, latitude)</dt><dd>{point(estimate.anchor)}</dd>
       <LegDetail leg={estimate.driving} drive />
       <LegDetail leg={estimate.walking} drive={false} />
       <dt>Estimated curb arrival</dt><dd>{time(estimate.estimatedParkingAt)}</dd>
@@ -72,5 +76,13 @@ export function RouteDetails({ estimate, path, waiting, failed }: {
     </dl>
     {path && <p>{path.driving.geometry ? 'Driving route drawn. ' : `Driving geometry UNKNOWN. ${explanation(path.driving.reason)} `}
       {path.walking.geometry ? 'Walking route drawn.' : `Walking geometry UNKNOWN. ${explanation(path.walking.reason)}`}</p>}
+    <details>
+      <summary>Routing anchor and snaps</summary>
+      <dl>
+        <dt>Source line midpoint</dt><dd>{point(estimate.anchor)}</dd>
+        <SnapDetail leg={estimate.driving} drive />
+        <SnapDetail leg={estimate.walking} drive={false} />
+      </dl>
+    </details>
   </section>
 }

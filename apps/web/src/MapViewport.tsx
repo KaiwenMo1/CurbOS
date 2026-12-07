@@ -43,6 +43,7 @@ type DestinationTool = {
   origin?: MapPoint
   drivePath?: MapPoint[]
   walkPath?: MapPoint[]
+  focus?: MapPoint
   resultBounds?: Bounds
   picking: boolean
   onPick(point: MapPoint): void
@@ -72,12 +73,18 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: 
     if (Math.abs(lat) <= 85) destination.onPick([lng, lat])
   })
   const point = destination?.point
+  const focus = destination?.focus
   const resultBounds = destination?.resultBounds
   useLayoutEffect(() => {
     if (status !== 'ready' || !resultBounds) return
     const [west, south, east, north] = resultBounds
     mapRef.current?.fitBounds([west, south, east, north], { padding: 48, maxZoom: 18, duration: 0 })
   }, [resultBounds, status])
+  useLayoutEffect(() => {
+    if (status === 'ready' && focus && !resultBounds) {
+      mapRef.current?.jumpTo({ center: [...focus], zoom: 16 })
+    }
+  }, [focus, resultBounds, status])
   const origin = destination?.origin
   const drivePath = destination?.drivePath
   const walkPath = destination?.walkPath
@@ -297,13 +304,14 @@ export function MapViewport({ styleURL, evidence }: { styleURL?: string; evidenc
   )
 }
 
-export function PrivateEvidenceMap({ bounds, evidence, selectedId, destination }: {
+export function PrivateEvidenceMap({ bounds, evidence, selectedId, destination, basemap }: {
   bounds: Bounds
   evidence: Evidence
   selectedId: string | null
   destination?: DestinationTool
+  basemap?: StyleSpecification
 }) {
   return <section className="map-viewport" aria-label="Private source map">
-    <MapCanvas style={previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} destination={destination} />
+    <MapCanvas style={basemap ?? previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} destination={destination} />
   </section>
 }

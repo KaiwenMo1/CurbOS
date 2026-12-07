@@ -76,6 +76,19 @@ export function loadSummary(signal: AbortSignal) {
   return send<Summary>('/private/corpus', signal)
 }
 
+export type Place = {
+  id: string
+  name: string
+  label: string
+  point: MapPoint
+  kind: 'Address' | 'Street' | 'Place'
+  approximate: boolean
+}
+
+export function suggestPlaces(query: string, signal: AbortSignal) {
+  return send<Place[]>('/private/places', signal, { query })
+}
+
 export type SearchInput = {
   destination: MapPoint
   journey: TripMode

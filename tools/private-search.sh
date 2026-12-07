@@ -19,6 +19,18 @@ export CURBOS_SEARCH_PASSWORD="$(openssl rand -hex 24)"
 export CURBOS_DB_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 unset COMPOSE_ENV_FILES PGSERVICE PGSERVICEFILE PGOPTIONS
 compose=(docker compose -f compose.yaml --project-name "$project")
+if [[ -n "${CURBOS_PRIVATE_MAP_DIR:-}" ]]; then
+  map_dir=$(realpath -e -- "$CURBOS_PRIVATE_MAP_DIR")
+  [[ -O "$map_dir" && "$(stat -c '%a' "$map_dir")" == 700 && ! -L "$map_dir/basemap.pmtiles" ]]
+  if git -C "$map_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Keep the local map outside Git.\n' >&2
+    exit 1
+  fi
+  read -r map_sha map_file < "$map_dir/BASEMAP_SHA256SUMS"
+  [[ "$map_sha" =~ ^[a-f0-9]{64}$ && "$map_file" == basemap.pmtiles ]]
+  (cd "$map_dir" && printf '%s  basemap.pmtiles\n' "$map_sha" | sha256sum --quiet --strict -c)
+  export CURBOS_PRIVATE_BASEMAP="$map_dir/basemap.pmtiles"
+fi
 if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
   graph_dir=$(realpath -e -- "$CURBOS_OSRM_GRAPHS_DIR")
   [[ -O "$graph_dir" && "$(stat -c '%a' "$graph_dir")" == 700 ]]

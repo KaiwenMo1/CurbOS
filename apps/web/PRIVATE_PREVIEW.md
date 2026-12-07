@@ -28,7 +28,7 @@ npm --prefix apps/web ci
 bash tools/private-search.sh "$CURBOS_PRIVATE_CORPUS" "$CURBOS_PRIVATE_CORPUS_SHA256"
 ```
 
-Open the printed `127.0.0.1` URL, select a journey, choose **Pick on map** and click the map, or enter longitude and latitude. The optional stay in minutes is carried as context. Select **Search this destination**, then pick a returned line or result for evidence and provenance. **Open evidence file** opens the diagnostic file picker. Stop with Ctrl+C to remove the disposable PostGIS container and volume.
+Open the printed `127.0.0.1` URL and select a journey. With the local map and geocoder configured, type a street address or place name and choose a suggestion. The map centers on the selected destination. Use **Pick on map** or expand **Enter coordinates manually** for a direct point. Select **Search this destination**, then choose a candidate for route estimates or open its evidence details. **Evidence inspector** opens the separate diagnostic file picker. Stop with Ctrl+C to remove the disposable PostGIS container and volume.
 
 The launcher uses the existing Compose database image with a fresh project, a separate login, and temporary indexed geometry. The Go HTTP handler listens on an owner-only Unix socket. Its browser routes are confined to the loopback launcher, require the private request header, and check the origin for search submissions. The deployed API has no reference to that handler. A changed corpus requires restarting the launcher with its exact new SHA-256.
 
@@ -71,3 +71,42 @@ A system `osmium` or an isolated executable provided via `CURBOS_OSMIUM` works. 
 If Docker reassigns a routing port after a container restart, the affected leg stays `UNKNOWN`. Stop and relaunch the private workspace to discover the new ports. The retained graph files can be reused.
 
 Pick or enter a destination and optional origin. The **Departure from origin** input is explicitly UTC. Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic point-to-line distance, the along-line midpoint anchor, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Estimated parking starts at departure plus driving time, and the supplied stay begins then. Walking is separate. Physical curb access and legal eligibility remain unverified.
+
+## Downtown basemap and address search
+
+The private map and search index reuse the checked OSM crop from the routing preparation. Tilemaker v3.2.0 builds a PMTiles archive using its OpenMapTiles profile in a network-disabled container. MapLibre draws buildings, road names and selected POIs with the existing bundled font. The preview serves byte ranges from the verified local archive. No tile server or remote font host is needed. [Tilemaker](https://github.com/systemed/tilemaker) · [PMTiles](https://docs.protomaps.com/pmtiles/)
+
+Open-geocode v1.1.1 runs a single regional autocomplete service over a local pack built from that same crop. Photon supports a local autocomplete service but would require a separate import and embedded search index. Pelias would require a larger setup. Open-geocode is newer and was selected for this bounded pilot after testing its PBF import, address and POI results. At runtime the private adapter calls only the configured IPv4 loopback origin. Each query is posted same-origin, then adapted to a maximum of six OSM suggestions. There is no public geocoder fallback. Approximate matches remain marked. Map and search coverage end with the retained source crop, and OSM coverage varies by address. [Open-geocode release](https://github.com/open-geocode-rs/open-geocode/releases/tag/v1.1.1) · [Photon deployment](https://github.com/komoot/photon/blob/master/docs/usage.md) · [Pelias setup](https://github.com/pelias/documentation/blob/master/pelias_from_scratch.md)
+
+From the repository root, prepare once in an existing private mode-0700 directory outside Git. These download commands are for Linux x86-64. Verify the published digest for any other release asset. Graph preparation is described above. The pack builder may fetch one public, versioned parser training asset during preparation. It verifies the asset against its pinned checksum. The only map and search data supplied for this pilot come from the verified PBF. No entered address, private corpus, search coordinate or telemetry is sent during preparation or serving.
+
+```bash
+export PRIVATE_MAP_DIR="$PRIVATE_OSRM_GRAPHS/../downtown-map"
+tool_dir="$(mktemp -d "$(dirname "$PRIVATE_MAP_DIR")/geocoder-tools.XXXXXXXX")"
+release=open-geocode-x86_64-unknown-linux-musl
+curl --fail --location -o "$tool_dir/$release.tar.xz" \
+  "https://github.com/open-geocode-rs/open-geocode/releases/download/v1.1.1/$release.tar.xz"
+printf '%s  %s\n' 5e16027bba5e792b56a5337843f7769475ec942220c9b95be50cf369797e14b8 \
+  "$tool_dir/$release.tar.xz" | sha256sum --check
+tar -xf "$tool_dir/$release.tar.xz" -C "$tool_dir"
+export PRIVATE_GEOCODER="$tool_dir/$release/open-geocode"
+bash tools/private-map-prepare.sh "$PRIVATE_OSRM_GRAPHS" "$PRIVATE_GEOCODER" "$PRIVATE_MAP_DIR"
+```
+
+Run the geocoder in a terminal with runtime logging disabled. Loopback port 2322 must be free. The installed executable and prepared index can be reused for future runs.
+
+```bash
+RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_MAP_DIR/geocoder" \
+  --bind 127.0.0.1:2322 --lookup-timeout-ms 700 --max-concurrent-lookups 4
+```
+
+Run the workspace in a second terminal with the same map directory. These variables are local operator configuration. Use the original approved corpus SHA-256.
+
+```bash
+CURBOS_PRIVATE_MAP_DIR="$PRIVATE_MAP_DIR" \
+CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
+CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
+  bash tools/private-search.sh "$CURBOS_PRIVATE_CORPUS" "$CURBOS_PRIVATE_CORPUS_SHA256"
+```
+
+The workspace reports local autocomplete failure and keeps point picking and manual coordinates available. Omit `CURBOS_GEOCODER_ORIGIN` to disable address search and `CURBOS_PRIVATE_MAP_DIR` to use the source-line fallback. Ctrl+C in each terminal stops its process. Browser geolocation was evaluated and remains disabled. Loopback is eligible for browser permission prompts, but OS positioning providers can use their own networks, and this pilot cannot verify that flow as local-only. Both users' locations can be entered by address, coordinates or map point.

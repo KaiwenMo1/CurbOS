@@ -72,10 +72,29 @@ async function osrmFixture(mode) {
   return { server, origin: `http://127.0.0.1:${server.address().port}` }
 }
 const [car, foot] = await Promise.all([osrmFixture('car'), osrmFixture('foot')])
+const placeQueries = []
+const places = createServer((request, response) => {
+  const url = new URL(request.url, 'http://127.0.0.1')
+  assert.equal(url.pathname, '/autocomplete')
+  assert.equal(url.searchParams.get('limit'), '6')
+  const query = url.searchParams.get('q')
+  placeQueries.push(query)
+  const origin = query === 'Synthetic Origin'
+  const name = origin ? query : '1 Synthetic Street'
+  response.setHeader('Content-Type', 'application/json')
+  response.end(JSON.stringify({ type: 'FeatureCollection', features: [{
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: origin ? [0.001, 0.0005] : [0, 0] },
+    properties: { id: origin ? 'osm:node:11' : 'osm:node:12', name, label: name + ', Synthetic City',
+      layer: 'address', accuracy: 'rooftop', source: { dataset: 'osm' } },
+  }] }))
+})
+await new Promise((resolve) => places.listen(0, '127.0.0.1', resolve))
 const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
   cwd: root, stdio: ['ignore', 'pipe', 'inherit'], env: {
     ...process.env, CURBOS_OSRM_GRAPHS_DIR: '', CURBOS_OSRM_GRAPH_ID: graph,
     CURBOS_OSRM_CAR_ORIGIN: car.origin, CURBOS_OSRM_FOOT_ORIGIN: foot.origin,
+    CURBOS_PRIVATE_MAP_DIR: '', CURBOS_PRIVATE_BASEMAP: '', CURBOS_GEOCODER_ORIGIN: `http://127.0.0.1:${places.address().port}`,
   },
 })
 const lines = createInterface({ input: launcher.stdout })
@@ -104,6 +123,13 @@ try {
     },
   })
   assert.equal(probe.status, 403)
+  const rejectedPlace = await fetch(`${origin}/private/places`, {
+    method: 'POST', body: '{"query":"A private fixture query"}', headers: {
+      'content-type': 'application/json', 'x-curbos-private-search': '1', origin: 'https://synthetic.invalid',
+    },
+  })
+  assert.equal(rejectedPlace.status, 403)
+  assert.deepEqual(placeQueries, [])
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } })
   const origins = new Set()
@@ -113,12 +139,21 @@ try {
     if (request.url().endsWith('/private/search')) payloads.push(request.postDataJSON())
   })
   await page.goto(origin)
+  await page.getByRole('heading', { name: 'Find parking nearby' }).waitFor()
+  await page.getByText('Source coverage and provenance', { exact: true }).click()
   await page.getByText('Synthetic fixture · 2 searchable of 3 Zones · 1 quarantined', { exact: true }).waitFor()
-  await page.getByRole('button', { name: 'Pick on map' }).click()
-  await page.locator('.map-canvas:not([inert]) canvas').click()
-  assert.notEqual(await page.getByLabel('Longitude', { exact: true }).inputValue(), '')
-  await page.getByLabel('Origin longitude').fill('0.001')
-  await page.getByLabel('Origin latitude').fill('0.0005')
+  await page.getByText('Source coverage and provenance', { exact: true }).click()
+  const destination = page.getByRole('combobox', { name: 'Destination', exact: true })
+  await destination.fill('1 Syn')
+  await page.getByRole('option', { name: /1 Synthetic Street/ }).waitFor()
+  await destination.press('ArrowDown')
+  await destination.press('Enter')
+  assert.equal(await destination.inputValue(), '1 Synthetic Street, Synthetic City')
+  const from = page.getByRole('combobox', { name: 'Origin (optional)' })
+  await from.fill('Synthetic Origin')
+  await page.getByRole('option', { name: /Synthetic Origin/ }).click()
+  assert.equal(await from.inputValue(), 'Synthetic Origin, Synthetic City')
+  assert.deepEqual(placeQueries, ['1 Syn', 'Synthetic Origin'])
   await page.getByLabel('Departure from origin (UTC)').fill('2026-12-06T16:00')
   await page.getByLabel('Planned stay').fill('60')
   await page.getByRole('button', { name: 'Search this destination' }).click()
@@ -135,6 +170,7 @@ try {
   await legs.getByText(/Driving route drawn.*Walking route drawn/).waitFor()
   assert.equal(renderedPaths, 2)
   const detail = page.getByRole('region', { name: 'Source segment details' })
+  await page.getByText('Source segment details', { exact: true }).click()
   await detail.getByText(uid(9), { exact: true }).waitFor()
   await detail.getByText('UNVERIFIED', { exact: true }).waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -164,12 +200,17 @@ try {
   await results.getByText('2 shown · 2 within 1,000 m', { exact: true }).waitFor()
   await results.getByText('Drive UNKNOWN · Walk UNKNOWN').first().waitFor()
   assert.equal(await legs.count(), 0)
-  await page.getByRole('button', { name: 'Open evidence file' }).click()
+  await page.getByRole('button', { name: 'Pick on map' }).click()
+  await page.locator('.map-canvas:not([inert]) canvas').click()
+  assert.equal(await destination.inputValue(), 'Map point selected')
+  await page.getByText('Enter coordinates manually', { exact: true }).click()
+  assert.notEqual(await page.getByLabel('Longitude', { exact: true }).inputValue(), '')
+  await page.getByRole('button', { name: 'Evidence inspector' }).click()
   await page.getByRole('heading', { name: 'No evidence loaded' }).waitFor()
   assert.deepEqual(payloads.map((request) => request.journey), ['home', 'out'])
   assert(payloads.every((request) => request.stayMinutes === 60 && request.departureAt === '2026-12-06T16:00:00.000Z'))
   assert.deepEqual([...origins], [origin])
-  console.log('PASS shared private PostGIS search, map picking, both journey bounds, selected routing, UTC stay, stale response and outage isolation')
+  console.log('PASS private local autocomplete, PostGIS search, map picking, both journey bounds, selected routing, UTC stay, stale response and outage isolation')
 } finally {
   await browser?.close()
   lines.close()
@@ -179,5 +220,6 @@ try {
   }
   car.server.close()
   foot.server.close()
+  places.close()
   await rm(scratch, { recursive: true, force: true })
 }
