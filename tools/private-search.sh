@@ -46,6 +46,7 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
   compose+=(-f infra/private-osrm.compose.yaml)
 fi
 meter_dir=
+unset CURBOS_METER_FRESH_SECONDS
 if [[ -n "${CURBOS_PRIVATE_METER_INVENTORY:-}" ]]; then
   meter_dir=$(realpath -e -- "$CURBOS_PRIVATE_METER_INVENTORY")
   [[ -O "$meter_dir" && "$(stat -c '%a' "$meter_dir")" == 700 &&
