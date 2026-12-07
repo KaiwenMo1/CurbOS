@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useMeterExplorer, useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
+import { useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
 import { send } from './searchClient'
 import { countLoadedMeters } from './meterEvidence'
 
@@ -24,7 +24,7 @@ describe('private meter viewport', () => {
       reported: { vacant: 1, occupied: 1, unknown: 1 } })
   })
 
-  it.each(['viewport', 'search', 'explorer'])('expires retained %s vacancy when a later refresh is unavailable', async (channel) => {
+  it.each(['viewport', 'search', 'fresh'])('expires retained %s vacancy when a later refresh is unavailable', async (channel) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const view: MeterView = {
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
@@ -39,7 +39,7 @@ describe('private meter viewport', () => {
     vi.mocked(send).mockResolvedValueOnce(view).mockRejectedValue(new Error('refresh unavailable'))
     const { result, unmount } = renderHook(channel === 'viewport'
       ? () => useMeterViewport(true, [-118.26, 34.04, -118.24, 34.06])
-      : channel === 'explorer' ? () => useMeterExplorer(1)
+      : channel === 'fresh' ? () => useMeterViewport(true, [-118.26, 34.04, -118.24, 34.06], 'fresh')
         : () => useSearchedMeters({ view, started: 0, received: 0 }, { destination: [-118.25, 34.05], radiusMeters: 100 }))
     await act(async () => {})
     expect(result.current.meters[0]?.status).toBe('VACANT')
@@ -71,6 +71,24 @@ describe('private meter viewport', () => {
       inventorySHA256: view.inventorySHA256, destination: [-118.25, 34.05], radiusMeters: 600, spaceIds: [],
     })
     expect(result.current.nearby?.vacant).toBe(1)
+    expect(result.current.meters).toEqual([])
+  })
+
+  it('drops an older report at the one-hour display limit during a failed refresh', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    vi.mocked(send).mockResolvedValueOnce({
+      inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
+      evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T01:00:00Z', freshSeconds: 300, truncated: false, zoomIn: false,
+      meters: [{
+        id: 'old', point: [-118.25, 34.05], status: 'STALE', reported: 'VACANT', observedAt: '2026-01-01T00:00:21Z',
+        blockface: '', meterType: '', rateType: '', rateRange: '', timeLimit: '',
+      }],
+    }).mockRejectedValue(new Error('refresh unavailable'))
+    const { result } = renderHook(() => useMeterViewport(true, [-118.26, 34.04, -118.24, 34.06], 'recent'))
+    await act(async () => {})
+    expect(result.current.meters[0]?.status).toBe('STALE')
+    await act(async () => { await vi.advanceTimersByTimeAsync(21_000) })
+    expect(result.current.failed).toBe(true)
     expect(result.current.meters).toEqual([])
   })
 })

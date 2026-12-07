@@ -1,6 +1,6 @@
-import { CandidateTravelSummary } from './RouteDetails'
-import { MeterReport, MeterStatus } from './MeterPanel'
-import { rankModes, type Candidate, type CandidateRank, type RankPolicy } from './searchClient'
+import { observationAge, reportedMeterState } from './meterEvidence'
+import type { Meter } from './meterClient'
+import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting } from './searchClient'
 
 const criterionLabels: Record<RankPolicy['criterion'], string> = {
   WEIGHTED_MINUTES: 'weighted minutes',
@@ -32,60 +32,77 @@ function rankExplanation(rank: CandidateRank, policy: RankPolicy) {
   return '#' + rank.position + ' in group · ' + value + (policy.criterion === 'WEIGHTED_MINUTES' ? ' weighted' : '')
 }
 
-export function RankedCandidates({ candidates, policy, selected, lastReported = false, onSelect }: {
-  candidates: Candidate[]
-  policy: RankPolicy
-  selected: string
-  lastReported?: boolean
-  onSelect(id: string): void
-}) {
-  const groups = [
-    { key: 'POTENTIAL_DISCOVERY', title: 'Potential Discovery' },
-    { key: 'INCOMPLETE_DISCOVERY', title: 'Unverified Discovery · Incomplete evidence' },
-  ]
-  return groups.map(({ key, title }) => {
-    const group = candidates.filter((candidate) => candidate.group === key)
-    const vacant = lastReported ? [] : group.filter(({ occupancy }) => occupancy === 'VACANT')
-    const ranked = group.filter(({ occupancy, rank }) => (lastReported || occupancy !== 'VACANT') && rank.position !== undefined)
-    const incomplete = group.filter(({ occupancy, rank }) => (lastReported || occupancy !== 'VACANT') && rank.position === undefined)
-    if (!group.length) return null
-    return <section className="candidate-group" key={key} aria-label={title}>
-      <h3>{title}</h3>
-      {!!vacant.length && <>
-        <h4>Recently reported vacant</h4>
-        <CandidateList list={vacant} policy={policy} selected={selected} lastReported={lastReported} onSelect={onSelect} />
-      </>}
-      {!!ranked.length && <CandidateList list={ranked} policy={policy} selected={selected} lastReported={lastReported} onSelect={onSelect} />}
-      {!!incomplete.length && <>
-        <h4>Incomplete ranking</h4>
-        <CandidateList list={incomplete} policy={policy} selected={selected} lastReported={lastReported} onSelect={onSelect} />
-      </>}
-    </section>
-  })
+export function RankingDiagnostics({ candidates, policy }: { candidates: Candidate[]; policy: RankPolicy }) {
+  return <ul>{candidates.map((candidate) => <li key={candidate.id}>
+    {candidate.kind === 'METER_SPACE' ? candidate.meter.id : candidate.street} · {candidate.group} · {rankExplanation(candidate.rank, policy)}
+  </li>)}</ul>
 }
 
-function CandidateList({ list, policy, selected, lastReported, onSelect }: {
-  list: Candidate[]
-  policy: RankPolicy
+export function ParkingCard({ meter, street, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
+  meter?: Meter
+  street?: string
+  asOf?: string
+  historical?: boolean
+  routing?: CandidateRouting
+  distance?: number
+  action?: string
+  selected?: boolean
+  onAction?(): void
+  onDetails?(): void
+}) {
+  const reported = meter && reportedMeterState(meter)
+  const knownReport = reported === 'VACANT' || reported === 'OCCUPIED'
+  const age = asOf ? observationAge(meter?.observedAt, asOf) : undefined
+  const past = historical || meter?.status === 'STALE'
+  const fresh = !past && meter?.status === 'VACANT'
+  const occupied = !past && meter?.status === 'OCCUPIED'
+  const label = !meter ? 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
+    knownReport && past ? 'Last report: ' + reported.toLowerCase() : reported === 'MISSING' ? 'No sensor report' : 'Occupancy unknown'
+  const address = meter?.blockface || street || 'Metered space'
+  const walk = routing?.walking
+  const drive = routing?.driving
+  const mins = (seconds: number) => Math.ceil(seconds / 60) + ' min'
+  return <article className={'parking-card' + (selected ? ' parking-card--selected' : '')}>
+    <h3>{address}</h3>
+    <p className={'parking-state' + (fresh ? ' parking-state--fresh' : knownReport && past ? ' parking-state--last' : '')}>
+      {label}{age && <> · <time dateTime={meter?.observedAt}>{age} ago</time></>}
+    </p>
+    {(walk?.seconds !== undefined || walk?.meters !== undefined || distance !== undefined || drive?.seconds !== undefined) &&
+      <p className="parking-attributes">
+        {walk?.seconds !== undefined ? `Walk ${mins(walk.seconds)}` :
+          walk?.meters !== undefined ? `Walk ${Math.round(walk.meters)} m` :
+            distance !== undefined ? `${Math.round(distance)} m away` : ''}
+        {drive?.seconds !== undefined && <span>Drive {mins(drive.seconds)}</span>}
+      </p>}
+    {(meter?.rateRange || meter?.timeLimit) && <p className="parking-attributes">
+      {[meter.rateRange, meter.timeLimit].filter(Boolean).join(' · ')} <span>Source listed</span>
+    </p>}
+    {(action || onDetails) && <div className="parking-card-actions">
+      {action && <button type="button" onClick={onAction} aria-label={action + ' · ' + address}>{action}</button>}
+      {onDetails && <button type="button" onClick={onDetails}>Details</button>}
+    </div>}
+  </article>
+}
+
+export function RankedCandidates({ candidates, asOf, historical, routeAvailable, selected, onSelect }: {
+  candidates: Candidate[]
+  asOf?: string
+  historical: boolean
+  routeAvailable: boolean
   selected: string
-  lastReported: boolean
   onSelect(id: string): void
 }) {
-  return <ul className="search-candidates">
-    {list.map((candidate) => <li key={candidate.id}>
-      <button type="button" className="candidate-card" aria-pressed={candidate.id === selected} onClick={() => onSelect(candidate.id)}>
-        <span className="candidate-title">
-          <strong>{candidate.kind === 'METER_SPACE'
-            ? (candidate.meter.blockface || 'Metered space') + ' · ' + candidate.meter.id : candidate.street}</strong>
-          <span>{Math.round(candidate.distanceMeters).toLocaleString()} m to {candidate.kind === 'METER_SPACE' ? 'meter point' : 'source line'}</span>
-        </span>
-        {candidate.kind === 'METER_SPACE' ?
-          (lastReported ? <MeterReport meter={candidate.meter} /> : <MeterStatus status={candidate.occupancy} />) :
-          <span>CDS curb segment</span>}
-        <span className="candidate-order">{rankExplanation(candidate.rank, policy)}</span>
-        <CandidateTravelSummary routing={candidate.routing} />
-        <span className="candidate-legal">Legal eligibility {candidate.legalEligibility}</span>
-      </button>
-    </li>)}
-  </ul>
+  return <div className="browse-results">{['POTENTIAL_DISCOVERY', 'INCOMPLETE_DISCOVERY'].flatMap((group) => {
+    const compatible = candidates.filter((candidate) => candidate.group === group)
+    const ordered = historical ? compatible : [
+      ...compatible.filter(({ occupancy }) => occupancy === 'VACANT'),
+      ...compatible.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position !== undefined),
+      ...compatible.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position === undefined),
+    ]
+    return ordered.map((candidate) => <ParkingCard key={candidate.id} asOf={asOf} historical={historical}
+      meter={candidate.kind === 'METER_SPACE' ? candidate.meter : undefined}
+      street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined} distance={candidate.distanceMeters}
+      routing={candidate.routing} selected={candidate.id === selected}
+      action={routeAvailable ? 'Route' : 'Show on map'} onAction={() => onSelect(candidate.id)} />)
+  })}</div>
 }

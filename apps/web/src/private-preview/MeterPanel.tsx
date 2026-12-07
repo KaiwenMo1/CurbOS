@@ -1,7 +1,7 @@
 import { RouteDetails } from './RouteDetails'
 import { localTime } from './losAngelesTime'
 import type { Meter, MeterSnapshot } from './meterClient'
-import { reportedMeterState } from './meterEvidence'
+import { observationAge, reportedMeterState } from './meterEvidence'
 import type { CandidateRouting } from './searchClient'
 
 const labels: Record<Meter['status'], string> = {
@@ -23,16 +23,6 @@ export function MeterStatus({ status }: { status: Meter['status'] }) {
 export function MeterReport({ meter }: { meter: Meter }) {
   const state = reportedMeterState(meter)
   return <span className="meter-state">{state === 'MISSING' ? 'No matching sensor observation' : 'Last report: ' + state.toLowerCase()}</span>
-}
-
-function observationAge(observedAt: string | undefined, asOf: string) {
-  if (!observedAt) return undefined
-  const minutes = Math.floor((Date.parse(asOf) - Date.parse(observedAt)) / 60_000)
-  if (!Number.isFinite(minutes) || minutes < 0) return undefined
-  if (minutes === 0) return 'Under 1 min'
-  if (minutes < 60) return minutes + ' min'
-  const hours = Math.floor(minutes / 60)
-  return hours < 24 ? hours + ' h ' + (minutes % 60) + ' min' : Math.floor(hours / 24) + ' d ' + (hours % 24) + ' h'
 }
 
 export function ProviderStatus({ provider }: Pick<MeterSnapshot, 'provider'>) {

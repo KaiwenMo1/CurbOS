@@ -9,11 +9,11 @@ import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
 import { countLoadedMeters, type MeterCounts } from './meterEvidence'
 import { MeterPanel, ProviderStatus } from './MeterPanel'
-import { useMeterExplorer, useMeterRoute, useMeterViewport, useSearchedMeters, type Meter, type MeterReceipt } from './meterClient'
+import { useMeterRoute, useMeterViewport, useSearchedMeters, type MeterReceipt } from './meterClient'
 import { departureInstants, localTime } from './losAngelesTime'
 import { Preview } from './Preview'
 import { RouteDetails } from './RouteDetails'
-import { RankedCandidates, RankingContext } from './RankedCandidates'
+import { ParkingCard, RankedCandidates, RankingContext, RankingDiagnostics } from './RankedCandidates'
 import { findCandidates, loadCandidatePath, loadSummary, rankModes, type Candidate, type CurbCandidate, type CandidatePath, type RankMode, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
 type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string }
@@ -43,7 +43,6 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const [basemapFailed, setBasemapFailed] = useState(false)
   const [departure, setDeparture] = useState('')
   const [occurrence, setOccurrence] = useState('')
-  const [vacantOnly, setVacantOnly] = useState(false)
   const [initialMeters, setInitialMeters] = useState<MeterReceipt>()
   const [picking, setPicking] = useState<'destination' | 'origin' | null>(null)
   const [submitted, setSubmitted] = useState<SearchInput>()
@@ -56,17 +55,18 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   const [meterBounds, setMeterBounds] = useState<Bounds | null>(null)
-  const [meterLayer, setMeterLayer] = useState<'occupancy' | 'reported' | 'legal'>('occupancy')
+  const [meterLayer, setMeterLayer] = useState<'fresh' | 'all' | 'recent' | 'history' | 'legal'>('fresh')
   const [selectedMeterId, setSelectedMeter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [explorerSession, setExplorerSession] = useState<number>()
-  const nextExplorerSession = useRef(0)
-  const [explorerFocus, setExplorerFocus] = useState<MapPoint>()
+  const [routeRequested, setRouteRequested] = useState(false)
+  const [meterFocus, setMeterFocus] = useState<MapPoint>()
+  const diagnostics = useRef<HTMLDialogElement>(null)
+  const tripOptions = useRef<HTMLDetailsElement>(null)
   const metersEnabled = Boolean(summary?.meterFeed)
   const showMeters = metersEnabled && meterLayer !== 'legal'
-  const lastReported = meterLayer === 'reported'
-  const meterViewport = useMeterViewport(showMeters, meterBounds)
-  const explorer = useMeterExplorer(metersEnabled ? explorerSession : undefined)
+  const lastReported = meterLayer === 'recent' || meterLayer === 'history'
+  const browse = meterLayer === 'fresh' || meterLayer === 'recent' ? meterLayer : undefined
+  const meterViewport = useMeterViewport(showMeters, meterBounds, browse)
   const last = result?.steps.at(-1)
   const searched = useSearchedMeters(initialMeters, last && submitted ? {
     destination: submitted.destination, radiusMeters: last.radiusMeters,
@@ -81,26 +81,18 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
       for (const [id, meter] of byID) {
         const latest = (viewIsNewer ? points.get(id) : undefined) ?? meter
         byID.set(id, latest)
-        if (!searched.changed) points.set(id, latest)
+        if (!searched.changed && !browse) points.set(id, latest)
       }
     }
-    if (!meterViewport.view || meterViewport.view.inventorySHA256 === explorer.view?.inventorySHA256) {
-      for (const meter of explorer.meters) {
-        if (!points.has(meter.id) || (explorer.view && meterViewport.view &&
-          Date.parse(explorer.view.asOf) > Date.parse(meterViewport.view.asOf))) points.set(meter.id, meter)
-      }
-    }
-    return { byID, points: [...points.values()] }
-  }, [meterViewport.meters, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin, explorer.meters, explorer.view])
+    return { byID, points: [...points.values()].filter(({ status }) => browse !== 'fresh' || status === 'VACANT') }
+  }, [meterViewport.meters, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin, browse])
   const selectedSearchMeter = meterStates.byID.get(selectedMeterId)
   const selectedMeterCandidate = result?.candidates.find((candidate) => candidate.kind === 'METER_SPACE' && candidate.meter.id === selectedMeterId)
   const viewportMeter = meterViewport.meters.find(({ id }) => id === selectedMeterId)
-  const explorerMeter = explorer.meters.find(({ id }) => id === selectedMeterId)
-  const selectedMeter = explorerFocus ? meterStates.points.find(({ id }) => id === selectedMeterId) :
-    selectedSearchMeter ?? viewportMeter ?? explorerMeter
-  const selectedMeterView = selectedMeter === viewportMeter ? meterViewport.view :
-    selectedMeter === explorerMeter ? explorer.view : searched.view ?? searchMeterPin
-  const meterRoute = useMeterRoute(searched.changed && selectedSearchMeter ? undefined : selectedMeter,
+  const selectedMeter = selectedSearchMeter ?? viewportMeter
+  const selectedMeterView = selectedSearchMeter ? searched.view ?? searchMeterPin : viewportMeter ? meterViewport.view : undefined
+  const selectedMeterTime = selectedSearchMeter ? searched.asOf : meterViewport.asOf
+  const meterRoute = useMeterRoute(!routeRequested || (searched.changed && selectedSearchMeter) ? undefined : selectedMeter,
     selectedMeterView, submitted, result?.routingGraphId)
   const activeRoute = selectedMeter ? meterRoute?.routing : path?.routing
   const departureChoices = useMemo(() => departureInstants(departure), [departure])
@@ -124,7 +116,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   }, [])
 
   useEffect(() => {
-    if (!submitted || !selected || !result?.routingGraphId) return
+    if (!routeRequested || !submitted || !selected || !result?.routingGraphId) return
     const controller = new AbortController()
     pendingPath.current = controller
     const pin = { candidateId: selected, snapshotSHA256: result.snapshotSHA256, routingGraphId: result.routingGraphId }
@@ -140,16 +132,16 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
       if (!controller.signal.aborted) setPathFailed(true)
     })
     return () => controller.abort()
-  }, [result, selected, submitted])
+  }, [result, routeRequested, selected, submitted])
 
   const destination = useMemo(() => coordinates(longitude, latitude), [longitude, latitude])
   const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
   const curbs = useMemo(() => result?.candidates.filter((candidate) => candidate.kind === 'CURB_SEGMENT'), [result])
   const features = useMemo(() => (curbs ?? summary?.overview ?? [])
-    .filter(({ id }) => !showMeters || id === selected).map(({ id, geometry, qa }) => ({
+    .filter(({ id }) => !showMeters || meterLayer === 'all' || id === selected).map(({ id, geometry, qa }) => ({
     type: 'Feature' as const, id, geometry, color: result && qa === 'REVIEW_REQUIRED' ? '#946621' : '#526573',
-  })), [curbs, result, summary, showMeters, selected])
-  const fittedMeterRoute = selectedSearchMeter ? meterRoute?.routing : undefined
+  })), [curbs, result, summary, showMeters, meterLayer, selected])
+  const fittedMeterRoute = meterRoute?.routing
   const resultBounds = useMemo<Bounds | undefined>(() => {
     if (!destination || !result?.candidates.length) return undefined
     let [west, south] = destination
@@ -165,7 +157,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     }
     return east - west <= 0.5 ? [west, south, east, north] : undefined
   }, [destination, result, path, fittedMeterRoute])
-  const mapBounds = summary?.bounds ?? resultBounds
+  const mapBounds = (mapEnabled ? summary?.meterBrowseBounds : undefined) ?? summary?.bounds ?? resultBounds
   const selectedCandidate = curbs?.find(({ id }) => id === selected)
   const results = result?.candidates.map((candidate) => {
     if (candidate.kind === 'CURB_SEGMENT') return candidate
@@ -175,13 +167,27 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const viewportCounts = useMemo(() => countLoadedMeters(meterViewport.meters), [meterViewport.meters])
   const radiusCounts = lastReported ? searched.reportedNearby : searched.nearby
   const shown = submitted?.vacantOnly ? results?.filter(({ occupancy }) => occupancy === 'VACANT') : results
+  const mapCounts = meterViewport.nearby
+  const mapReports = meterViewport.reportedNearby
+  const mapStatus = picking ? 'Tap the map to set your ' + picking + '.' :
+    !showMeters ? '' : meterViewport.failed ? 'Meter updates unavailable' :
+      !meterViewport.view ? 'Loading parking reports…' :
+        meterViewport.view.zoomIn ? 'Zoom in to see all locations' :
+          browse && mapReports && mapReports.total === mapReports.missing ? 'No sensor reports here' :
+            browse === 'fresh' && mapCounts ? mapCounts.vacant + ' fresh vacancy reports' :
+              browse === 'recent' ? 'Older reports · Up to 60 min' : lastReported ? 'Last reported occupancy' : ''
+  const canRoute = Boolean(submitted && result?.routingGraphId) && (!selectedSearchMeter || !searched.changed)
+  const emptyResults = submitted?.vacantOnly
+    ? 'No fresh vacancy reports for this search. Try All locations.'
+    : 'No parking locations covered by these sources in this search.'
 
   function resetResults() {
     pending.current?.abort()
     pendingPath.current?.abort()
     setPath(undefined)
     setPathFailed(false)
-    setExplorerFocus(undefined)
+    setMeterFocus(undefined)
+    setRouteRequested(false)
     setSubmitted(undefined)
     setWaiting(false)
     setResult(undefined)
@@ -191,13 +197,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     setError('')
   }
 
-  function chooseCandidate(id: string) {
+  function chooseCandidate(id: string, route = false) {
+    setRouteRequested(route)
+    setMeterFocus(undefined)
     if (selected === id) return
     pendingPath.current?.abort()
     setPath(undefined)
     setPathFailed(false)
     select(id)
-    if (id) { setSelectedMeter(''); setSheetOpen(true) }
+    if (id) setSelectedMeter('')
   }
 
   function setPoint(which: 'destination' | 'origin', point: MapPoint, name: string) {
@@ -219,7 +227,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     const next = picking === which ? null : which
     setPicking(next)
     if (next) setSheetOpen(false)
-    if (next) document.getElementById('trip-map')?.scrollIntoView({ block: 'nearest' })
+    if (next && tripOptions.current) tripOptions.current.open = false
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -239,8 +247,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
         'Choose an origin or clear it, and check the parking duration.')
       return
     }
+    if (tripOptions.current) tripOptions.current.open = false
     void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes,
-      departureAt, vacantOnly: metersEnabled && vacantOnly })
+      departureAt, vacantOnly: metersEnabled && meterLayer === 'fresh' })
   }
 
   function changeRanking(mode: RankMode) {
@@ -249,10 +258,14 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     if (submitted) void fetchResults({ ...submitted, rankMode: mode })
   }
 
-  function changeAvailabilityFilter(onlyVacant: boolean) {
-    setVacantOnly(onlyVacant)
-    resetResults()
-    if (submitted) void fetchResults({ ...submitted, vacantOnly: onlyVacant })
+  function changeAvailabilityFilter(layer: typeof meterLayer) {
+    setMeterLayer(layer)
+    if (submitted && submitted.vacantOnly !== (layer === 'fresh')) {
+      resetResults()
+      void fetchResults({ ...submitted, vacantOnly: layer === 'fresh' })
+    } else {
+      chooseMeter('')
+    }
   }
 
   async function fetchResults(query: SearchInput) {
@@ -274,6 +287,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
       }
       setSubmitted({ ...query, departureAt: found.departureAt })
       setResult(found)
+      setSheetOpen(true)
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Private search is unavailable.')
     } finally {
@@ -281,238 +295,207 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     }
   }
 
-  function chooseMeter(id: string) {
-    chooseCandidate('')
+  function chooseMeter(id: string, route = false, center?: MapPoint) {
+    chooseCandidate('', route)
     setSelectedMeter(id)
-    setExplorerFocus(undefined)
-    if (id) setSheetOpen(true)
-  }
-
-  function chooseVacancy(meter: Meter) {
-    setMeterLayer('occupancy')
-    chooseMeter(meter.id)
-    setExplorerFocus([...meter.point])
-    document.getElementById('trip-map')?.scrollIntoView({ block: 'nearest' })
+    setMeterFocus(center)
+    if (id) setSheetOpen(false)
   }
 
   function chooseResult(id: string) {
     const candidate = result?.candidates.find((row) => row.id === id)
-    if (candidate?.kind === 'METER_SPACE') {
-      if (!showMeters) setMeterLayer('occupancy')
-      chooseMeter(candidate.meter.id)
-    } else {
-      chooseCandidate(id)
-    }
+    if (candidate?.kind === 'METER_SPACE') chooseMeter(candidate.meter.id, true, candidate.meter.point)
+    else chooseCandidate(id, true)
+    setSheetOpen(false)
   }
 
-  return <main className={'private-preview search-page' + (metersEnabled ? ' search-page--meters' : '')}>
-    <header className="search-header">
-      <div>
-        <p className="preview-context">CurbOS</p>
-        <h1>Find parking nearby</h1>
-        {build && <small className="search-build">Build <code>{build}</code></small>}
-      </div>
-      <button type="button" className="search-secondary" onClick={inspect}>Evidence inspector</button>
-    </header>
+  function pickRoute() {
+    if (!submitted && selectedMeter) {
+      setPoint('destination', selectedMeter.point, selectedMeter.blockface || 'Map point selected')
+      return
+    }
+    setRouteRequested(true)
+    setSheetOpen(false)
+  }
+
+  return <main className="private-preview search-page">
     {failed && <p className="preview-status" role="alert">The private search corpus is unavailable. Check the launcher and reload.</p>}
     {!summary && !failed && <p className="preview-status" role="status">Loading private search corpus…</p>}
     {summary && <>
-      <div className="preview-workspace search-workspace">
-        <div className="preview-map search-map" id="trip-map">
-          {metersEnabled && <div className="map-layer-picker" aria-label="Map layer">
-            <button type="button" aria-pressed={meterLayer === 'occupancy'} onClick={() => setMeterLayer('occupancy')}>Fresh occupancy</button>
-            <button type="button" aria-pressed={lastReported} onClick={() => setMeterLayer('reported')}>Last reported occupancy</button>
-            <button type="button" aria-pressed={!showMeters} onClick={() => { setSelectedMeter(''); setMeterLayer('legal') }}>Legal eligibility</button>
-          </div>}
+      <div className="search-workspace">
+        <section className="search-map" id="trip-map" aria-label="Parking map">
           {mapBounds && (!mapEnabled || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, onBounds: metersEnabled ? setMeterBounds : undefined,
-                onSelect: (id) => { if (result && !showMeters) chooseCandidate(id) } }}
-              meters={showMeters ? { points: meterStates.points, lastReported, selected: selectedMeterId,
-                onSelect: (id) => {
-                  const vacancy = explorer.meters.find((meter) => meter.id === id && meter.status === 'VACANT')
-                  if (vacancy) chooseVacancy(vacancy)
-                  else chooseMeter(id)
-                } } : undefined}
-              touchPan={metersEnabled} selectedId={selected} basemap={basemap} destination={{ point: destination, origin,
-                focus: explorerFocus ?? focus, resultBounds: explorerFocus ? undefined : resultBounds, picking: !!picking,
+              onSelect: (id) => { if (result && !picking) chooseCandidate(id) } }}
+              meters={showMeters ? { points: meterStates.points, lastReported, cluster: !!browse,
+                selected: selectedMeterId, onSelect: chooseMeter } : undefined}
+              touchPan selectedId={selected} basemap={basemap} destination={{ point: destination, origin,
+                focus: meterFocus ?? focus, resultBounds: meterFocus && !activeRoute ? undefined : resultBounds, picking: !!picking,
                 onPick: (point) => { if (picking) setPoint(picking, point, 'Map point selected') },
                 drivePath: activeRoute?.driving.geometry, walkPath: activeRoute?.walking.geometry }} /> :
-            <p className="preview-empty" role="status">{mapBounds ? 'Loading the local basemap…' : 'Choose a destination to see available source coverage.'}</p>}
-          <p className="search-map-caption" role="status">
-            {picking ? 'Click the map to set your ' + picking + '.' :
-              showMeters ? meterViewport.failed ? 'Meter refresh unavailable. Retained observations expire on schedule.' :
-                meterViewport.view?.zoomIn ? 'Zoom in to load meter points.' :
-                meterViewport.view?.truncated ? 'Viewport limited to 500 meter points. Zoom in to see more.' :
-                  meterViewport.view ? '' : 'Loading meter points…' :
-                metersEnabled ? 'Legal eligibility is UNKNOWN. No independently verified legal coverage.' :
-                  !basemap ? 'Street basemap unavailable. Source lines are shown on their own.' :
-                    result ? 'Map lines show the returned curb segments.' : 'Select a destination to see nearby curb segments.'}
-          </p>
-          {showMeters && <>
-            <div className={'meter-map-legend' + (lastReported ? ' meter-map-legend--reported' : '')}>
-              {lastReported ? <><span>Last report: vacant</span><span>Last report: occupied</span><span>Missing or unknown</span></> :
-                <><span>Fresh vacant</span><span>Fresh occupied</span><span>Stale, missing or unknown</span></>}
-            </div>
-            {meterViewport.view && !meterViewport.view.zoomIn && <MeterStatistics label="Loaded map viewport"
-              counts={viewportCounts} lastReported={lastReported} />}
-            {lastReported && <p className="search-map-caption">Historical reports only. Select a meter for its observation time and age.</p>}
-            <ProviderStatus provider={(meterViewport.view ?? searched.view ?? explorer.view)?.provider} />
-          </>}
-          {(mapEnabled || geocoderEnabled || summary.routingGraphId) && <p className="route-legend">
-            {summary.routingGraphId && <><span className="route-legend-drive">Driving</span>
-              <span className="route-legend-walk">Walking</span></>}
-            <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+            <p className="preview-empty" role="status">{mapBounds ? 'Loading the local map…' : 'Choose a destination to see parking.'}</p>}
+          {(mapStatus || meterViewport.view?.truncated && browse) && <p className="map-status" role="status">
+            {browse === 'fresh' && !meterViewport.failed && !!mapCounts?.vacant && <span className="map-status-dot" aria-hidden="true" />}
+            {mapStatus}{meterViewport.view?.truncated && browse ? ' · Showing up to 500 reports' : ''}
+            {browse === 'recent' && mapReports && mapReports.total > mapReports.missing && !picking && !meterViewport.failed &&
+              <span className="older-key"><span>Vacant</span><span>Occupied</span></span>}
           </p>}
-          <p className="search-attribution">{summary.attribution}</p>
-        </div>
-        <div className={'trip-sidebar' + (sheetOpen ? ' trip-sidebar--open' : '')}>
-          {metersEnabled && <button type="button" className="mobile-sheet-toggle" aria-expanded={sheetOpen}
-            onClick={() => setSheetOpen((open) => !open)}>{sheetOpen ? 'Show map' : 'Plan trip and see results'}</button>}
-        <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
-          {metersEnabled && <section className="vacancy-explorer" aria-label="Regional live occupancy">
-            <button type="button" className="search-secondary" aria-expanded={explorerSession !== undefined}
-              onClick={() => setExplorerSession(explorerSession === undefined ? ++nextExplorerSession.current : undefined)}>
-              Live Availability Explorer
-            </button>
-            {explorerSession !== undefined && <>
-            <p>Central Los Angeles · Fresh LADOT sensor reports</p>
-            {explorer.nearby ? <p role="status">{explorer.nearby.vacant} fresh vacant · {explorer.nearby.occupied} fresh occupied</p> :
-              <p role="status">{explorer.failed ? 'Live totals unavailable.' : 'Waiting for fresh regional totals…'}</p>}
-            {explorer.reportedNearby && <p>{explorer.reportedNearby.total - explorer.reportedNearby.missing} of {explorer.reportedNearby.total} inventory spaces have a last report.</p>}
-            <ProviderStatus provider={explorer.view?.provider} />
-            {explorer.view?.provider?.lastSuccessAt && <p>Last successful check {localTime(explorer.view.provider.lastSuccessAt)}.</p>}
-            {explorer.failed && <p role="status">Explorer refresh unavailable. Retained reports expire on schedule.</p>}
-            <ul className="search-candidates" aria-label="Fresh vacancy reports">
-              {explorer.meters.filter(({ status }) => status === 'VACANT').map((meter) =>
-                <li key={meter.id}><button type="button" className="candidate-card"
-                  aria-pressed={selectedMeterId === meter.id} onClick={() => chooseVacancy(meter)}>
-                  <strong>{meter.blockface || 'Metered space'} · {meter.id}</strong>
-                  {meter.observedAt && <time dateTime={meter.observedAt}>Observed {localTime(meter.observedAt)}</time>}
-                </button></li>)}
-            </ul>
-            {explorer.nearby?.vacant === 0 && <p>No fresh vacancy reports in this region.</p>}
-            {explorer.view?.truncated && <p>Showing up to 30 of the newest reports.</p>}
-            <p>Sensor reports can age out. Legal eligibility and arrival availability are unknown.</p>
-            </>}
-          </section>}
-          {selectedMeter && selectedMeterView && <MeterPanel meter={selectedMeter} view={selectedMeterView}
-            routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={lastReported}
-            pending={!meterRoute} canRoute={Boolean(submitted && result?.routingGraphId) && !searched.changed} close={() => chooseMeter('')} />}
-          {showMeters && !!meterViewport.meters.length && <details className="meter-picker">
-            <summary>Select a meter by SpaceID</summary>
-            <select aria-label="Visible parking spaces" value={selectedMeterId} onChange={(event) => chooseMeter(event.target.value)}>
-              <option value="">Choose a space</option>
-              {meterViewport.meters.map((meter) => <option key={meter.id} value={meter.id}>{meter.id} · {meter.blockface}</option>)}
-            </select>
-          </details>}
-          <form onSubmit={search}>
-            <TripModePicker mode={journey} onChange={(mode) => { resetResults(); setJourney(mode) }} showDescription={false} />
-            <div className="place-row">
+          {(selectedMeter || selectedCandidate) && <div className="map-parking-card" aria-label="Selected parking" role="region">
+            <button type="button" className="selection-close" aria-label="Close parking details" onClick={() => chooseMeter('')}>×</button>
+            <ParkingCard meter={selectedMeter} street={selectedCandidate?.street}
+              asOf={selectedMeterTime} historical={lastReported}
+              routing={activeRoute ?? selectedMeterCandidate?.routing ?? selectedCandidate?.routing}
+              distance={selectedMeterCandidate?.distanceMeters ?? selectedCandidate?.distanceMeters}
+              action={canRoute ? (routeRequested ? undefined : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
+              onAction={pickRoute} onDetails={() => diagnostics.current?.showModal()} />
+            <p className="selection-route-status">Rules unverified</p>
+            {routeRequested && canRoute && <p className="selection-route-status" role="status">
+              {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? 'Route on map' :
+                pathFailed || meterRoute ? 'Route unavailable' : 'Finding route…'}
+            </p>}
+          </div>}
+          <div className="map-attribution">
+            {summary.kind === 'REAL_SOURCE' ?
+              <button type="button" onClick={() => diagnostics.current?.showModal()}>LADOT CDS · Campos et al. · CC BY 4.0</button> :
+              <span>{summary.attribution}</span>}
+            {metersEnabled && summary.kind === 'REAL_SOURCE' && <span> · LADOT meters</span>}
+            {(mapEnabled || geocoderEnabled || summary.routingGraphId) &&
+              <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
+          </div>
+        </section>
+
+        <aside className="trip-sidebar" aria-label="Parking planner">
+          <div className="planner-top">
+            <header className="search-header">
+              <h1 aria-label="Find parking nearby">Curb<span>OS</span></h1>
+              <button type="button" className="planner-details" onClick={() => diagnostics.current?.showModal()}>Diagnostics</button>
+            </header>
+            <form className="search-controls" onSubmit={search} aria-label="Destination search">
               <PlaceInput label="Destination" value={destinationName} selected={!!destination} enabled={geocoderEnabled}
                 onEdit={(name) => { resetResults(); setDestinationName(name); setLongitude(''); setLatitude(''); setFocus(undefined) }}
                 onChoose={(place) => setPoint('destination', place.point, place.label + (place.approximate ? ' (approximate)' : ''))} />
-              {mapBounds && <button type="button" aria-pressed={picking === 'destination'} onClick={() => togglePick('destination')}>
-                {picking === 'destination' ? 'Cancel' : 'Pick on map'}</button>}
-            </div>
-            {summary.routingGraphId && <div className="place-row">
-              <PlaceInput label="Origin (optional)" value={originName} selected={!!origin} enabled={geocoderEnabled}
-                onEdit={(name) => { resetResults(); setOriginName(name); setOriginLongitude(''); setOriginLatitude('') }}
-                onChoose={(place) => setPoint('origin', place.point, place.label + (place.approximate ? ' (approximate)' : ''))} />
-              {mapBounds && <button type="button" aria-pressed={picking === 'origin'} onClick={() => togglePick('origin')}>
-                {picking === 'origin' ? 'Cancel' : 'Pick origin on map'}</button>}
+              <TripModePicker mode={journey} onChange={(mode) => { resetResults(); setJourney(mode) }} showDescription={false} />
+              <div className="search-action-row">
+                <details className="search-advanced" ref={tripOptions}>
+                  <summary>{departure && departureChoices.length ? 'Scheduled' : 'Leave now'} · {stay ? stay + ' min' : 'Any duration'}</summary>
+                  <div className="search-options">
+                    {summary.routingGraphId && <PlaceInput label="Origin (optional)" value={originName} selected={!!origin}
+                      enabled={geocoderEnabled}
+                      onEdit={(name) => { resetResults(); setOriginName(name); setOriginLongitude(''); setOriginLatitude('') }}
+                      onChoose={(place) => setPoint('origin', place.point, place.label + (place.approximate ? ' (approximate)' : ''))} />}
+                    <label>Scheduled time (Los Angeles)
+                      <input type="datetime-local" value={departure}
+                        onChange={(event) => { resetResults(); setDeparture(event.target.value); setOccurrence('') }} />
+                    </label>
+                    {departureChoices.length === 2 && <label>Clock-change occurrence
+                      <select value={occurrence} onChange={(event) => { resetResults(); setOccurrence(event.target.value) }}>
+                        <option value="">Choose an occurrence</option>
+                        {departureChoices.map((value, i) => <option key={value} value={i}>{i === 0 ? 'First' : 'Second'} · {localTime(value)}</option>)}
+                      </select>
+                    </label>}
+                    <div className="search-coordinates">
+                      <label>Planned stay (min)
+                        <input type="number" min="1" max="10080" step="1" placeholder="Any duration" value={stay}
+                          onChange={(event) => { resetResults(); setStay(event.target.value) }} />
+                      </label>
+                      <label>Sort results
+                        <select value={rankMode} disabled={waiting} onChange={(event) => changeRanking(event.target.value as RankMode)}>
+                          {Object.entries(rankModes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                    {mapBounds && <div className="search-option-actions">
+                      <button type="button" aria-pressed={picking === 'destination'} onClick={() => togglePick('destination')}>{picking === 'destination' ? 'Cancel' : 'Pick destination on map'}</button>
+                      {summary.routingGraphId && <button type="button" aria-pressed={picking === 'origin'} onClick={() => togglePick('origin')}>{picking === 'origin' ? 'Cancel' : 'Pick origin on map'}</button>}
+                    </div>}
+                    <details className="coordinate-options"><summary>Enter coordinates manually</summary>
+                      <div className="search-coordinates">
+                        <label>Longitude<input type="number" min="-180" max="180" step="any" value={longitude}
+                          onChange={(event) => { resetResults(); setDestinationName(''); setFocus(undefined); setLongitude(event.target.value) }} /></label>
+                        <label>Latitude<input type="number" min="-85" max="85" step="any" value={latitude}
+                          onChange={(event) => { resetResults(); setDestinationName(''); setFocus(undefined); setLatitude(event.target.value) }} /></label>
+                        {summary.routingGraphId && <>
+                          <label>Origin longitude<input type="number" min="-180" max="180" step="any" value={originLongitude}
+                            onChange={(event) => { resetResults(); setOriginName(''); setOriginLongitude(event.target.value) }} /></label>
+                          <label>Origin latitude<input type="number" min="-85" max="85" step="any" value={originLatitude}
+                            onChange={(event) => { resetResults(); setOriginName(''); setOriginLatitude(event.target.value) }} /></label>
+                        </>}
+                      </div>
+                    </details>
+                  </div>
+                </details>
+                <button type="submit" className="search-submit" disabled={waiting}>{waiting ? 'Searching…' : 'Search'}</button>
+              </div>
+            </form>
+            {metersEnabled && <div className="parking-filter" role="group" aria-label="Parking availability">
+              <button type="button" aria-pressed={meterLayer === 'fresh'} disabled={waiting} onClick={() => changeAvailabilityFilter('fresh')}>Fresh vacancies</button>
+              <button type="button" aria-pressed={meterLayer === 'all'} disabled={waiting} onClick={() => changeAvailabilityFilter('all')}>All locations</button>
+              <button type="button" aria-pressed={meterLayer === 'recent'} disabled={waiting} onClick={() => changeAvailabilityFilter('recent')}>Older reports</button>
             </div>}
-            <details className="search-advanced">
-              <summary>{departure && departureChoices.length ? 'Scheduled time' : 'Leave now'} · {stay ? stay + ' min' : 'Any duration'}</summary>
-              <div className="stay-row">
-                <label>Planned stay (min)
-                  <input type="number" min="1" max="10080" step="1" placeholder="Any duration" value={stay}
-                    onChange={(event) => { resetResults(); setStay(event.target.value) }} />
-                </label>
-                <label className="departure-time">Scheduled time (Los Angeles)
-                  <input type="datetime-local" value={departure}
-                    onChange={(event) => { resetResults(); setDeparture(event.target.value); setOccurrence('') }} />
-                </label>
-              </div>
-              {departureChoices.length === 2 && <label className="rank-choice">Clock-change occurrence
-                <select value={occurrence} onChange={(event) => { resetResults(); setOccurrence(event.target.value) }}>
-                  <option value="">Choose an occurrence</option>
-                  {departureChoices.map((value, i) => <option key={value} value={i}>{i === 0 ? 'First' : 'Second'} · {localTime(value)}</option>)}
-                </select>
-              </label>}
-              <p>Leave these blank to search now without specifying a stay. Posted time limits may apply.</p>
-            </details>
-            <label className="rank-choice">Rank candidates
-              <select value={rankMode} disabled={waiting} onChange={(event) => changeRanking(event.target.value as RankMode)}>
-                {Object.entries(rankModes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
-              </select>
-            </label>
-            {metersEnabled && <label className="rank-choice">Show parking
-              <select value={vacantOnly ? 'vacant' : 'all'} disabled={waiting}
-                onChange={(event) => changeAvailabilityFilter(event.target.value === 'vacant')}>
-                <option value="all">All parking locations</option>
-                <option value="vacant">Recently reported vacant</option>
-              </select>
-            </label>}
-            <button type="submit" className="search-submit" disabled={waiting}>{waiting ? 'Searching…' : 'Search this destination'}</button>
-            <details className="search-advanced">
-              <summary>Enter coordinates manually</summary>
-              <div className="search-coordinates">
-                <label>Longitude<input type="number" min="-180" max="180" step="any" value={longitude}
-                  onChange={(event) => { resetResults(); setDestinationName(''); setFocus(undefined); setLongitude(event.target.value) }} /></label>
-                <label>Latitude<input type="number" min="-85" max="85" step="any" value={latitude}
-                  onChange={(event) => { resetResults(); setDestinationName(''); setFocus(undefined); setLatitude(event.target.value) }} /></label>
-                {summary.routingGraphId && <>
-                  <label>Origin longitude<input type="number" min="-180" max="180" step="any" value={originLongitude}
-                    onChange={(event) => { resetResults(); setOriginName(''); setOriginLongitude(event.target.value) }} /></label>
-                  <label>Origin latitude<input type="number" min="-85" max="85" step="any" value={originLatitude}
-                    onChange={(event) => { resetResults(); setOriginName(''); setOriginLatitude(event.target.value) }} /></label>
-                </>}
-              </div>
-            </details>
-          </form>
-          {error && <p role="alert">{error}</p>}
-        </section>
-        {last && result && <section className="search-results" aria-label="Search results">
-          <h2>Nearby parking locations</h2>
+            {error && <p className="planner-error" role="alert">{error}</p>}
+          </div>
+
+          <section className={'results-sheet' + (sheetOpen ? ' results-sheet--open' : '')} aria-label="Search results">
+            <button type="button" className="mobile-sheet-toggle" aria-expanded={sheetOpen}
+              onClick={() => setSheetOpen(!sheetOpen)}>{result ? 'Search results' : 'Parking in view'}</button>
+            <div className="sheet-content">
+              <h2>{result ? 'Nearby parking' : 'Parking in view'}</h2>
+              {result ? <>
+                {shown?.length ? <RankedCandidates candidates={shown} historical={lastReported}
+                  asOf={searched.asOf ?? searchMeterPin?.asOf} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected}
+                  routeAvailable={Boolean(result.routingGraphId)}
+                  onSelect={chooseResult} /> : <p className="sheet-note" role="status">{emptyResults}</p>}
+                {searched.changed && <p className="sheet-note" role="status">Meter inventory changed. Search again.</p>}
+              </> : <div className="browse-results">
+                {meterViewport.meters.filter(({ status }) => browse !== 'fresh' || status === 'VACANT').slice(0, 12).map((meter) =>
+                  <ParkingCard key={meter.id} meter={meter} asOf={meterViewport.asOf} historical={lastReported}
+                    action="Show on map" onAction={() => { chooseMeter(meter.id, false, meter.point); setSheetOpen(false) }} />)}
+                {!meterViewport.meters.some(({ status }) => browse !== 'fresh' || status === 'VACANT') &&
+                  <p className="sheet-note">{mapStatus || 'Choose a destination or explore the map.'}</p>}
+              </div>}
+            </div>
+            <p className="rules-note">Rules unverified · Check signs on arrival</p>
+          </section>
+        </aside>
+      </div>
+      <dialog className="planner-diagnostics" ref={diagnostics} aria-labelledby="diagnostics-title">
+        <header>
+          <h2 id="diagnostics-title">Diagnostics</h2>
+          <form method="dialog"><button>Close</button></form>
+        </header>
+        <button type="button" onClick={inspect}>Evidence inspector</button>
+        {build && <p>Build <code>{build}</code></p>}
+        {metersEnabled && <>
+          <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />
+          {meterViewport.view && <MeterStatistics label="Loaded map points" counts={viewportCounts} lastReported={lastReported} />}
+          {mapReports && <MeterStatistics label="Full clipped viewport" counts={mapCounts ?? mapReports} lastReported={!mapCounts || lastReported} />}
+          {radiusCounts && last && <MeterStatistics label={'Search radius · ' + last.radiusMeters.toLocaleString() + ' m'}
+            counts={radiusCounts} lastReported={lastReported} />}
+          <button type="button" aria-pressed={meterLayer === 'history'} onClick={() => changeAvailabilityFilter(meterLayer === 'history' ? 'all' : 'history')}>All last reports</button>
+          <button type="button" aria-pressed={meterLayer === 'legal'} onClick={() => changeAvailabilityFilter(meterLayer === 'legal' ? 'all' : 'legal')}>Source curb segments</button>
+        </>}
+        {result && last && <section aria-label="Search diagnostics">
+          <h3>Destination search</h3>
           <p>{submitted?.origin ? 'Departure' : 'Intended curb arrival'} {localTime(result.departureAt)} · {result.stayMinutes ? result.stayMinutes + ' min planned' : 'Any duration'}</p>
-          <p role="status">{result.nearby.meterSpaces} nearby meter spaces · {result.nearby.curbSegments} nearby curb segments within {last.radiusMeters.toLocaleString()} m.</p>
-          {metersEnabled && <>
-            {searchMeterPin ? <>
-              {radiusCounts ? <MeterStatistics label={'Search radius · ' + last.radiusMeters.toLocaleString() + ' m'}
-                counts={radiusCounts} lastReported={lastReported} /> :
-                <p role="status">Search-radius occupancy totals are awaiting refresh.</p>}
-              {!lastReported && searched.nearby?.vacant === 0 &&
-                <p>No fresh vacancy evidence in this radius. Other spaces may still be available.</p>}
-              {!lastReported && !!searched.nearby?.vacant && !shown?.some((candidate) => candidate.occupancy === 'VACANT') &&
-                <p>No fresh vacancies in the returned list. Search again for updated candidates.</p>}
-              <p>{lastReported ? 'Last reported states can include old observations.' :
-                'Freshness window ' + searchMeterPin.freshSeconds / 60 + ' min.'} Sensor coverage varies by space. Arrival prediction unavailable.</p>
-              {searched.changed ? <p role="status">Meter inventory changed. Search again to refresh results.</p> :
-                searched.failed && <p role="status">Meter refresh unavailable. Observations expire on schedule.</p>}
-            </> : <p>Meter inventory is loading. Search again to include it.</p>}
-          </>}
+          <p>{result.nearby.meterSpaces} nearby meter spaces · {result.nearby.curbSegments} nearby curb segments within {last.radiusMeters.toLocaleString()} m.</p>
           <p>{shown?.length ?? 0} shown. Counts describe each source. Physical overlap is unverified.</p>
           <RankingContext policy={result.ranking} />
-          <p>Legal eligibility is unknown.</p>
-          {result.nearby.curbSegments === 0 && <p>No CDS curb segments matched this radius.</p>}
-          {metersEnabled && searchMeterPin && result.nearby.meterSpaces === 0 && <p>No LADOT meter inventory matched this radius.</p>}
-          {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
-            waiting={Boolean(result.routingGraphId) && !path && !pathFailed} failed={pathFailed} />}
-          {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} />}
-          <RankedCandidates candidates={shown ?? []} policy={result.ranking} lastReported={lastReported} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected} onSelect={chooseResult} />
-          <details className="search-steps"><summary>Search radius details</summary>
-            <p>{result.stopReason === 'CANDIDATE_TARGET' ? 'Candidate target reached.' : 'Maximum search radius reached.'}
-              {result.truncated ? ' Shortlisted up to ' + result.resultCap + (submitted?.vacantOnly ? ' fresh vacancy reports.' : ' source records.') : ''}</p>
-            <ol>{result.steps.map((step) =>
-              <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} {submitted?.vacantOnly ? 'fresh vacancy reports' : 'source records'}</li>)}</ol>
-          </details>
+          <RankingDiagnostics candidates={shown ?? []} policy={result.ranking} />
+          <h3>Search radius details</h3>
+          <p>{result.stopReason === 'CANDIDATE_TARGET' ? 'Candidate target reached.' : 'Maximum search radius reached.'}
+            {result.truncated ? ' Shortlisted up to ' + result.resultCap + ' records.' : ''}</p>
+          <ol>{result.steps.map((step) => <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} matches</li>)}</ol>
         </section>}
-        </div>
-      </div>
-      <footer className="preview-provenance">
-        <details>
-          <summary>Source coverage and provenance</summary>
-          <h2>{summary.title}</h2>
+        {selectedMeter && selectedMeterView && <MeterPanel meter={selectedMeter} view={selectedMeterView}
+          routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={lastReported}
+          pending={!meterRoute} canRoute={canRoute && routeRequested} close={() => diagnostics.current?.close()} />}
+        {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
+          waiting={canRoute && routeRequested && !path && !pathFailed} failed={pathFailed} />}
+        {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} />}
+        <section aria-label="Source coverage and provenance">
+          <h3>Source coverage and provenance</h3>
+          <p>{summary.title}</p>
+          <p>{summary.attribution}</p>
           <p>{summary.kind === 'SYNTHETIC_FIXTURE' ? 'Synthetic fixture' : summary.datasetWide ? 'Private source snapshot' : 'Private source Area'} · {summary.searchableCount} searchable of {summary.scopedCount} Zones · {summary.excludedCount} quarantined</p>
           <p>Conditional CRS84. Source CRS and physical curb placement remain unverified.</p>
           <dl>
@@ -526,8 +509,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
               <dd>{artifact.reference}<br />{artifact.id}<br /><code>{artifact.sha256}</code></dd>
             </div>)}
           </dl>
-        </details>
-      </footer>
+        </section>
+      </dialog>
     </>}
   </main>
 }

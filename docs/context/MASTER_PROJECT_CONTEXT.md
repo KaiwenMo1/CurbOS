@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `bb213d77ccb8b80137a7563e309697440e613147`, the PR #32 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `54a7cb459d2e5d65cbc26b461cb95d821b362a9c`, the PR #33 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 
@@ -25,7 +25,7 @@
 | M2 evidence engineering | [CONFIRMED] Offline manifest capture, private QA and candidate preparation, separated synthetic publication workflow, pinned Discovery API and browser surface, and private readiness reporting. `ENGINEERING_ACCEPTED` is limited to the demonstrated slice. `REAL_SOURCE_ACCEPTANCE_BLOCKED` and `REAL_PUBLICATION_NO_GO` still apply. [Formal acceptance](../milestones/M2_ACCEPTANCE_REPORT.md) |
 | M3 eligibility | [PARTIAL] M3 PR-01 exact absolute-time proof and PR-02 pinned civil-time normalization merged. The reviewed manifest, applicability, authority and coverage are human-approved and merged in PR #20. Reviewed persistence merged in PR #22. Coherent internal loading and use-time checks merged in PR #23. PR-06 audit replay merged in PR #24. Synthetic engineering is accepted. Independent real-source legal review remains open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Current status](DEVELOPMENT_STATUS.md) |
 | M4 Discovery | [CONFIRMED] PRs #25–#28 merged private evidence display, adaptive destination search, local geocoding and OSRM, and evidence-aware ranking. [Engineering history](DEVELOPMENT_STATUS.md#m4-a-private-source-evidence-map) |
-| M5-A | [CONFIRMED] PR #29 merged the private LADOT inventory plus live observations, PR #30 merged the diagnostic and historical view, and PR #31 merged private persistence, transport diagnostics and vacancy-aware search, and PR #32 merged the scope-aware availability display. Broader M5 remains deferred. [M5 status and evidence](DEVELOPMENT_STATUS.md#m5-a-private-live-meter-observations) |
+| M5-A | [CONFIRMED] PRs #29–#33 completed the current private live-observation slice, including exact LADOT meter joins, persistence, historical and fresh views, vacancy-aware search and a regional explorer. Broader M5 remains deferred. [M5 status and evidence](DEVELOPMENT_STATUS.md#m5-a-private-live-meter-observations) |
 | City reuse | [CONFIRMED] Closed PR #19 demonstrated two differently configured synthetic cities with the same evaluator. The branch and research are retained. [Closed PR #19](https://github.com/KaiwenMo1/CurbOS/pull/19) |
 
 [CONFIRMED] The web app runs React/TypeScript with local component state and MapLibre, the HTTP application is a Go modular monolith using pgx, and Python tools handle offline capture and review prep. PostgreSQL/PostGIS is authoritative for the stored evidence and publication pointers. Go's pure `regulations` package is exercised directly in tests. [Architecture map](TECHNICAL_ARCHITECTURE.md) · [Repository map](CODEBASE_STRUCTURE.md)
@@ -35,11 +35,12 @@
 ## Continue from here
 
 1. [CONFIRMED] Read [AGENTS.md](../../AGENTS.md), check status and fetch current main when permitted. Review the current source and named milestone gates before assuming an earlier session's progress.
-2. [CONFIRMED] Normal development runs from `curbos` on current main. The sibling `curbos-availability` is a branch worktree for independent review. The product reliability draft adds `make private-dev` as the canonical [local launch](../../apps/web/PRIVATE_PREVIEW.md#daily-launch), with persistent private storage, service readiness and a visible build SHA. Review that draft before rollout.
+2. [CONFIRMED] Run `make private-dev` from the primary `curbos` checkout. The merged launcher reuses the owner-configured private database and assets, reports service readiness and shows the build SHA. Use the sibling `curbos-availability` only for explicit reviews. [Daily launch](../../apps/web/PRIVATE_PREVIEW.md#daily-launch)
 3. [PARTIAL] The merged pilot uses DataLA meter inventory `s49e-q6j2`, live occupancy `e7h6-4a3e`, the private DTLA CDS corpus, and local OSM maps, geocoding and routes. The one authorized archive attachment from `cj8s-ivry` and the clock-time comparison are documented. The five-minute pilot policy is provisional. Historical reports, provider reachability, charging schedule, verified legal eligibility and prediction carry separate evidence. [Source evidence](../milestones/M5_AVAILABILITY_FEASIBILITY.md) · [Roadmap](ROADMAP.md)
-4. [CONFIRMED] Search defaults to Leave now and Any duration. Departure is resolved per submission, then pinned for routes. Without an origin the chosen time is intended curb arrival. Vacancy-only search uses a bounded radius and current source evidence. A fresh report currently supplies no arrival forecast. [Private search contract](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
-5. [CONFIRMED] Keep real-source acquisition/replay, independently verified rights and evidence, public release and legal assertions behind their own approvals. Record exact checks, baseline and what remains unassessed. [Known limitations](KNOWN_ISSUES.md)
-6. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
+4. [CONFIRMED] The owner prefers a map-first private planner with compact search and results and a single diagnostics surface. Keep recent reports visible as a separate historical view. [Map-first decision](DECISION_LOG.md#private-map-first-product-preference)
+5. [CONFIRMED] Search defaults to Leave now and Any duration. Departure is resolved per submission, then pinned for routes. Without an origin the chosen time is intended curb arrival. Vacancy-only search uses a bounded radius and current source evidence. A fresh report currently supplies no arrival forecast. [Private search contract](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search)
+6. [PLANNED] Obtain dated primary evidence for the South Broadway D5 field leads and keep the Westwood eight-space test and LADOT/CurbIQ requests with the owner. D5 independent review and any real legal evaluation require approval. D6 and real publication remain gated. [D5 evidence plan](ROADMAP.md#d5-field-review-before-real-legal-integration) · [Known limitations](KNOWN_ISSUES.md)
+7. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
 
 | Topic | Companion |
 | --- | --- |

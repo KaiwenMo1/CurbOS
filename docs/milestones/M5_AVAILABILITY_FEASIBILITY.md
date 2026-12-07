@@ -1,6 +1,6 @@
 # M5 parking availability feasibility
 
-Measured December 7, 2026. PR #29 merged at `6e31c36fb2ec8eac59ee94c2bf7bbb99198c3b82`. The diagnostic and presentation follow-up are on the separate branch `m5/availability-coverage-review`. The pilot remains private. Legal eligibility, current sensor evidence and arrival prediction are separate under ADR-006, ADR-010 and ADR-024.
+Measured December 7, 2026. PRs #29–#33 merged the private live-observation slice. This report retains the source and sampling evidence. The [development record](../context/DEVELOPMENT_STATUS.md#m5-private-availability-follow-up) records the launcher and browser checks. Legal eligibility, current sensor evidence and arrival prediction are separate under ADR-006, ADR-010 and ADR-024.
 
 ## What LADOT publishes
 
@@ -123,3 +123,35 @@ Proceed with an exact eight-space Westwood field check and request a dated meter
 | Caltrans park and ride | Public facility inventory and ArcGIS resources. | Static commuter-lot discovery in LA County. Informational terms apply. This source supplies no verified local curb vacancy, and use restrictions differ from on-street parking. [Caltrans facilities](https://dot.ca.gov/programs/traffic-operations/park-ride) · [Service metadata](https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/Park_and_Ride/FeatureServer/0/metadata?f=html&format=default) |
 
 Prioritize verified schedules and field evidence before expanding the live claims. Historical session continuity and arrival prediction remain open.
+
+## Vacancy age and map coverage review
+
+A bounded LADOT profile at 19:29:34 UTC on Dec. 7 returned 3,508 source rows. 3,353 joined exactly to usable inventory. The table counts last-reported VACANT rows by cumulative age against that retrieval clock, with a strict upper limit at each window. The three neighborhood rectangles match the existing profiler. Central LA matches the approved map extent. The columns beyond five minutes include progressively older reports. [LADOT transaction feed](https://data.lacity.org/d/e7h6-4a3e) · [Pinned profiler geography](../../backend/internal/occupancy/profile.go)
+
+| Area | <5 min | <10 min | <15 min | <30 min | <60 min |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Citywide exact join | 23 | 64 | 94 | 176 | 254 |
+| Central LA | 23 | 55 | 83 | 158 | 231 |
+| Westwood | 0 | 0 | 0 | 0 | 1 |
+| Downtown | 6 | 12 | 21 | 34 | 48 |
+| Hollywood | 14 | 36 | 50 | 95 | 138 |
+
+At 23:18:46 UTC a separate live check found 39 fresh vacancy reports in Central LA. The original Explorer returned its maximum 30 points. The browse view returned all 39 at the same inventory pin and regional count. The nine additional displayable points are existing LADOT data. The older-report mode adds visibility for different evidence ages, and this change added zero sensor sources. [Browse query](../../backend/internal/occupancy/store.go)
+
+### Subsequent report study
+
+The private analysis used the already retained September archive and deduplicated observations by exact SpaceID and event time. Conflicting states became unknown. Three disjoint calendar splits in Los Angeles time cover Sept. 1–14, 15–21 and 22–30. Anchors are spaced at 30 minutes, with the first hour and last 15 minutes excluded at split boundaries. At each anchor take the last observed state, keep reported VACANT aged under 60 minutes and find the first later event within 15 minutes. Missing or unknown next events are unlabeled. There are 3,235,980 event keys and 3,802 archive IDs in this analysis.
+
+| Held-out Sept. 22–30, starting report age | Vacancy anchors | Known subsequent events | Next event also VACANT |
+| --- | ---: | ---: | ---: |
+| <5 min | 52,326 | 27,714 (53.0%) | 22 |
+| 5–<10 min | 36,889 | 15,573 (42.2%) | 7 |
+| 10–<15 min | 29,069 | 10,464 (36.0%) | 7 |
+| 15–<30 min | 65,657 | 18,743 (28.5%) | 8 |
+| 30–<60 min | 82,408 | 15,946 (19.4%) | 15 |
+
+The earlier splits showed the same reduction in observed-label coverage by age (52.1% to 19.1% and 52.7% to 19.3%). Nearly all next known events were OCCUPIED across age bands. This is consistent with a reporting stream dominated by transitions and tells us little about the exact moment of physical occupancy. The four retained same-ID live pairs produced three initial VACANT reports aged under an hour, all in the overnight pair. None received a later known update during its pair. These samples cannot validate either a longer freshness window or an arrival prediction. No model was trained. Next evidence is an independently observed curb state and documented periods with reliable observation continuity. [Archive provenance](#september-2026-archive-evidence)
+
+### Additional data sources
+
+CurbIQ's Los Angeles Curbs and Events API requires a provider access request. The owner draft remains the route to an authorized feed. The Santa Monica public facility pages and tourism referral describe real-time information, but the referral currently leads to a ParkMe login. The old public `parking.api.smgov.net` hostname failed DNS resolution and no supported, licensed replacement interface was verified in the city's open data catalog. No additional source met the integration gate. A future facility integration should use published facility identities, aggregate counts and source clocks, with the applicable terms and geographic coverage recorded. [CurbIQ LA access form](https://www.curbiq.io/curb-api-la) · [Santa Monica facility information](https://www.santamonica.gov/places/parking-lots/parking-structure-2) · [Tourism referral](https://www.santamonica.com/tips-to-plan-your-trip-to-santa-monica-pier/) · [Santa Monica data catalog](https://datajs.santamonica.gov/)
