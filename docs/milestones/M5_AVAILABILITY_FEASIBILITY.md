@@ -1,6 +1,6 @@
 # M5 parking availability feasibility
 
-Measured December 7, 2026. PR #29 merged at `6e31c36fb2ec8eac59ee94c2bf7bbb99198c3b82`. The diagnostic and presentation follow-up are on the separate local branch `m5/availability-coverage-review`. The pilot remains private. Legal eligibility, current sensor evidence and arrival prediction are separate under ADR-006, ADR-010 and ADR-024.
+Measured December 7, 2026. PR #29 merged at `6e31c36fb2ec8eac59ee94c2bf7bbb99198c3b82`. The diagnostic and presentation follow-up are on the separate branch `m5/availability-coverage-review`. The pilot remains private. Legal eligibility, current sensor evidence and arrival prediction are separate under ADR-006, ADR-010 and ADR-024.
 
 ## What LADOT publishes
 
@@ -12,15 +12,15 @@ A 2024 LADOT request for information describes a centralized system with meter h
 
 Two new tokenless polls at 00:57:24 and 00:58:27 PST on December 7 returned 3,502 usable unique feed rows each with zero invalid rows or duplicate IDs. Exactly 3,348 joined to usable inventory points (**95.60% of feed rows**, **9.56% of 35,024 usable inventory points**). The remaining 154 feed IDs lacked an exact usable inventory match. The second response included 1,672 last-reported vacant, 1,637 occupied, and 193 unknown. **11 vacant and 6 occupied** observations were under five minutes old.
 
-| Observation age, disjoint bins | Dec 6 20:48:19 PST (retained replay) | Dec 7 00:58:27 PST |
-| --- | ---: | ---: |
-| Under 1 minute | 2 | 0 |
-| 1 to under 5 minutes | 47 | 17 |
-| 5 to under 15 minutes | 111 | 69 |
-| 15 to under 30 minutes | 94 | 60 |
-| 30 to under 60 minutes | 144 | 107 |
-| 60 minutes to under 24 hours | 2,412 | 2,671 |
-| 24 hours or older | 698 | 578 |
+| Observation age, disjoint bins | Dec 6 20:48:19 PST (retained replay) | Dec 7 00:58:27 PST | Dec 7 01:44:08 PST |
+| --- | ---: | ---: | ---: |
+| Under 1 minute | 2 | 0 | 0 |
+| 1 to under 5 minutes | 47 | 17 | 12 |
+| 5 to under 15 minutes | 111 | 69 | 48 |
+| 15 to under 30 minutes | 94 | 60 | 59 |
+| 30 to under 60 minutes | 144 | 107 | 109 |
+| 60 minutes to under 24 hours | 2,412 | 2,671 | 2,711 |
+| 24 hours or older | 698 | 578 | 563 |
 
 The new 62.87-second pair observed 9 advances among 3,502 comparable SpaceIDs (**0.26%**) and 7 known occupied↔vacant changes among 3,309 comparable known-state pairs (**0.21%**). The other 3,493 event timestamps were unchanged. The retained 34.64-second pair observed 22 advances among 3,508 pairs (**0.63%**) and 15 changes among 3,295 comparable known-state pairs (**0.46%**). Snapshot transitions are lower bounds on changes observed between fetches. They do not measure complete turnover or per-sensor uptime.
 
@@ -47,7 +47,7 @@ The fixed cohort had a new baseline at 01:21:51 and 01:22:54 PST on December 7. 
 | Downtown | 9,661 | 1,904 | 4 / 0 | 3 | 2 |
 | Hollywood | 2,473 | 659 | 3 / 4 | 1 | 1 |
 
-The original pairs and the new baseline were all sampled after dark. A separate local run tracks the same 24 usable SpaceIDs across three candidate circles in two-fetch pairs. The December 7, 2026 collections at 06:00, 10:00, 14:00, 19:45, 20:15 and 22:00 PST were scheduled and depend on the local workstation remaining available. Daytime captures were pending at review. These clock buckets are independent of the unverified hours of particular meters. The implementation report’s separate Downtown utilization study has a different metric and sampling period. A paid-hours and weekend comparison needs dated meter-specific schedules and repeated weekday and weekend windows. [Prior inventory audit and areas](M5_A_LADOT_FEED_AUDIT.md#measured-source-coverage) · [Implementation report, §3.2](https://www.transportation.gov/sites/dot.gov/files/2026-10/City%20of%20LA%20-%20USDOT%20Implementation%20Report%204.14.2026_Updated%20%281%29.pdf#page=16)
+The original pairs, the new baseline and the independent 01:44:08 comparison snapshot were all sampled after dark. The latter contained eight fresh vacant and four fresh occupied reports citywide. Westwood had zero fresh observations. Downtown had two fresh vacant and one fresh occupied, and Hollywood had five fresh vacant and one fresh occupied. A separate local run tracks the same 24 usable SpaceIDs across three candidate circles in two-fetch pairs. The December 7, 2026 collections at 06:00, 10:00, 14:00, 19:45, 20:15 and 22:00 PST were scheduled and depend on the local workstation remaining available. Daytime captures were pending at review. These clock buckets are independent of the unverified hours of particular meters. The implementation report’s separate Downtown utilization study has a different metric and sampling period. A paid-hours and weekend comparison needs dated meter-specific schedules and repeated weekday and weekend windows. [Prior inventory audit and areas](M5_A_LADOT_FEED_AUDIT.md#measured-source-coverage) · [Implementation report, §3.2](https://www.transportation.gov/sites/dot.gov/files/2026-10/City%20of%20LA%20-%20USDOT%20Implementation%20Report%204.14.2026_Updated%20%281%29.pdf#page=16)
 
 ## Meter charging schedules
 
@@ -65,18 +65,37 @@ LADOT documents posted holiday exceptions, peak-hour tow-away and street-cleanin
 
 The smallest follow-up is one dated schedule artifact from LADOT or CurbIQ with an exact SpaceID crosswalk, effective dates and explicit exception coverage. Preserve the raw artifact, timezone, per-weekday windows, applicable rate/limit strings and completeness. A bounded projection would return `WITHIN_PAID_HOURS`, `OUTSIDE_PAID_HOURS` or `UNKNOWN` at the assessment instant, plus the next known paid start within seven days when all intervening windows are resolved. Missing overrides, conflicting IDs and unresolved DST boundaries remain unknown. Overnight windows require an explicit next-day end. Reuse M3's half-open UTC interval semantics and gap/fold tests. Its public Go normalization entry point requires synthetic fixture bindings, so reusing its runtime needs a small source-neutral boundary once a real schedule format is known. Charging state neither asserts legal eligibility nor drives occupancy freshness.
 
+## Additional official sources
+
+The old LADOT Parking Information site says the project ended and directs visitors to the Bureau of Parking Management. The Bureau publishes general policies and describes hours shown on applicable physical meter displays. The pages examined supply no public, machine-readable SpaceID schedule. [Retired Parking Information site](https://parkinginfo.lacity.org/) · [Bureau meter instructions](https://ladotparking.org/parking-meters/single-multi-space-meters/)
+
+The alternate DataLA map `epux-nymu` identifies itself as a map based on `s49e-q6j2`. Socrata metadata for both views reports `tableId=15531860` and the same row-update time. The map declares no extra columns. It supplies a presentation of the underlying inventory and no independent schedule evidence. [Meter map](https://data.lacity.org/d/epux-nymu) · [Map metadata](https://data.lacity.org/api/views/epux-nymu.json) · [Inventory metadata](https://data.lacity.org/api/views/s49e-q6j2.json)
+
 ## CurbIQ access
 
 The LA request form is the official inquiry path. CurbIQ documents a provisioned query token and paginated responses. Curbs documents Places and timed Policies. Events documents live and historical records from devices, payments and other channels, plus device status such as commissioning, online status and communications loss. Metrics provides hourly aggregates derived from sessions. The LA implementation report describes inputs from IPS and smart cameras used in the pilot. Actual LA token entitlements, meter-to-Place IDs, coverage by neighborhood and device, raw historical retention, sampling cadence, costs and permitted uses require a provider response. A camera zone observation, payment session or hourly aggregate cannot be assigned to an individual meter without an exact identity and semantics. [LA access request](https://www.curbiq.io/curb-api-la) · [Authentication](https://curbiq.gitbook.io/curbiq-api-documentation/authentication) · [Timed policies](https://curbiq.gitbook.io/curbiq-api-documentation/curbs/curbs_policies) · [Events](https://curbiq.gitbook.io/curbiq-api-documentation/events) · [Device status](https://curbiq.gitbook.io/curbiq-api-documentation/events/events_status) · [Aggregates](https://curbiq.gitbook.io/curbiq-api-documentation/metrics/metrics_aggregates)
 
-## Archive feasibility and first empirical baseline
+## September 2026 archive evidence
 
-The official catalog advertises monthly releases with about a two-month lag. The metadata lists 36 CSV attachment names from October 2023 through September 2026 and a Public Domain license. Its three declared columns, `spaceid`, `eventtime_utc` and `occupancystate`, are typed as text in the catalog. The tabular resource count returned zero again during this audit. Earlier HEAD requests returned 403 at the redirected storage endpoint. A public `GET` with `Range: bytes=0-0` now returned HTTP 206 for the first, middle and last attachments. The declared total lengths were 201,226,204 bytes (October 2023), 259,394,756 bytes (April 2025) and 210,963,772 bytes (September 2026). The probe read response headers only. Archive schema compatibility, sensor coverage and reconstructable sessions remain unassessed pending authorization to process archive contents. [Parking occupancy archive](https://data.lacity.org/d/cj8s-ivry) · [LA Express Park data description](https://www.laexpresspark.org/la-city-open-data/)
+The owner authorized private processing of one monthly attachment. A bounded HTTPS GET to the official DataLA attachment, following the publisher's redirect, acquired `Sensor Transactions_2026_09.csv` at **2026-12-07 09:43:56 UTC**. The Public Domain catalog identified the exact asset. The file measured **210,963,772 bytes** and hashed to `23ded9d64020639e0b4b1cb5e4314079916467d02a79281ac9c687cec701099e`. The attachment header has `SpaceID,EventTime_Local,EventTime_UTC,OccupancyState`, including a local-time column beyond the three catalog fields. Raw bytes, the DuckDB 2.0.1 queries and per-SpaceID results are private. [Official archive](https://data.lacity.org/d/cj8s-ivry) · [Exact attachment](https://data.lacity.org/api/views/cj8s-ivry/files/60eab34b-621d-4224-bdea-e5c3e30f7269)
 
-1. Verify the CSV header, time convention, exact SpaceID joins, event ordering and duplicates with an authorized sample. Quantify sensor continuity, daily first and last events, midnight behavior, conflicts and schedule overlap. Small byte samples verify format and sample identities. They cannot establish a monthly denominator or representative turnover.
-2. For known operating windows, reconstruct sessions from valid, alternating state changes. Treat the first and last partial intervals, missing events, unresolved state conflicts and sensor shutdown as censored or unknown. A gap may be bridged only after the feed and schedule coverage support it. Clock-local hour/day bins should handle DST explicitly.
-3. Start with an empirical observed-vacant-time share using vacant minutes divided by known monitored minutes in hour-of-week buckets. Start at a meter and pool to a separately identified block or neighborhood only when the sample supports it. Show known-window coverage, sample counts, censored intervals and source version. Withhold estimates for unsupported hours or sparse coverage. Interpret a turnover count only over periods with verified continuous event coverage.
-4. Backtest against held-out weeks and independently observed arrival outcomes before presenting probabilities. Compare to a pooled time-of-week baseline and a fresh-state persistence baseline, and measure calibration and coverage alongside error. Price and availability remain distinct. Use timestamped observed data if no arrival predictor clears validation.
+- **3,235,980 records across 3,802 SpaceIDs**. All parsed within September in Los Angeles, and every supplied local timestamp agreed with the UTC-to-Los Angeles conversion. No repeated same-SpaceID timestamp groups or conflicting states were found. The states were 1,614,081 OCCUPIED, 1,611,834 VACANT and 10,065 UNKNOWN.
+- The analysis ordered by UTC within exact SpaceID. Among 3,212,144 consecutive pairs with two known states, 3,202,500 changed state and 9,644 repeated the same state. Unknown records break comparison. The output describes reported transitions.
+- Across 3,232,178 observed gaps, the approximate median was 4 min 27 sec and the 95th percentile was 3 h 55 min. The approximate median of per-SpaceID medians was 9 min 17 sec. There were 1,141 gaps of at least 48 hours across 664 IDs, and 290 IDs had at least two such gaps. These gaps are time between observed events and leave the occupancy and device state during them unresolved.
+- The 104,338 SpaceID-days with observations had a median first event around 06:14 and median last event around 21:13 Pacific daylight time. There were 568 SpaceID-days with a single event. The busiest local hour began at 17:00 in all three measured areas. The six hours starting at midnight contained 6.46% of all archive events, 4.85% in Westwood, 5.51% Downtown and 8.54% in Hollywood. The clock distribution measures recorded events. Billing hours and sensor uptime remain unknown.
+
+Join results use the December retained inventory and a separate public snapshot at **2026-12-07 09:44:08 UTC**. They compare exact identities across two dates.
+
+| Area | Usable inventory points | Archived IDs with usable inventory | Live IDs with usable inventory | Exact overlap | Archive events on joined IDs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All inventory | 35,024 | 3,661 | 3,348 | 3,112 | 3,040,187 |
+| Westwood | 1,498 | 134 | 134 | 114 | 112,958 |
+| Downtown | 9,661 | 2,088 | 1,904 | 1,731 | 1,566,654 |
+| Hollywood | 2,473 | 698 | 659 | 639 | 885,530 |
+
+Including archive IDs with no usable inventory position, 3,244 IDs were present in both the archive and the 3,502-ID live snapshot. The archive had 558 IDs absent from that snapshot and the snapshot had 258 IDs absent from the archive. Equal Westwood counts concealed 20 IDs exclusive to each period. Retirement, publication policy, meter changes and reporting conditions remain possible explanations. The comparison provides no device health diagnosis.
+
+Proceed with an exact eight-space Westwood field check and request a dated meter schedule and sensor-coverage crosswalk. Verify the physical SpaceID from the curb, record clock-synced observed transitions without personal information, and compare with one-minute public polling. Record the preceding successful poll, first observed update and provider event timestamp. Preserve gaps, mismatches and censored results. Only after monitored windows and omissions can be assessed should an empirical vacant-time baseline be considered. Training and public probabilities remain outside this review.
 
 ## Complementary sources
 
@@ -89,4 +108,4 @@ The official catalog advertises monthly releases with about a two-month lag. The
 | Parkopedia | Commercial API or feed via sales. Dynamic data include segment- or facility-level occupancy and modeled probabilities. | Request a licensed same-area sample and separate observed garage counts from predictions. No public developer rate card or current neighborhood-level coverage guarantee was verified. [Provider data and access](https://business.parkopedia.com/parking-data) |
 | Caltrans park and ride | Public facility inventory and ArcGIS resources. | Static commuter-lot discovery in LA County. Informational terms apply. This source supplies no verified local curb vacancy, and use restrictions differ from on-street parking. [Caltrans facilities](https://dot.ca.gov/programs/traffic-operations/park-ride) · [Service metadata](https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/Park_and_Ride/FeatureServer/0/metadata?f=html&format=default) |
 
-The next review slice is authorized archive acquisition and verification, then censored session reconstruction and a private holdout baseline. Separate off-street static discovery can provide useful fallbacks while real-time facility access remains unverified.
+Prioritize verified schedules and field evidence before expanding the live claims. Historical session continuity and arrival prediction remain open.
