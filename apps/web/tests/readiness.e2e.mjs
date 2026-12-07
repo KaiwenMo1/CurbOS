@@ -245,6 +245,16 @@ try {
   const apiOrigin = `http://${address}`
   await startApi(address)
 
+  for (const path of ['/private/meters', '/private/meter-route']) {
+    const response = await fetch(apiOrigin + path, {
+      method: 'POST', body: '{}', headers: { 'content-type': 'application/json' },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2_000)]),
+    })
+    assert.equal(response.status, 404)
+    await response.body?.cancel()
+  }
+  console.log('PASS ordinary Go API has no private meter viewport or routing endpoints')
+
   const publicDir = join(scratch, 'public')
   await mkdir(join(publicDir, 'basemap'), { recursive: true })
   // Synthetic, background-only basemap to exercise real MapLibre without a provider.

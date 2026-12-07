@@ -33,7 +33,7 @@
 ## Continue from here
 
 1. [CONFIRMED] Read [AGENTS.md](../../AGENTS.md), check status and fetch current main when permitted. Review the current source and named milestone gates before assuming an earlier session's progress.
-2. [PARTIAL] Review M4-D private ranking. M4-A through M4-C merged the local map, shared search, autocomplete and static routes. The Historic Core pilot completed owner-authorized private capture, geometry QA, dataset-wide profiling and source visualization. Independent curb placement and legal evidence remain pending. Source use, private ingestion, private legal evaluation and public authorization are separate gates. [Roadmap](ROADMAP.md) · [Open decisions](OPEN_QUESTIONS.md)
+2. [PARTIAL] M4 engineering is merged and complete for private Discovery, including ranking. Review M5-A's private LADOT meter observations and expanded DTLA search. The independent D5 physical curb and legal evidence gate remains open. [Status](DEVELOPMENT_STATUS.md#m5-a-private-live-meter-observations) · [Roadmap](ROADMAP.md)
 3. [CONFIRMED] Keep real-source acquisition/replay, independently verified rights and evidence, public release and legal assertions behind their own approvals. Record exact checks, baseline and what remains unassessed. [Known limitations](KNOWN_ISSUES.md)
 4. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
 

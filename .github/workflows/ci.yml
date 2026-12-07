@@ -87,6 +87,9 @@ jobs:
       - name: Verify synthetic rule evidence storage and rollback
         run: make rules-test
 
+      - name: Verify private meter projection and trust boundary
+        run: make meter-test
+
       - name: Run database, Discovery API and browser integration checks
         run: make e2e-test
 

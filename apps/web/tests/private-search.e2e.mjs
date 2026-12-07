@@ -94,6 +94,7 @@ const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
   cwd: root, stdio: ['ignore', 'pipe', 'inherit'], env: {
     ...process.env, CURBOS_OSRM_GRAPHS_DIR: '', CURBOS_OSRM_GRAPH_ID: graph,
     CURBOS_OSRM_CAR_ORIGIN: car.origin, CURBOS_OSRM_FOOT_ORIGIN: foot.origin,
+    CURBOS_PRIVATE_METER_INVENTORY: '', CURBOS_PRIVATE_METER_SHA256: '',
     CURBOS_PRIVATE_MAP_DIR: '', CURBOS_PRIVATE_BASEMAP: '', CURBOS_GEOCODER_ORIGIN: `http://127.0.0.1:${places.address().port}`,
   },
 })
@@ -123,6 +124,15 @@ try {
     },
   })
   assert.equal(probe.status, 403)
+  const meterHeaders = { 'content-type': 'application/json', 'x-curbos-private-search': '1' }
+  const rejectedMeter = await fetch(`${origin}/private/meters`, {
+    method: 'POST', body: '{}', headers: { ...meterHeaders, origin: 'https://synthetic.invalid' },
+  })
+  assert.equal(rejectedMeter.status, 403)
+  const disabledMeter = await fetch(`${origin}/private/meters`, {
+    method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
+  })
+  assert.equal(disabledMeter.status, 404)
   const invalidRanking = await fetch(`${origin}/private/search`, {
     method: 'POST', body: JSON.stringify({ destination: [0, 0], journey: 'home', rankMode: 'UNSUPPORTED' }), headers: {
       'content-type': 'application/json', 'x-curbos-private-search': '1', origin,
@@ -162,11 +172,12 @@ try {
   await page.getByRole('option', { name: /Synthetic Origin/ }).click()
   assert.equal(await from.inputValue(), 'Synthetic Origin, Synthetic City')
   assert.deepEqual(placeQueries, ['1 Syn', 'Synthetic Origin'])
-  await page.getByLabel('Departure from origin (UTC)').fill('2026-12-06T16:00')
+  await page.getByText('Leave now · Any duration', { exact: true }).click()
+  await page.getByLabel('Scheduled time (Los Angeles)').fill('2026-12-06T08:00')
   await page.getByLabel('Planned stay').fill('60')
   await page.getByRole('button', { name: 'Search this destination' }).click()
   const results = page.getByRole('region', { name: 'Search results' })
-  await results.getByText('2 shown · 2 within 600 m', { exact: true }).waitFor()
+  await results.getByText('0 nearby meter spaces · 2 nearby curb segments within 600 m.', { exact: true }).waitFor()
   await results.getByRole('heading', { name: 'Potential Discovery', exact: true }).waitFor()
   await results.getByRole('heading', { name: /Unverified Discovery/ }).waitFor()
   assert.equal(await results.getByRole('button', { name: /Synthetic Street/ }).count(), 2)
@@ -176,8 +187,8 @@ try {
   assert.equal(renderedPaths, 0)
   await results.getByRole('button', { name: /Synthetic Street/ }).first().click()
   const legs = page.getByRole('region', { name: 'Routing details' })
-  await legs.getByText('2026-12-06 16:01:30 UTC', { exact: true }).waitFor()
-  await legs.getByText('2026-12-06 17:01:30 UTC', { exact: true }).waitFor()
+  await legs.locator('time[datetime="2026-12-06T16:01:30Z"]').waitFor()
+  await legs.locator('time[datetime="2026-12-06T17:01:30Z"]').waitFor()
   await legs.getByText(/Driving route drawn.*Walking route drawn/).waitFor()
   assert.equal(renderedPaths, 2)
   assert.equal(pathPayloads[0].candidateId, uid(1))
@@ -231,7 +242,7 @@ try {
   await page.unroute('**/private/search')
   assert.equal(await results.count(), 0)
   await page.getByRole('button', { name: 'Search this destination' }).click()
-  await results.getByText('2 shown · 2 within 1,000 m', { exact: true }).waitFor()
+  await results.getByText('0 nearby meter spaces · 2 nearby curb segments within 1,000 m.', { exact: true }).waitFor()
   assert.equal(await results.getByRole('heading', { name: 'Incomplete ranking' }).count(), 2)
   assert.equal(await results.getByText('Unranked · Missing driving minutes').count(), 2)
   assert.equal(await legs.count(), 0)
@@ -246,7 +257,7 @@ try {
   await results.getByText(/No origin\. Ranked by walking time/).waitFor()
   assert.equal(payloads.at(-1).origin, undefined)
   assert.equal(await results.getByText(/#1 in group/).count(), 2)
-  assert.equal(await results.getByText(/Arrive/).count(), 0)
+  assert.equal(await results.getByText(/Intended arrival/).count(), 2)
   await page.getByRole('button', { name: 'Pick on map' }).click()
   await page.locator('.map-canvas:not([inert]) canvas').click()
   assert.equal(await destination.inputValue(), 'Map point selected')
@@ -258,7 +269,9 @@ try {
     ['home', 'BALANCED'], ['home', 'SHORTEST_WALK'], ['home', 'FASTEST_DRIVE'],
     ['out', 'FASTEST_DRIVE'], ['out', 'NEAREST_GEOGRAPHICALLY'], ['out', 'BALANCED'],
   ])
-  assert(payloads.every((request) => request.stayMinutes === 60 && request.departureAt === '2026-12-06T16:00:00.000Z'))
+  assert(payloads.every((request) => request.stayMinutes === 60 &&
+    Date.parse(request.departureAt) === Date.parse('2026-12-06T16:00:00Z')))
+  assert(pathPayloads.every((request) => request.departureAt === '2026-12-06T16:00:00Z'))
   assert.deepEqual([...origins], [origin])
   console.log('PASS private autocomplete, bounded search, evidence ranking, stale-response isolation, selected routes and routing outage')
 } finally {

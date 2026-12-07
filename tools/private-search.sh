@@ -45,17 +45,34 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
   export CURBOS_OSRM_UID="$(id -u)" CURBOS_OSRM_GID="$(id -g)"
   compose+=(-f infra/private-osrm.compose.yaml)
 fi
+meter_dir=
+unset CURBOS_METER_FRESH_SECONDS
+if [[ -n "${CURBOS_PRIVATE_METER_INVENTORY:-}" ]]; then
+  meter_dir=$(realpath -e -- "$CURBOS_PRIVATE_METER_INVENTORY")
+  [[ -O "$meter_dir" && "$(stat -c '%a' "$meter_dir")" == 700 &&
+    "${CURBOS_PRIVATE_METER_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]
+  if git -C "$meter_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Keep the meter source archive outside Git.\n' >&2
+    exit 1
+  fi
+  export CURBOS_METER_WRITER_PASSWORD="$(openssl rand -hex 24)"
+  export CURBOS_METER_FRESH_SECONDS="${CURBOS_PRIVATE_METER_FRESH_SECONDS:-300}"
+  [[ "$CURBOS_METER_FRESH_SECONDS" =~ ^[1-9][0-9]{0,2}$ &&
+     "$CURBOS_METER_FRESH_SECONDS" -ge 60 && "$CURBOS_METER_FRESH_SECONDS" -le 900 ]]
+fi
 scratch=$(mktemp -d /tmp/curbos-search.XXXXXXXX)
 backend_pid=
 frontend_pid=
+meter_pid=
 started=
 cleanup() {
   trap '' INT TERM
-  for pid in "$frontend_pid" "$backend_pid"; do
+  for pid in "$frontend_pid" "$backend_pid" "$meter_pid"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
   done
   if [[ "$started" == 1 ]]; then "${compose[@]}" down --volumes >&2; fi
   if [[ -f "$scratch/private-search" ]]; then unlink "$scratch/private-search"; fi
+  if [[ -f "$scratch/private-meter-worker" ]]; then unlink "$scratch/private-meter-worker"; fi
   if [[ -S "$scratch/api.sock" ]]; then unlink "$scratch/api.sock"; fi
   rmdir -- "$scratch"
 }
@@ -64,6 +81,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 (cd backend && go build -trimpath -o "$scratch/private-search" ./cmd/private-search)
 
+if [[ -n "$meter_dir" ]]; then
+  (cd backend && go build -trimpath -o "$scratch/private-meter-worker" ./cmd/private-meter-worker)
+fi
 started=1
 "${compose[@]}" up -d --wait --wait-timeout 90 db >&2
 endpoint=$("${compose[@]}" port db 5432)
@@ -89,7 +109,9 @@ fi
 # login can stage temporary rows only. Existing private and operational
 # databases are never used by this launcher.
 psql_private() {
-  "${compose[@]}" exec -T -e CURBOS_SEARCH_PASSWORD db sh -ec '
+  local env_args=(-e CURBOS_SEARCH_PASSWORD)
+  if [[ -n "$meter_dir" ]]; then env_args+=(-e CURBOS_METER_WRITER_PASSWORD); fi
+  "${compose[@]}" exec -T "${env_args[@]}" db sh -ec '
     PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -v ON_ERROR_STOP=1 "$@"
   ' sh "$@"
 }
@@ -102,6 +124,24 @@ GRANT CONNECT, TEMPORARY ON DATABASE curbos_private_search TO curbos_search;
 SQL
 awk '/-- \+goose Down/{exit} {print}' db/migrations/00001_enable_postgis.sql |
   psql_private -q -d curbos_private_search
+if [[ -n "$meter_dir" ]]; then
+  COMPOSE_PROJECT_NAME="$project" bash db/goose.sh private-meter-up
+  psql_private -q -d curbos_private_search <<'SQL'
+\getenv meter_password CURBOS_METER_WRITER_PASSWORD
+CREATE ROLE curbos_meter_writer LOGIN PASSWORD :'meter_password';
+GRANT CONNECT, TEMPORARY ON DATABASE curbos_private_search TO curbos_meter_writer;
+GRANT USAGE ON SCHEMA meter_feed TO curbos_meter_writer, curbos_search;
+GRANT SELECT ON meter_feed.inventory, meter_feed.active_inventory, meter_feed.space, meter_feed.latest TO curbos_search;
+GRANT SELECT (inventory_sha256, joined_rows) ON meter_feed.poll TO curbos_search;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
+GRANT UPDATE ON meter_feed.active_inventory, meter_feed.latest TO curbos_meter_writer;
+SQL
+  env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD "$scratch/private-meter-worker" \
+    -inventory-dir "$meter_dir" -inventory-sha256 "$CURBOS_PRIVATE_METER_SHA256" \
+    -poll-interval "${CURBOS_PRIVATE_METER_POLL_INTERVAL:-60s}" &
+  meter_pid=$!
+fi
+env -u POSTGRES_PASSWORD -u CURBOS_METER_WRITER_PASSWORD -u CURBOS_LADOT_APP_TOKEN \
 "$scratch/private-search" -corpus "$corpus" -snapshot "$digest" -socket "$scratch/api.sock" "$@" &
 backend_pid=$!
 for _ in {1..150}; do
@@ -111,6 +151,6 @@ for _ in {1..150}; do
 done
 test -S "$scratch/api.sock"
 CURBOS_PRIVATE_SEARCH_SOCKET="$scratch/api.sock" env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_SEARCH_PORT \
-  -u CURBOS_OSRM_CAR_ORIGIN -u CURBOS_OSRM_FOOT_ORIGIN node apps/web/tools/private-preview.mjs &
+  -u CURBOS_METER_WRITER_PASSWORD -u CURBOS_LADOT_APP_TOKEN -u CURBOS_OSRM_CAR_ORIGIN -u CURBOS_OSRM_FOOT_ORIGIN node apps/web/tools/private-preview.mjs &
 frontend_pid=$!
 wait -n "$frontend_pid" "$backend_pid"

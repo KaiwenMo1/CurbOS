@@ -9,7 +9,7 @@ import (
 )
 
 func rankingCandidate(id, group string, geography, drive, walk, walkDistance float64) Candidate {
-	return Candidate{Zone: Zone{ID: id}, Group: group, LegalEligibility: "UNKNOWN",
+	return Candidate{ID: id, Group: group, LegalEligibility: "UNKNOWN",
 		DistanceMeters: geography, Routing: &CandidateRouting{
 			Driving: routing.Leg{Status: "STATIC_ESTIMATE", Seconds: &drive},
 			Walking: routing.Leg{Status: "STATIC_ESTIMATE", Seconds: &walk, Meters: &walkDistance},
@@ -80,7 +80,7 @@ func TestRankRequiredMetrics(t *testing.T) {
 	partial.Routing.Walking.Seconds = nil
 	nan := math.NaN()
 	partial.Routing.Driving.Seconds = &nan
-	geoOnly := Candidate{Zone: Zone{ID: "geo"}, Group: potentialDiscovery, DistanceMeters: 1, LegalEligibility: "UNKNOWN"}
+	geoOnly := Candidate{ID: "geo", Group: potentialDiscovery, DistanceMeters: 1, LegalEligibility: "UNKNOWN"}
 	candidates := []Candidate{geoOnly, partial, complete}
 	origin := &Point{0, 0}
 	check := func(req Request, positions ...string) Result {

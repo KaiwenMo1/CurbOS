@@ -1,6 +1,6 @@
 # Development status
 
-**Reconciled 2026-12-06** on the M4-D branch from main `6faf168efb3003eca663048cb120e4ff60435723` after PR #27 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/6faf168efb3003eca663048cb120e4ff60435723)
+**Reconciled 2026-12-07** on the M5-A review branch from main `0271dd86e20f0936ab7025fed21bbecd45576d52` after PR #28 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/0271dd86e20f0936ab7025fed21bbecd45576d52)
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -37,7 +37,7 @@
 
 ## M4-A private source evidence map
 
-[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-D is in review. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
+[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
 
 ## M4-B shared private destination search
 
@@ -49,16 +49,12 @@
 
 ## M4-D private ranking
 
-[PARTIAL] The draft adds four sort modes over the existing bounded results, with configurable drive/walk time weights, incomplete-metric handling and stable ties within each evidence group. The private pilot compared four modes at three real landmarks and verified selected route consistency, unknown legal status, and loopback-only requests in desktop and touch Chromium. Exact measurements, screenshots and four proposed D5 survey blocks remain in the authorized private workspace. Next action is independent M4-D review, then scoped D5 field and authority review before private real legal evaluation. [Ranking runbook](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments) · [D5 sequencing](ROADMAP.md#d5-field-review-before-real-legal-integration)
+[CONFIRMED] [PR #28](https://github.com/KaiwenMo1/CurbOS/pull/28) merged at `0271dd86e20f0936ab7025fed21bbecd45576d52`. Both hosted jobs passed for the approved head `98a63c4bf3f9544517751bb013a04dbdcf07b227`. M4 engineering is complete within the approved private Discovery scope. The four ranking modes preserve evidence groups, distinguish missing metrics and use stable ties. The pilot verified three real landmarks, selected route consistency and loopback-only requests in Chromium. Real legal evaluation and public serving remain blocked. [Reviewed CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47742610059) · [Ranking runbook](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments)
 
-## Historical recovery checks
+## M5-A private live meter observations
 
-| Check | Result |
-| --- | --- |
-| `make check` on the recovery worktree | **PASS** [CONFIRMED]. Go race tests, frontend lint, typecheck and 48 Vitest tests, and Go/web builds. Existing Vite large-chunk warning remains. |
-| `bash db/goose.sh validate` and `cd backend && go mod verify` | **PASS** [CONFIRMED]. Migration file validation and module checksum verification. |
-| Hosted exact main baseline | **PASS** [CONFIRMED]. Foundation checks and Database foundation checks. [GitHub Actions](https://github.com/KaiwenMo1/CurbOS/actions/runs/45067738067) |
-| Fresh local `make db-test`, `make api-test`, `make e2e-test`, `make cds-test` during recovery | **NOT RUN** [CONFIRMED]. Historical and hosted evidence is cited separately. |
-| Real archive replay, production checks, and new browser/provider compatibility | **NOT RUN** [CONFIRMED]. Prior acceptance evidence remains bounded. |
+[PARTIAL] The review branch runs one LADOT polling worker with a separate private PostGIS meter schema, retained poll bytes, exact meter ID joins and bounded viewport reads. The browser displays stale, unknown and observed states with timestamps, independent of legal eligibility. Measured coverage was 35,024 usable inventory points and 3,354 joined feed spaces. The expanded DTLA CDS corpus retains all 22,794 source records with 10,901 searchable, and the central LA map includes Downtown, Hollywood and Westwood. [Source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md) · [Runbook](../../apps/web/PRIVATE_PREVIEW.md#live-ladot-meter-occupancy)
 
-[CONFIRMED] The older [Project State](../../tracking/PROJECT_STATE.md) preserves M1/M2 evidence and records the current review boundary. The [M0 source-of-truth index](../../tracking/M0_STATUS_AND_SOURCE_OF_TRUTH.md) is likewise a dated research index. Prefer the named current baseline and milestone gates when deciding next work. Update this file after future implementations and link the actual check output or CI run.
+[CONFIRMED] Local disposable meter, DB/API/Chromium E2E, CDS, rules and standard checks passed. Real Chromium checked downtown and Hollywood with loopback-only traffic, timestamped states and selected routes. The first shared-map regression was resolved. A transient WSL connection refusal on the earlier parallel rules run cleared on the sequential rerun. No verified parking legality, public activation, historic-attachment assessment, long-run feed SLA or non-Chromium compatibility is claimed. D5 needs exact posted-sign evidence, reviewed coverage and authority. Next action is review of the M5-A draft and independent preparation of the physical field packet.
+
+[CONFIRMED] The product acceptance follow-up on PR #29 starts from `c37b188` and adds metered spaces to the same bounded destination search as CDS segments. The private Chromium check at Weyburn and Gayley found 43 meter spaces and zero CDS segments within 100 m, with zero fresh vacant and zero fresh occupied observations. The Last Bookstore search found 26 meter spaces and eight CDS segments at the same radius. The tests exercised both time defaults, a scheduled Los Angeles trip, exact route pinning and vacancy-only filtering. The separate source identities and real legal and public gates still apply. [Draft PR #29](https://github.com/KaiwenMo1/CurbOS/pull/29) · [Product acceptance evidence](../milestones/M5_A_LADOT_FEED_AUDIT.md#destination-search-acceptance)

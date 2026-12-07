@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/KaiwenMo1/CurbOS/backend/internal/occupancy"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -53,6 +54,7 @@ type OverviewLine struct {
 }
 
 type Summary struct {
+	MeterFeed bool `json:"meterFeed,omitempty"`
 	Provenance
 	SnapshotSHA256 string         `json:"snapshotSHA256"`
 	Bounds         *[4]float64    `json:"bounds"`
@@ -69,7 +71,10 @@ type Step struct {
 }
 
 type Candidate struct {
-	Zone
+	*Zone
+	ID                           string            `json:"id"`
+	Kind                         string            `json:"kind"`
+	Meter                        *occupancy.Meter  `json:"meter,omitempty"`
 	Rank                         CandidateRank     `json:"rank"`
 	Routing                      *CandidateRouting `json:"routing,omitempty"`
 	DistanceMeters               float64           `json:"distanceMeters"`
@@ -81,25 +86,40 @@ type Candidate struct {
 	PredictedArrivalAvailability string            `json:"predictedArrivalAvailability"`
 }
 
+const (
+	curbSegment = "CURB_SEGMENT"
+	meterSpace  = "METER_SPACE"
+)
+
+type SourceCounts struct {
+	MeterSpaces  int `json:"meterSpaces"`
+	CurbSegments int `json:"curbSegments"`
+}
+
 type Result struct {
-	Ranking        RankPolicy    `json:"ranking"`
-	SnapshotSHA256 string        `json:"snapshotSHA256"`
-	Steps          []Step        `json:"steps"`
-	StopReason     string        `json:"stopReason"`
-	Target         int           `json:"targetCount"`
-	Cap            int           `json:"resultCap"`
-	Truncated      bool          `json:"truncated"`
-	StayMinutes    *int          `json:"stayMinutes,omitempty"`
-	Candidates     []Candidate   `json:"candidates"`
-	RoutingGraphID string        `json:"routingGraphId,omitempty"`
-	BatchTimings   *BatchTimings `json:"batchTimings,omitempty"`
+	Ranking        RankPolicy              `json:"ranking"`
+	SnapshotSHA256 string                  `json:"snapshotSHA256"`
+	Steps          []Step                  `json:"steps"`
+	StopReason     string                  `json:"stopReason"`
+	Target         int                     `json:"targetCount"`
+	Cap            int                     `json:"resultCap"`
+	Truncated      bool                    `json:"truncated"`
+	StayMinutes    *int                    `json:"stayMinutes,omitempty"`
+	DepartureAt    time.Time               `json:"departureAt"`
+	Nearby         SourceCounts            `json:"nearby"`
+	MeterSnapshot  *occupancy.Snapshot     `json:"meterSnapshot,omitempty"`
+	MeterCounts    *occupancy.NearbyCounts `json:"meterCounts,omitempty"`
+	Candidates     []Candidate             `json:"candidates"`
+	RoutingGraphID string                  `json:"routingGraphId,omitempty"`
+	BatchTimings   *BatchTimings           `json:"batchTimings,omitempty"`
 }
 
 type Engine struct {
-	pool    *pgxpool.Pool
-	summary Summary
-	options Options
-	zones   map[string]Zone
+	meterFreshSeconds int
+	pool              *pgxpool.Pool
+	summary           Summary
+	options           Options
+	zones             map[string]Zone
 }
 
 const tempSchema = `
@@ -232,17 +252,29 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	defer rollback(tx)
 	result := Result{
 		SnapshotSHA256: e.summary.SnapshotSHA256, Target: e.options.Target, Cap: e.options.Cap, StayMinutes: req.StayMinutes,
+		DepartureAt: time.Now().UTC(),
+	}
+	if req.DepartureAt != nil {
+		result.DepartureAt = req.DepartureAt.UTC()
+	}
+	if e.meterFreshSeconds > 0 {
+		snapshot, err := occupancy.ReadSnapshot(ctx, tx, e.meterFreshSeconds)
+		if err == nil {
+			result.MeterSnapshot = &snapshot
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return Result{}, err
+		}
 	}
 	for radius := r.Initial; ; radius = min(radius*e.options.Factor, r.Maximum) {
 		hits, err := tx.Query(ctx, radiusSQL, req.Destination[0], req.Destination[1], radius, e.options.Cap)
 		if err != nil {
 			return Result{}, err
 		}
-		var matched int
+		var counts SourceCounts
 		candidates := make([]Candidate, 0, e.options.Cap)
 		var id string
 		var distance float64
-		_, err = pgx.ForEachRow(hits, []any{&id, &distance, &matched}, func() error {
+		_, err = pgx.ForEachRow(hits, []any{&id, &distance, &counts.CurbSegments}, func() error {
 			zone, ok := e.zones[id]
 			if !ok {
 				return errCorpus
@@ -251,7 +283,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			if zone.QA == "REVIEW_REQUIRED" {
 				group = incompleteDiscovery
 			}
-			candidates = append(candidates, Candidate{Zone: zone, DistanceMeters: distance, Group: group,
+			candidates = append(candidates, Candidate{Zone: &zone, ID: id, Kind: curbSegment, DistanceMeters: distance, Group: group,
 				LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN", Occupancy: "UNKNOWN",
 				PredictedArrivalAvailability: "UNKNOWN"})
 			return nil
@@ -259,18 +291,78 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-		result.Steps = append(result.Steps, Step{radius, matched})
-		if matched >= e.options.Target || radius == r.Maximum {
-			result.StopReason = "RADIUS_LIMIT"
-			if matched >= e.options.Target {
-				result.StopReason = "CANDIDATE_TARGET"
-			}
-			result.Candidates = candidates
-			result.Truncated = matched > len(candidates)
-			if err := tx.Commit(ctx); err != nil {
+		var meters []occupancy.NearbyMeter
+		var meterCounts occupancy.NearbyCounts
+		if result.MeterSnapshot != nil {
+			meters, meterCounts, err = occupancy.Nearby(ctx, tx, *result.MeterSnapshot, occupancy.Point(*req.Destination), radius, e.options.Cap)
+			if err != nil {
 				return Result{}, err
 			}
-			return result, nil
+			counts.MeterSpaces = meterCounts.Total
+			result.MeterCounts = &meterCounts
+		}
+		matched := counts.CurbSegments + counts.MeterSpaces
+		result.Steps = append(result.Steps, Step{radius, matched})
+		if matched < e.options.Target && radius < r.Maximum {
+			continue
+		}
+		result.StopReason = "RADIUS_LIMIT"
+		if matched >= e.options.Target {
+			result.StopReason = "CANDIDATE_TARGET"
+		}
+		result.Nearby = counts
+		candidates, meters = shortlist(candidates, meters, e.options.Cap)
+		for _, meter := range meters {
+			candidates = append(candidates, Candidate{ID: "meter:" + meter.ID, Kind: meterSpace, DistanceMeters: meter.Distance,
+				Group: potentialDiscovery, LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN",
+				Occupancy: "UNKNOWN", PredictedArrivalAvailability: "UNKNOWN"})
+		}
+		result.Candidates = candidates
+		if len(meters) > 0 {
+			if err := attachMeters(ctx, tx, *result.MeterSnapshot, result.Candidates); err != nil {
+				return Result{}, err
+			}
+		}
+		result.Truncated = matched > len(result.Candidates)
+		if err := tx.Commit(ctx); err != nil {
+			return Result{}, err
+		}
+		return result, nil
+	}
+}
+
+func shortlist(curbs []Candidate, meters []occupancy.NearbyMeter, cap int) ([]Candidate, []occupancy.NearbyMeter) {
+	// A stable share for each source keeps selected curbs routable while meter
+	// freshness changes. A source can use another source's unused share.
+	curbCount := min(len(curbs), cap/2)
+	meterCount := min(len(meters), cap-curbCount)
+	curbCount = min(len(curbs), cap-meterCount)
+	return curbs[:curbCount], meters[:meterCount]
+}
+
+func attachMeters(ctx context.Context, tx pgx.Tx, snapshot occupancy.Snapshot, candidates []Candidate) error {
+	ids := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		if candidate.Kind == meterSpace {
+			ids = append(ids, candidate.ID[len("meter:"):])
 		}
 	}
+	meters, err := occupancy.ReadMeters(ctx, tx, snapshot, ids)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]*occupancy.Meter, len(meters))
+	for i := range meters {
+		byID["meter:"+meters[i].ID] = &meters[i]
+	}
+	for i := range candidates {
+		if candidates[i].Kind == meterSpace {
+			candidates[i].Meter = byID[candidates[i].ID]
+			if candidates[i].Meter == nil {
+				return errors.New("meter missing from search inventory")
+			}
+			candidates[i].Occupancy = candidates[i].Meter.Status
+		}
+	}
+	return nil
 }

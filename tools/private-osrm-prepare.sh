@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-if [[ $# != 3 || ! "$2" =~ ^[0-9a-f]{64}$ ]]; then
-  printf 'Usage: bash tools/private-osrm-prepare.sh <local OSM PBF> <recorded SHA-256> <new private graph directory>\n' >&2
+if [[ $# -lt 3 || $# -gt 4 || ! "$2" =~ ^[0-9a-f]{64}$ ]]; then
+  printf 'Usage: bash tools/private-osrm-prepare.sh <local OSM PBF> <recorded SHA-256> <new private graph directory> [west,south,east,north]\n' >&2
   exit 2
 fi
 pbf=$(realpath -e -- "$1")
@@ -19,7 +19,8 @@ actual=$(sha256sum < "$pbf")
 [[ "${actual%% *}" == "$expected" ]]
 image='ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564'
 # Downtown pilot plus an approach buffer. These are public extraction bounds.
-bbox='-118.2875,34.025,-118.2125,34.078'
+bbox=${4:--118.2875,34.025,-118.2125,34.078}
+[[ "$bbox" =~ ^-?[0-9]+(\.[0-9]+)?(,-?[0-9]+(\.[0-9]+)?){3}$ ]]
 osmium=${CURBOS_OSMIUM:-osmium}
 scratch=$(mktemp -d "$parent/.graph.XXXXXXXX")
 trap 'printf "Incomplete graph retained in %s\n" "$scratch" >&2' EXIT

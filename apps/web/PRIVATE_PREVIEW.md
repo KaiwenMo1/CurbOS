@@ -34,7 +34,7 @@ The launcher uses the existing Compose database image with a fresh project, a se
 
 Going Home starts at 100 m and stops by 600 m. Going Out starts at 200 m and stops by 1,000 m. Both double the radius until reaching 20 candidates or the radius ceiling and return at most 50. Override defaults after the corpus and digest arguments with `-home-initial`, `-home-max`, `-out-initial`, `-out-max`, `-factor`, `-target` and `-cap`. Counts refer to unique searchable source Zones at each radius. Each step is measured against the same snapshot. The final candidates are sorted by spheroidal point-to-line distance with Zone ID ties. Distances describe geography. The stay does not supply legal, cost, fit, occupancy or arrival-availability evidence.
 
-The map opens with a bounded overview of up to 200 eligible lines. Search covers the full authorized derived corpus, up to 4,096 Zones and 16 MiB on disk. Potential Discovery contains structurally accepted Zones. Incomplete, geometrically usable records are distinctly marked. Quarantined records remain in the source QA and are excluded from both the search results and overview. The preview keeps the original evidence dispositions beside their conditional CRS84 interpretations.
+The map opens with a bounded overview of up to 200 eligible lines. Search covers the full authorized derived corpus, up to 25,000 Zones and 32 MiB on disk for the expanded scope. Potential Discovery contains structurally accepted Zones. Incomplete, geometrically usable records are distinctly marked. Quarantined records remain in the source QA and are excluded from both the search results and overview. The preview keeps the original evidence dispositions beside their conditional CRS84 interpretations.
 
 ### Rebuild an authorized corpus
 
@@ -70,7 +70,9 @@ A system `osmium` or an isolated executable provided via `CURBOS_OSMIUM` works. 
 
 If Docker reassigns a routing port after a container restart, the affected leg stays `UNKNOWN`. Stop and relaunch the private workspace to discover the new ports. The retained graph files can be reused.
 
-Pick or enter a destination and optional origin. The **Departure from origin** input is explicitly UTC. Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic point-to-line distance, the along-line midpoint anchor, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Estimated parking starts at departure plus driving time, and the supplied stay begins then. Walking is separate. Physical curb access and legal eligibility remain unverified.
+Pick or enter a destination and optional origin. **Leave now** uses the backend time for each new search. Optional **Scheduled time (Los Angeles)** uses the Los Angeles clock, offers both occurrences during a fall-back hour, and requires a valid time during the spring clock change. The response pins the UTC instant through route selection and ranking. **Any duration** leaves the requested stay and end unspecified. With an origin, estimated parking starts at departure plus the modeled drive. Without an origin, the requested time is the intended curb arrival. A specific stay sets the estimated end where arrival is known.
+
+Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic distance, the source point or along-line midpoint, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Physical curb access and legal eligibility remain unverified.
 
 ## Downtown basemap and address search
 
@@ -113,16 +115,16 @@ The workspace reports local autocomplete failure and keeps point picking and man
 
 ## Compare nearby curb segments
 
-Choose **Rank candidates** in the private planner. A changed sort reruns the same bounded search and clears the previous selection. After choosing a result, the planner draws the pinned routes and shows the selected candidate's evidence. Search and ranking cover the retrieved candidates within the configured radius and result cap. The cards show their geographic distance to the source line, static route metrics, and estimated curb arrival and parking end when the inputs support them.
+Choose **Rank candidates** in the private planner. A changed sort reruns the bounded search at the pinned trip time and clears the previous selection. After choosing a result, the planner draws the pinned routes and shows the selected candidate's evidence. The cards show geographic distance to the source point or line, static route metrics, and curb arrival context and parking end when the inputs support them.
 
 | Sort | Ordering within each evidence group |
 | --- | --- |
 | Balanced | Lower weighted minutes first. Going Home defaults to 30% driving and 70% walking. Going Out defaults to 50% each. Apply the weights to the driving and walking durations in minutes. |
 | Shortest walk | Shorter route distance on the walking profile first. |
 | Fastest drive | Shorter duration on the driving profile first. |
-| Nearest geographically | Shorter PostGIS distance from destination to original source line first. This works without OSRM. |
+| Nearest geographically | Shorter PostGIS distance from destination to the original line or meter point first. This works without OSRM. |
 
-With no origin, Balanced and Fastest drive use walking duration and indicate the change. Shortest walk and Nearest geographically keep their stated criteria. Missing metrics needed by the selected criterion leave a candidate in **Incomplete ranking** within its original evidence group. Scored ties and the incomplete list use Zone ID order. All real results retain unknown legal eligibility. The default weights are provisional product choices.
+With no origin, Balanced and Fastest drive use walking duration and indicate the change. Shortest walk and Nearest geographically keep their stated criteria. Missing metrics needed by the selected criterion leave a candidate unranked within its original evidence group. Scored ties use the source-qualified identifier. The UI promotes freshly reported vacancies within each compatible evidence group. All real results retain unknown legal eligibility. The default weights are provisional product choices.
 
 Use the same loopback launch commands above. An operator can tune Balanced by appending `-home-drive-weight` and `-out-drive-weight` values from 1 to 99 after the corpus and SHA-256. Walking gets the remaining percentage.
 
@@ -135,3 +137,58 @@ CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
 ```
 
 With a limited graph or geocoder extent, some route or address results will be unavailable. Static routing has no live traffic. OSRM restarts that change the assigned port require a workspace relaunch. The operator selects the loopback geocoder and prepares its pack from the checksummed crop. The adapter checks the local origin and response, while the OSRM path additionally verifies the graph and profile identities on responses.
+
+## Live LADOT meter occupancy
+
+The private workspace can display LADOT sensor observations by exact `spaceid` over the local map. Use **Meter occupancy** for per-space source points and **Legal eligibility** for curb evidence and the explicit lack of verified legal coverage. The initial view loads at most 500 meter points per viewport and asks for a closer zoom on wide views. Choose one point or use the SpaceID selector for its time, source, descriptive inventory price and limit, and a selected-space route. On mobile the bottom sheet holds the search, ranking and detail controls. No observation is assigned to a CDS Zone. [Measured feed and coverage audit](../../docs/milestones/M5_A_LADOT_FEED_AUDIT.md)
+
+### One-time preparation
+
+Use pinned Go and Node plus Docker Compose, the OSM tooling described above and a private mode-0700 parent directory outside Git. For a new owner-authorized inventory capture, the command below retains up to eight pages of the official resource, checks the publisher's update time and Public Domain metadata, and prints the manifest SHA-256. The directory must be new.
+
+```bash
+python3 tools/private-meter-inventory.py "$PRIVATE_ROOT/ladot-inventory"
+sha256sum "$PRIVATE_ROOT/ladot-inventory/inventory.json"
+```
+
+Reuse the already authorized private capture, validation directory and report SHA-256 if available. The dataset-wide export checks the complete Zone set and SHA-pinned validation inputs. Preserve the publisher attribution on the derived artifact.
+
+```bash
+python3 -m data.cds_validate.search_corpus --input "$PRIVATE_CAPTURE" \
+  --validation "$PRIVATE_VALIDATION" --report-sha256 "$PRIVATE_REPORT_SHA256" \
+  --full-source --expected-zone-count 22794 --attribution "$CDS_ATTRIBUTION" \
+  --output "$PRIVATE_ROOT/dtla-full.json"
+bash tools/private-osrm-prepare.sh "$APPROVED_LA_PBF" "$APPROVED_LA_PBF_SHA256" \
+  "$PRIVATE_ROOT/la-central-graphs" -118.475,34.011,-118.202,34.126
+bash tools/private-map-prepare.sh "$PRIVATE_ROOT/la-central-graphs" "$PRIVATE_GEOCODER" "$PRIVATE_ROOT/la-central-map"
+```
+
+### Launch
+
+Start the local geocoder in one terminal and the workspace in another. For the existing verified inventory, set `PRIVATE_METER_DIR` to its containing directory. The SHA-256 variables are the reviewed values from preparation.
+
+```bash
+RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_ROOT/la-central-map/geocoder" \
+  --bind 127.0.0.1:2322 --lookup-timeout-ms 700 --max-concurrent-lookups 4
+```
+
+```bash
+CURBOS_PRIVATE_MAP_DIR="$PRIVATE_ROOT/la-central-map" \
+CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
+CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_ROOT/la-central-graphs" \
+CURBOS_PRIVATE_METER_INVENTORY="$PRIVATE_METER_DIR" \
+CURBOS_PRIVATE_METER_SHA256="$PRIVATE_METER_SHA256" \
+  bash tools/private-search.sh "$PRIVATE_ROOT/dtla-full.json" "$PRIVATE_CORPUS_SHA256"
+```
+
+Open the exact printed IPv4 loopback URL. The server worker polls the fixed LADOT HTTPS endpoint no more often than once per minute. The pilot freshness threshold defaults to 300 seconds. Set `CURBOS_PRIVATE_METER_FRESH_SECONDS` to 60–900 or `CURBOS_PRIVATE_METER_POLL_INTERVAL` to a Go duration from `60s` to `15m` before launch. The poller backs off on failures and honors `Retry-After`. If needed, provide `CURBOS_LADOT_APP_TOKEN` with a secure local environment mechanism. Browser requests reach only the loopback application. The server sends no user destination, coordinates or private CDS records to LADOT.
+
+Fresh observed vacancy is green and fresh observed occupancy is red. Aged observations, unknown status and absence of observed coverage are gray and have distinct detail labels. Initially points are unknown until the feed has registered a usable join. A missing observation after that means no matching observation was recorded by this session. The API evaluates freshness at query time, and the browser expires its retained snapshot even if a later refresh fails. State is time-stamped recent evidence about one reported meter space. Actual availability and legal eligibility at arrival remain unknown.
+
+Destination search applies the same adaptive radius to the authorized LADOT meter points and CDS curb lines. Source counts describe nearby inventory and segments separately. Their physical overlap is unknown. The default shortlist is capped at 50, shares capacity when both sources match, and gives unused capacity to the other source. Fresh vacancies are preferred for meter selection into that shortlist. Select a meter from the results or map for route geometry. The route uses the selected SpaceID, inventory digest, graph identity and search time.
+
+**All parking locations** includes stale, unknown and occupied locations. **Recently reported vacant** shows only shortlisted meters whose reported vacancy remains fresh. Refreshes keep map and list badges aligned and update the full-radius occupancy totals. The totals fall back to current shortlist counts if an aggregate can no longer be trusted. A new search can pick up vacancies outside the pinned shortlist. The viewport loads meter points independently, and the source-line overview displays at most 200 lines.
+
+Stop the workspace with Ctrl+C to remove its disposable database and routing containers. New sessions start with an empty latest-state projection. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
+
+`make meter-test` uses a disposable private database and no live API. It exercises pinning, mixed and meter-only radius search, departure defaults, selected routes, deduplication, out-of-order handling, conflicting reports, freshness and privileges. `make e2e-test` keeps the ordinary production-shaped browser path and private search regression coverage.

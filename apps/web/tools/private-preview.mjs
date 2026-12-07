@@ -7,6 +7,7 @@ import { createGeocoder, readJSON } from './private-geocoder.mjs'
 
 const host = '127.0.0.1'
 const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
+const metersEnabled = !!(searchSocket && process.env.CURBOS_METER_FRESH_SECONDS)
 const geocoder = searchSocket ? createGeocoder(process.env.CURBOS_GEOCODER_ORIGIN) : undefined
 const archive = searchSocket && process.env.CURBOS_PRIVATE_BASEMAP ? await open(process.env.CURBOS_PRIVATE_BASEMAP, 'r') : undefined
 const archiveInfo = await archive?.stat()
@@ -56,12 +57,13 @@ const headers = {
   'X-Content-Type-Options': 'nosniff',
 }
 function privatePost(request) {
+  const limit = request.url === '/private/meters' ? 4096 : 768
   return request.method === 'POST' &&
     request.headers['x-curbos-private-search'] === '1' &&
     request.headers.origin === `http://${address}` &&
     request.headers['content-type'] === 'application/json' &&
-    /^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') &&
-    Number(request.headers['content-length']) <= 768
+    /^[1-9]\d{0,3}$/.test(request.headers['content-length'] ?? '') &&
+    Number(request.headers['content-length']) <= limit
 }
 
 const server = createServer(async (request, response) => {
@@ -94,10 +96,15 @@ const server = createServer(async (request, response) => {
     }
     return
   }
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route')) {
+  const meterRequest = request.url === '/private/meters' || request.url === '/private/meter-route'
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' || meterRequest)) {
     const search = request.url !== '/private/corpus'
     if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
       response.writeHead(403, headers).end()
+      return
+    }
+    if (meterRequest && !metersEnabled) {
+      response.writeHead(404, headers).end()
       return
     }
     const upstream = proxyRequest({ socketPath: searchSocket, path: request.url, method: request.method,

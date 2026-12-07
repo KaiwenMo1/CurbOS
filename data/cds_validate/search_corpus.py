@@ -15,8 +15,8 @@ from data.cds_capture.manifest import (
 from data.cds_validate.integrity import _ndjson
 from data.cds_validate.quality import Evidence
 
-_MAX_ROWS = 4096
-_MAX_BYTES = 16 * 1024 * 1024
+_MAX_ROWS = 25_000
+_MAX_BYTES = 32 * 1024 * 1024
 
 
 def component(parent, entry):
@@ -58,26 +58,38 @@ def derive(
         ):
             raise CaptureError("CORPUS_EXPECTED_UNDECLARED_CRS")
         data = {role: component(parent, item) for role, item in entries.items()}
-    area_matches = [
-        a for a in data["areas"] if stage._uuid(a.get("curb_area_id")) == area_id
-    ]
-    if len(area_matches) != 1:
-        raise CaptureError("CORPUS_AREA_IDENTITY")
-    area = area_matches[0]
-    members = {stage._uuid(value) for value in area["curb_zone_ids"]}
-    reciprocal = {
-        stage._uuid(zone.get("curb_zone_id"))
-        for zone in data["zones"]
-        if area_id in map(stage._uuid, zone.get("curb_area_ids") or [])
-    }
-    if (
-        None in members
-        or len(members) != len(area["curb_zone_ids"])
-        or len(members) != expected_count
-        or members != reciprocal
-        or not 0 < len(members) <= _MAX_ROWS
-    ):
-        raise CaptureError("CORPUS_AREA_MEMBERSHIP")
+    if area_id is None:
+        members = {stage._uuid(zone.get("curb_zone_id")) for zone in data["zones"]}
+        if (
+            None in members
+            or len(members) != len(data["zones"])
+            or len(members) != expected_count
+            or not 0 < len(members) <= _MAX_ROWS
+        ):
+            raise CaptureError("CORPUS_SOURCE_ZONE_IDENTITY")
+        title = "Downtown Los Angeles source snapshot"
+    else:
+        area_matches = [
+            a for a in data["areas"] if stage._uuid(a.get("curb_area_id")) == area_id
+        ]
+        if len(area_matches) != 1:
+            raise CaptureError("CORPUS_AREA_IDENTITY")
+        area = area_matches[0]
+        title = area["name"]
+        members = {stage._uuid(value) for value in area["curb_zone_ids"]}
+        reciprocal = {
+            stage._uuid(zone.get("curb_zone_id"))
+            for zone in data["zones"]
+            if area_id in map(stage._uuid, zone.get("curb_area_ids") or [])
+        }
+        if (
+            None in members
+            or len(members) != len(area["curb_zone_ids"])
+            or len(members) != expected_count
+            or members != reciprocal
+            or not 0 < len(members) <= _MAX_ROWS
+        ):
+            raise CaptureError("CORPUS_AREA_MEMBERSHIP")
     wanted = set(selected) if selected else members
     if len(selected) != len(set(selected)) or not wanted <= members:
         raise CaptureError("CORPUS_SAMPLE_MEMBERSHIP")
@@ -165,8 +177,8 @@ def derive(
     return {
         "version": 1,
         "kind": "REAL_SOURCE",
-        "areaId": area_id,
-        "title": area["name"],
+        **({"areaId": area_id} if area_id else {"datasetWide": True}),
+        "title": title,
         "publisher": manifest["publisher_key"],
         "attribution": attribution,
         "batchId": str(batch),
@@ -190,7 +202,9 @@ def main():
     parser.add_argument("--input", required=True)
     parser.add_argument("--validation", required=True)
     parser.add_argument("--report-sha256", required=True)
-    parser.add_argument("--area-id", required=True)
+    coverage = parser.add_mutually_exclusive_group(required=True)
+    coverage.add_argument("--area-id")
+    coverage.add_argument("--full-source", action="store_true")
     parser.add_argument("--expected-zone-count", type=int, required=True)
     parser.add_argument("--zone", action="append", default=[])
     parser.add_argument("--attribution", required=True)

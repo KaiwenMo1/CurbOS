@@ -14,6 +14,7 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /private/corpus", func(w http.ResponseWriter, _ *http.Request) {
 		summary := e.summary
+		summary.MeterFeed = e.meterFreshSeconds > 0
 		if router != nil {
 			summary.RoutingGraphID = router.GraphID()
 		}
@@ -35,11 +36,10 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "SEARCH_UNAVAILABLE"})
 		default:
 			timing := elapsed("search", started)
-			if router != nil {
-				began := time.Now()
-				enrich(r.Context(), router, input, &out)
-				timing += ", " + elapsed("routing", began)
-			}
+			input.DepartureAt = &out.DepartureAt
+			began := time.Now()
+			enrich(r.Context(), router, input, &out)
+			timing += ", " + elapsed("routing", began)
 			beginRanking := time.Now()
 			rankCandidates(rankPolicy(input, e.options), &out)
 			w.Header().Set("Server-Timing", timing+", "+elapsed("ranking", beginRanking))
@@ -67,14 +67,21 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 			return
 		}
 		for _, candidate := range out.Candidates {
-			if candidate.ID == input.CandidateID {
-				writeJSON(w, http.StatusOK, routeDetails{candidate.ID, out.SnapshotSHA256, router.GraphID(),
+			if candidate.Kind == curbSegment && candidate.ID == input.CandidateID {
+				input.DepartureAt = &out.DepartureAt
+				writeJSON(w, http.StatusOK, routeDetails{candidate.ID, out.SnapshotSHA256, router.GraphID(), out.DepartureAt,
 					selectedPaths(r.Context(), router, input.Request, candidate)})
 				return
 			}
 		}
 		writeJSON(w, http.StatusNotFound, map[string]string{"code": "CANDIDATE_UNAVAILABLE"})
 	})
+	if e.meterFreshSeconds > 0 {
+		mux.HandleFunc("POST /private/meters", e.meterView)
+		mux.HandleFunc("POST /private/meter-route", func(w http.ResponseWriter, r *http.Request) {
+			e.meterRoutes(router, w, r)
+		})
+	}
 	return mux
 }
 

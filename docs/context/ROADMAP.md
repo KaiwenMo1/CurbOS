@@ -62,7 +62,13 @@
 
 [CONFIRMED] Merged M4-C uses a local OSM basemap and replaceable address autocomplete in the private workspace, plus pinned OSRM car and foot instances. It reports leg estimates, midpoint anchors, bounded snaps, and UTC parking timing, with full geometry only for a selected candidate. The private Historic Core run measured both legs and compared matrix estimates to selected paths. Keep physical curb access and authoritative legal review separate. [Private planner setup](../../apps/web/PRIVATE_PREVIEW.md#downtown-basemap-and-address-search)
 
-[PARTIAL] M4-D ranks only the returned set within its existing evidence groups. It compares static driving/walking metrics or geographic distance and keeps missing estimates explicit. The private real pilot ran three named downtown destinations. Every real candidate remains legally unknown. [Ranking runbook](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments) · [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md)
+[CONFIRMED] Merged M4-D ranks only the returned set within its existing evidence groups. It compares static driving/walking metrics or geographic distance and keeps missing estimates explicit. The private real pilot ran three named downtown destinations. Every real candidate remains legally unknown. [Ranking runbook](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments) · [ADR-009–011, 018 and 026](../architecture/DECISION_REGISTER.md)
+
+M4 engineering is complete in the private Discovery scope. [Final reviewed M4 merge](https://github.com/KaiwenMo1/CurbOS/pull/28)
+
+## M5-A direct observation pilot
+
+[PARTIAL] The owner approved an isolated local pilot over official LADOT meter inventory, the live feed and the full retained DTLA CDS corpus. Private per-space observations now use exact identity, source time, explicit freshness and a separate occupancy layer. The next step is review of this bounded slice. Prediction and public serving remain separate. [Measured source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md)
 
 ## D5 field review before real legal integration
 
