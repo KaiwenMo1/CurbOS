@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const corpusLimit = 16 << 20
+const corpusLimit = 32 << 20
 
 var (
 	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -73,7 +73,8 @@ type Artifact struct {
 }
 
 type Provenance struct {
-	AreaID       string     `json:"areaId"`
+	AreaID       string     `json:"areaId,omitempty"`
+	DatasetWide  bool       `json:"datasetWide,omitempty"`
 	Title        string     `json:"title"`
 	Publisher    string     `json:"publisher"`
 	Attribution  string     `json:"attribution"`
@@ -129,9 +130,10 @@ func decodeJSON(r io.Reader, target any) error {
 
 func (c Corpus) validate() error {
 	if c.Version != 1 || (c.Kind != "REAL_SOURCE" && c.Kind != "SYNTHETIC_FIXTURE") ||
-		!uuidPattern.MatchString(c.AreaID) || !uuidPattern.MatchString(c.BatchID) ||
+		(c.DatasetWide && (c.AreaID != "" || c.Kind != "REAL_SOURCE")) ||
+		(!c.DatasetWide && !uuidPattern.MatchString(c.AreaID)) || !uuidPattern.MatchString(c.BatchID) ||
 		!shaPattern.MatchString(c.ReportSHA256) || !label(c.Title, 200) || !label(c.Publisher, 200) ||
-		!label(c.Attribution, 800) || len(c.Artifacts) != 3 || len(c.Zones) > 4096 {
+		!label(c.Attribution, 800) || len(c.Artifacts) != 3 || len(c.Zones) > 25_000 {
 		return errCorpus
 	}
 	roles := map[string]bool{}

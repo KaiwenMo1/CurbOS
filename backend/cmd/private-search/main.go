@@ -73,6 +73,15 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 		return errors.New("private search initialization failed")
 	}
 	defer engine.Close()
+	if fresh := os.Getenv("CURBOS_METER_FRESH_SECONDS"); fresh != "" {
+		seconds, err := strconv.Atoi(fresh)
+		if err != nil {
+			return errors.New("invalid private meter freshness")
+		}
+		if err := engine.EnableMeters(seconds); err != nil {
+			return err
+		}
+	}
 	var router routing.Router
 	if id := os.Getenv("CURBOS_OSRM_GRAPH_ID"); id != "" {
 		adapter, err := routing.NewOSRM(os.Getenv("CURBOS_OSRM_CAR_ORIGIN"), os.Getenv("CURBOS_OSRM_FOOT_ORIGIN"), id)

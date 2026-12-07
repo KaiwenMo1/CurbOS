@@ -53,6 +53,7 @@ type OverviewLine struct {
 }
 
 type Summary struct {
+	MeterFeed bool `json:"meterFeed,omitempty"`
 	Provenance
 	SnapshotSHA256 string         `json:"snapshotSHA256"`
 	Bounds         *[4]float64    `json:"bounds"`
@@ -96,10 +97,11 @@ type Result struct {
 }
 
 type Engine struct {
-	pool    *pgxpool.Pool
-	summary Summary
-	options Options
-	zones   map[string]Zone
+	meterFreshSeconds int
+	pool              *pgxpool.Pool
+	summary           Summary
+	options           Options
+	zones             map[string]Zone
 }
 
 const tempSchema = `

@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { ErrorEvent as MapErrorEvent, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
+import type { ErrorEvent as MapErrorEvent, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerURL from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline'
 import type { Bounds, Zone } from './discovery/client'
 
 const startupTimeoutMs = 15_000
 const evidenceLayer = 'curbos-source-evidence'
+const meterLayer = 'curbos-meter-points'
 const previewStyle: StyleSpecification = {
   version: 8,
   sources: {},
@@ -38,6 +39,14 @@ type Evidence = {
   onSelect(id: string): void
 }
 
+export type MeterPoint = { id: string; point: MapPoint; status: 'VACANT' | 'OCCUPIED' | 'STALE' | 'UNKNOWN' | 'NO_COVERAGE' }
+
+type MeterOverlay = {
+  points: MeterPoint[]
+  selected: string
+  onSelect(id: string): void
+}
+
 type DestinationTool = {
   point?: MapPoint
   origin?: MapPoint
@@ -49,12 +58,14 @@ type DestinationTool = {
   onPick(point: MapPoint): void
 }
 
-function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: {
+function MapCanvas({ style, evidence, initialBounds, selectedId, destination, meters, touchPan }: {
   style: string | StyleSpecification
   evidence?: Evidence
   initialBounds?: Bounds
   selectedId?: string | null
   destination?: DestinationTool
+  meters?: MeterOverlay
+  touchPan?: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | undefined>(undefined)
@@ -72,6 +83,47 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: 
     const { lng, lat } = event.lngLat.wrap()
     if (Math.abs(lat) <= 85) destination.onPick([lng, lat])
   })
+  const selectMeter = useEffectEvent((event: MapLayerMouseEvent) => {
+    if (destination?.picking) return
+    const id = event.features?.[0]?.id
+    if (typeof id === 'string') meters?.onSelect(id)
+  })
+  const showMeters = meters !== undefined
+  const meterPoints = meters?.points
+  const selectedMeter = meters?.selected
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !showMeters) return
+    map.addSource(meterLayer, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    map.addLayer({
+      id: meterLayer, source: meterLayer, type: 'circle',
+      paint: {
+        'circle-radius': ['case', ['get', 'selected'], 8, 5],
+        'circle-color': ['match', ['get', 'status'], 'VACANT', '#008744', 'OCCUPIED', '#c33935', '#646f78'],
+        'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
+      },
+    })
+    const onClick = (event: MapLayerMouseEvent) => selectMeter(event)
+    map.on('click', meterLayer, onClick)
+    return () => {
+      if (mapRef.current !== map) return
+      map.off('click', meterLayer, onClick)
+      if (map.getLayer(meterLayer)) map.removeLayer(meterLayer)
+      if (map.getSource(meterLayer)) map.removeSource(meterLayer)
+    }
+  }, [status, showMeters])
+  useLayoutEffect(() => {
+    if (!meterPoints || status !== 'ready') return
+    const source = mapRef.current?.getSource<GeoJSONSource>(meterLayer)
+    if (!source) return
+    source.setData({
+      type: 'FeatureCollection',
+      features: meterPoints.map((meter) => ({
+        type: 'Feature', id: meter.id, geometry: { type: 'Point', coordinates: [...meter.point] },
+        properties: { status: meter.status, selected: meter.id === selectedMeter },
+      })),
+    })
+  }, [status, meterPoints, selectedMeter])
   const point = destination?.point
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds
@@ -244,7 +296,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: 
         map = new Map({
           container: target,
           style,
-          cooperativeGestures: true,
+          cooperativeGestures: !touchPan,
           ...(initialBounds && {
             attributionControl: false,
             bounds: [...initialBounds] as [number, number, number, number],
@@ -266,7 +318,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination }: 
       window.clearTimeout(startupTimeout)
       removeMap()
     }
-  }, [discoveryEnabled, initialBounds, style])
+  }, [discoveryEnabled, initialBounds, style, touchPan])
 
   return (
     <>
@@ -304,14 +356,16 @@ export function MapViewport({ styleURL, evidence }: { styleURL?: string; evidenc
   )
 }
 
-export function PrivateEvidenceMap({ bounds, evidence, selectedId, destination, basemap }: {
+export function PrivateEvidenceMap({ bounds, evidence, selectedId, destination, basemap, meters, touchPan }: {
   bounds: Bounds
   evidence: Evidence
   selectedId: string | null
   destination?: DestinationTool
   basemap?: StyleSpecification
+  meters?: MeterOverlay
+  touchPan?: boolean
 }) {
   return <section className="map-viewport" aria-label="Private source map">
-    <MapCanvas style={basemap ?? previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} destination={destination} />
+    <MapCanvas style={basemap ?? previewStyle} evidence={evidence} initialBounds={bounds} selectedId={selectedId} destination={destination} meters={meters} touchPan={touchPan} />
   </section>
 }

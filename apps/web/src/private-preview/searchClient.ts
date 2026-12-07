@@ -14,7 +14,9 @@ export type Summary = {
   title: string
   publisher: string
   attribution: string
-  areaId: string
+  areaId?: string
+  datasetWide?: boolean
+  meterFeed?: boolean
   batchId: string
   reportSHA256: string
   snapshotSHA256: string
@@ -85,7 +87,7 @@ export type SearchResult = {
   routingGraphId?: string
 }
 
-async function send<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
+export async function send<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     signal, cache: 'no-store', mode: 'same-origin', credentials: 'omit', redirect: 'error',
     headers: { 'X-CurbOS-Private-Search': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },

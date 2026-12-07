@@ -93,15 +93,18 @@ func enrich(ctx context.Context, router routing.Router, request Request, result 
 }
 
 func selectedPaths(ctx context.Context, router routing.Router, input Request, candidate Candidate) CandidateRouting {
-	midpoint := anchor(candidate)
-	got := CandidateRouting{Anchor: midpoint, CurbAccess: "UNVERIFIED", Driving: routing.Unknown("ORIGIN_REQUIRED")}
+	return pathsToAnchor(ctx, router, input, anchor(candidate))
+}
+
+func pathsToAnchor(ctx context.Context, router routing.Router, input Request, point routing.Point) CandidateRouting {
+	got := CandidateRouting{Anchor: point, CurbAccess: "UNVERIFIED", Driving: routing.Unknown("ORIGIN_REQUIRED")}
 	var wg sync.WaitGroup
 	if input.Origin != nil {
 		wg.Go(func() {
-			got.Driving = router.Path(ctx, routing.Drive, routing.Point(*input.Origin), midpoint)
+			got.Driving = router.Path(ctx, routing.Drive, routing.Point(*input.Origin), point)
 		})
 	}
-	got.Walking = router.Path(ctx, routing.Walk, midpoint, routing.Point(*input.Destination))
+	got.Walking = router.Path(ctx, routing.Walk, point, routing.Point(*input.Destination))
 	wg.Wait()
 	applyTiming(&got, input)
 	return got

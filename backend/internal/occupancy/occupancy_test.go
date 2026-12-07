@@ -1,0 +1,170 @@
+package occupancy
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestPollResponseAndBackoff(t *testing.T) {
+	client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "data.lacity.org" || req.URL.Path != "/resource/e7h6-4a3e.json" ||
+			req.URL.Query().Get("$limit") != "5000" || req.Header.Get("X-App-Token") != "test-token" {
+			t.Fatal("unexpected request contract")
+		}
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"1200"}},
+			Body: io.NopCloser(strings.NewReader(""))}, nil
+	})}
+	if _, delay, err := fetch(context.Background(), client, "test-token"); delay != 20*time.Minute || err == nil {
+		t.Fatalf("rate limit delay %s, error %v", delay, err)
+	}
+	if retry := Backoff(time.Minute, 10, 20*time.Minute); retry != 20*time.Minute {
+		t.Fatalf("retry %s", retry)
+	}
+	if retry := Backoff(time.Minute, 10, 0); retry != 15*time.Minute {
+		t.Fatalf("retry %s", retry)
+	}
+	if retry := Backoff(time.Minute, 0, 0); retry != time.Minute {
+		t.Fatalf("retry %s", retry)
+	}
+}
+
+func TestUTCStatusAndRetainedPoll(t *testing.T) {
+	body := []byte(`[
+		{"spaceid":"V","eventtime":"2026-12-07T04:45:31.123","occupancystate":"VACANT"},
+		{"spaceid":"X","eventtime":"2026-12-07T04:45:31.000","occupancystate":"Unrecognized"},
+		{"spaceid":"F","eventtime":"2026-12-07T04:46:01.000","occupancystate":"VACANT"},
+		{"spaceid":"Z","eventtime":"bad","occupancystate":"VACANT"}
+	]`)
+	now := time.Date(2026, 12, 7, 4, 46, 0, 0, time.UTC)
+	got, all, err := parsePoll(body, now)
+	if err != nil || all != 4 || len(got) != 2 ||
+		got[0].Time.Format(time.RFC3339Nano) != "2026-12-07T04:45:31.123Z" ||
+		got[1].State != "UNKNOWN" {
+		t.Fatalf("decoded %+v, %d, %v", got, all, err)
+	}
+	if _, _, err := parsePoll([]byte("null"), now); err == nil {
+		t.Fatal("null is not a snapshot")
+	}
+	dir := t.TempDir()
+	for range 2 {
+		if err := retainPoll(dir, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if items, err := os.ReadDir(dir); err != nil || len(items) != 1 {
+		t.Fatalf("retained %v %v", items, err)
+	}
+}
+
+func TestPrivateMeterIntegration(t *testing.T) {
+	if os.Getenv("CURBOS_TEST_METER_STORE") != "1" {
+		t.Skip("requires make meter-test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	writer := testPool(t, ctx, "curbos_meter_writer", "CURBOS_METER_WRITER_PASSWORD")
+	reader := testPool(t, ctx, "curbos_search", "CURBOS_SEARCH_PASSWORD")
+	s, read := Store{Pool: writer}, Store{Pool: reader}
+	at := time.Now().UTC().Truncate(time.Second)
+	inventory := Inventory{
+		Digest:   strings.Repeat("a", 64),
+		Manifest: Manifest{Version: 1, Kind: "SYNTHETIC", RetrievedAt: at, SourceAsOf: at},
+		Spaces: []Space{
+			{ID: "v", Point: Point{-118.25, 34.04}},
+			{ID: "o", Point: Point{-118.251, 34.04}},
+			{ID: "s", Point: Point{-118.252, 34.04}},
+			{ID: "n", Point: Point{-118.253, 34.04}},
+			{ID: "u", Point: Point{-118.254, 34.04}},
+			{ID: "far", Point: Point{-118.40, 34.06}},
+		},
+	}
+	if err := s.ActivateInventory(ctx, inventory); err != nil {
+		t.Fatal(err)
+	}
+	ev := func(id string, observed time.Time, state string) string {
+		return fmt.Sprintf(`{"spaceid":%q,"eventtime":%q,"occupancystate":%q}`, id, observed.Format("2006-01-02T15:04:05.000"), state)
+	}
+	poll := func(records ...string) {
+		t.Helper()
+		if err := s.ApplyPoll(ctx, inventory, []byte("["+strings.Join(records, ",")+"]"), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := []string{ev("v", at.Add(-2*time.Minute), "VACANT"), ev("o", at, "OCCUPIED"), ev("s", at.Add(-5*time.Minute), "VACANT"), ev("u", at, "UNKNOWN"),
+		ev("orphan", at, "VACANT"), ev("far", at.Add(time.Minute), "VACANT")}
+	poll(body...)
+	poll(body...) // same raw digest and observations
+	poll(ev("v", at.Add(-3*time.Minute), "OCCUPIED"))
+	var total, receipts int
+	if err := writer.QueryRow(ctx, `SELECT (SELECT count(*) FROM meter_feed.observation), (SELECT count(*) FROM meter_feed.poll)`).Scan(&total, &receipts); err != nil || total != 5 || receipts != 2 {
+		t.Fatalf("history %d receipts %d error %v", total, receipts, err)
+	}
+	viewport := Bounds{-118.26, 34.03, -118.24, 34.05}
+	expect := func(fresh int, want map[string]string) {
+		t.Helper()
+		out, err := read.View(ctx, viewport, fresh, "", "")
+		if err != nil || len(out.Meters) != len(want) || out.EvidenceKind != "SYNTHETIC" {
+			t.Fatalf("viewport %+v %v", out, err)
+		}
+		for _, row := range out.Meters {
+			if row.Status != want[row.ID] {
+				t.Errorf("%s: %s want %s", row.ID, row.Status, want[row.ID])
+			}
+			if row.Reported != "" && (row.ObservedAt == nil || row.IngestedAt == nil || row.ExpiresAt == nil) {
+				t.Errorf("missing clocks: %+v", row)
+			}
+		}
+	}
+	expect(300, map[string]string{"v": "VACANT", "o": "OCCUPIED", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
+	// Freshness is checked when reading, so a stalled feed cannot keep old colors.
+	expect(60, map[string]string{"v": "STALE", "o": "OCCUPIED", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
+	poll(ev("o", at, "VACANT"))
+	expect(300, map[string]string{"v": "VACANT", "o": "UNKNOWN", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
+	poll(ev("o", at.Add(-time.Second), "OCCUPIED"))
+	var conflict bool
+	if err := writer.QueryRow(ctx, `SELECT conflict FROM meter_feed.latest WHERE space_id='o'`).Scan(&conflict); err != nil || !conflict {
+		t.Fatalf("sticky conflict %v %v", conflict, err)
+	}
+	if _, err := read.View(ctx, viewport, 300, "v", strings.Repeat("b", 64)); err == nil {
+		t.Fatal("wrong inventory pin accepted")
+	}
+	if _, err := reader.Exec(ctx, `DELETE FROM meter_feed.latest`); err == nil {
+		t.Fatal("browser reader can mutate")
+	}
+	next := inventory
+	next.Digest = strings.Repeat("c", 64)
+	if err := s.ActivateInventory(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	expect(300, map[string]string{"v": "UNKNOWN", "o": "UNKNOWN", "s": "UNKNOWN", "n": "UNKNOWN", "u": "UNKNOWN"})
+	if err := s.ApplyPoll(ctx, inventory, []byte("["+body[0]+"]"), at); err == nil {
+		t.Fatal("old inventory accepted poll")
+	}
+}
+
+func testPool(t *testing.T, ctx context.Context, user, credential string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig("host=127.0.0.1 sslmode=disable dbname=curbos_private_search user=" + user + " port=" + os.Getenv("CURBOS_SEARCH_PORT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.Password = os.Getenv(credential)
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}

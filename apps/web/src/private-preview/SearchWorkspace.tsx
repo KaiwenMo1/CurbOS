@@ -7,6 +7,8 @@ import { SourceEvidenceDetails } from '../discovery/SourceEvidenceDetails'
 import { qaStates } from './bundle'
 import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
+import { MeterPanel } from './MeterPanel'
+import { useMeterRoute, useMeterViewport } from './meterClient'
 import { Preview } from './Preview'
 import { RouteDetails } from './RouteDetails'
 import { RankedCandidates, RankingContext } from './RankedCandidates'
@@ -48,6 +50,16 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const [waiting, setWaiting] = useState(false)
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
+  const [meterBounds, setMeterBounds] = useState<Bounds | null>(null)
+  const [meterLayer, setMeterLayer] = useState<'occupancy' | 'legal'>('occupancy')
+  const [selectedMeterId, setSelectedMeter] = useState('')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const metersEnabled = Boolean(summary?.meterFeed)
+  const showOccupancy = metersEnabled && meterLayer === 'occupancy'
+  const meterViewport = useMeterViewport(showOccupancy, meterBounds)
+  const selectedMeter = meterViewport.meters.find(({ id }) => id === selectedMeterId)
+  const meterRoute = useMeterRoute(selectedMeter, meterViewport.view, submitted, result?.routingGraphId)
+  const activeRoute = selectedMeter ? meterRoute?.routing : path?.routing
 
   useEffect(() => {
     if (!mapEnabled) return
@@ -88,14 +100,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
 
   const destination = useMemo(() => coordinates(longitude, latitude), [longitude, latitude])
   const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
-  const features = useMemo(() => (result?.candidates ?? summary?.overview ?? []).map(({ id, geometry, qa }) => ({
+  const features = useMemo(() => (result?.candidates ?? summary?.overview ?? [])
+    .filter(({ id }) => !showOccupancy || id === selected).map(({ id, geometry, qa }) => ({
     type: 'Feature' as const, id, geometry, color: result && qa === 'REVIEW_REQUIRED' ? '#946621' : '#526573',
-  })), [result, summary])
+  })), [result, summary, showOccupancy, selected])
   const resultBounds = useMemo<Bounds | undefined>(() => {
     if (!destination || !result?.candidates.length) return undefined
     let [west, south] = destination
     let [east, north] = destination
-    const points = [...result.candidates.flatMap((candidate) => candidate.geometry.coordinates),
+    const points = [...(result?.candidates.flatMap((candidate) => candidate.geometry.coordinates) ?? []),
       ...(path?.routing.driving.geometry ?? []), ...(path?.routing.walking.geometry ?? [])]
     for (const [x, y] of points) {
       west = Math.min(west, x)
@@ -117,6 +130,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     setWaiting(false)
     setResult(undefined)
     select('')
+    setSelectedMeter('')
     setError('')
   }
 
@@ -126,6 +140,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     setPath(undefined)
     setPathFailed(false)
     select(id)
+    if (id) { setSelectedMeter(''); setSheetOpen(true) }
   }
 
   function setPoint(which: 'destination' | 'origin', point: MapPoint, name: string) {
@@ -146,6 +161,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   function togglePick(which: 'destination' | 'origin') {
     const next = picking === which ? null : which
     setPicking(next)
+    if (next) setSheetOpen(false)
     if (next) document.getElementById('trip-map')?.scrollIntoView({ block: 'nearest' })
   }
 
@@ -190,7 +206,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     }
   }
 
-  return <main className="private-preview search-page">
+  function chooseMeter(id: string) {
+    chooseCandidate('')
+    setSelectedMeter(id)
+    if (id) setSheetOpen(true)
+  }
+
+  return <main className={'private-preview search-page' + (metersEnabled ? ' search-page--meters' : '')}>
     <header className="search-header">
       <div>
         <p className="preview-context">CurbOS</p>
@@ -203,17 +225,31 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     {summary && <>
       <div className="preview-workspace search-workspace">
         <div className="preview-map search-map" id="trip-map">
+          {metersEnabled && <div className="map-layer-picker" aria-label="Map layer">
+            <button type="button" aria-pressed={showOccupancy} onClick={() => setMeterLayer('occupancy')}>Meter occupancy</button>
+            <button type="button" aria-pressed={!showOccupancy} onClick={() => { setSelectedMeter(''); setMeterLayer('legal') }}>Legal eligibility</button>
+          </div>}
           {summary.bounds && (!mapEnabled || basemap || basemapFailed) ?
-            <PrivateEvidenceMap bounds={summary.bounds} evidence={{ features, onSelect: (id) => { if (result) chooseCandidate(id) } }}
-              selectedId={selected} basemap={basemap} destination={{ point: destination, origin, focus, resultBounds, picking: !!picking,
+            <PrivateEvidenceMap bounds={summary.bounds} evidence={{ features, onBounds: metersEnabled ? setMeterBounds : undefined,
+                onSelect: (id) => { if (result && !showOccupancy) chooseCandidate(id) } }}
+              meters={showOccupancy ? { points: meterViewport.meters, selected: selectedMeterId, onSelect: chooseMeter } : undefined}
+              touchPan={metersEnabled} selectedId={selected} basemap={basemap} destination={{ point: destination, origin, focus, resultBounds, picking: !!picking,
                 onPick: (point) => { if (picking) setPoint(picking, point, 'Map point selected') },
-                drivePath: path?.routing.driving.geometry, walkPath: path?.routing.walking.geometry }} /> :
+                drivePath: activeRoute?.driving.geometry, walkPath: activeRoute?.walking.geometry }} /> :
             <p className="preview-empty" role="status">{summary.bounds ? 'Loading the local basemap…' : 'No searchable curb geometry.'}</p>}
           <p className="search-map-caption" role="status">
             {picking ? 'Click the map to set your ' + picking + '.' :
-              !basemap ? 'Street basemap unavailable. Source lines are shown on their own.' :
-                result ? 'Map lines show the returned curb segments.' : 'Select a destination to see nearby curb segments.'}
+              showOccupancy ? meterViewport.failed ? 'Meter refresh unavailable. Retained observations expire on schedule.' :
+                meterViewport.view?.zoomIn ? 'Zoom in to load meter points.' :
+                meterViewport.view?.truncated ? 'Showing 500 nearby meter points. Zoom in to see more.' :
+                meterViewport.view ? meterViewport.meters.length + ' source-reported meter points in view.' : 'Loading meter points…' :
+                metersEnabled ? 'Legal eligibility is UNKNOWN. No independently verified legal coverage.' :
+                  !basemap ? 'Street basemap unavailable. Source lines are shown on their own.' :
+                    result ? 'Map lines show the returned curb segments.' : 'Select a destination to see nearby curb segments.'}
           </p>
+          {showOccupancy && <div className="meter-map-legend">
+            <span>Fresh vacant</span><span>Fresh occupied</span><span>Stale or unknown</span>
+          </div>}
           {(mapEnabled || geocoderEnabled || summary.routingGraphId) && <p className="route-legend">
             {summary.routingGraphId && <><span className="route-legend-drive">Driving</span>
               <span className="route-legend-walk">Walking</span></>}
@@ -221,7 +257,19 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           </p>}
           <p className="search-attribution">{summary.attribution}</p>
         </div>
+        <div className={'trip-sidebar' + (sheetOpen ? ' trip-sidebar--open' : '')}>
+          {metersEnabled && <button type="button" className="mobile-sheet-toggle" aria-expanded={sheetOpen}
+            onClick={() => setSheetOpen((open) => !open)}>{sheetOpen ? 'Show map' : 'Plan trip and see results'}</button>}
         <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
+          {selectedMeter && meterViewport.view && <MeterPanel meter={selectedMeter} view={meterViewport.view}
+            routing={meterRoute?.routing} pending={!meterRoute} canRoute={Boolean(submitted && result?.routingGraphId)} close={() => chooseMeter('')} />}
+          {showOccupancy && !!meterViewport.meters.length && <details className="meter-picker">
+            <summary>Select a meter by SpaceID</summary>
+            <select aria-label="Visible parking spaces" value={selectedMeterId} onChange={(event) => chooseMeter(event.target.value)}>
+              <option value="">Choose a space</option>
+              {meterViewport.meters.map((meter) => <option key={meter.id} value={meter.id}>{meter.id} · {meter.blockface}</option>)}
+            </select>
+          </details>}
           <form onSubmit={search}>
             <TripModePicker mode={journey} onChange={(mode) => { resetResults(); setJourney(mode) }} showDescription={false} />
             <div className="place-row">
@@ -290,17 +338,18 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
               <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} candidates</li>)}</ol>
           </details>
         </section>}
+        </div>
       </div>
       <footer className="preview-provenance">
         <details>
           <summary>Source coverage and provenance</summary>
           <h2>{summary.title}</h2>
-          <p>{summary.kind === 'SYNTHETIC_FIXTURE' ? 'Synthetic fixture' : 'Private source Area'} · {summary.searchableCount} searchable of {summary.scopedCount} Zones · {summary.excludedCount} quarantined</p>
+          <p>{summary.kind === 'SYNTHETIC_FIXTURE' ? 'Synthetic fixture' : summary.datasetWide ? 'Private source snapshot' : 'Private source Area'} · {summary.searchableCount} searchable of {summary.scopedCount} Zones · {summary.excludedCount} quarantined</p>
           <p>Conditional CRS84. Source CRS and physical curb placement remain unverified.</p>
           <dl>
             <dt>Search snapshot SHA-256</dt><dd><code>{summary.snapshotSHA256}</code></dd>
             {summary.routingGraphId && <><dt>Local OSRM graph</dt><dd><code>{summary.routingGraphId}</code></dd></>}
-            <dt>Source Area</dt><dd>{summary.areaId}</dd>
+            {summary.areaId && <><dt>Source Area</dt><dd>{summary.areaId}</dd></>}
             <dt>Captured batch</dt><dd>{summary.batchId}</dd>
             <dt>Original QA report SHA-256</dt><dd><code>{summary.reportSHA256}</code></dd>
             {summary.artifacts.map((artifact) => <div key={artifact.role}>

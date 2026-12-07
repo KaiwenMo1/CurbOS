@@ -11,9 +11,24 @@ goose=(
 )
 
 migration_command=("${1:-}")
+database=curbos
 case "${1:-}" in
   validate)
     exec "${goose[@]}" validate
+    ;;
+  private-meter-validate|private-meter-up)
+    goose+=(-dir db/private-meter-migrations -table public.goose_meter_version)
+    if [[ "$1" == private-meter-validate ]]; then
+      exec "${goose[@]}" validate
+    fi
+    if [[ ! "${COMPOSE_PROJECT_NAME:-}" =~ ^curbos-private-search-[0-9a-f]{16}$ ||
+      "${COMPOSE_DISABLE_ENV_FILE:-}" != 1 || "${CURBOS_DB_PORT:-}" != 0 ||
+      -n "${COMPOSE_ENV_FILES:-}" ]]; then
+      printf 'Meter migrations require the disposable private search project.\n' >&2
+      exit 1
+    fi
+    database=curbos_private_search
+    migration_command=(up)
     ;;
   up|status|version)
     ;;
@@ -47,6 +62,11 @@ if ! endpoint=$("${compose[@]}" port db 5432) || [[ ! "$endpoint" =~ ^127\.0\.0\
 fi
 
 port="${BASH_REMATCH[1]}"
+if [[ "${1:-}" == private-meter-up ]]; then
+  container=$("${compose[@]}" ps -q db)
+  identity=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' "$container")
+  [[ "$identity" == "$COMPOSE_PROJECT_NAME/db" ]]
+fi
 if [[ "${1:-}" == test-down-to-* ]]; then
   container=$("${compose[@]}" ps -q db)
   if [[ -z "$container" ]] ||
@@ -64,4 +84,4 @@ if [[ -z "$password" ]]; then
   exit 1
 fi
 PGPASSWORD="$password" exec "${goose[@]}" postgres \
-  "postgres://curbos@127.0.0.1:$port/curbos?sslmode=disable&connect_timeout=5&search_path=public" "${migration_command[@]}"
+  "postgres://curbos@127.0.0.1:$port/$database?sslmode=disable&connect_timeout=5&search_path=public" "${migration_command[@]}"

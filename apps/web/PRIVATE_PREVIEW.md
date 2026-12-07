@@ -34,7 +34,7 @@ The launcher uses the existing Compose database image with a fresh project, a se
 
 Going Home starts at 100 m and stops by 600 m. Going Out starts at 200 m and stops by 1,000 m. Both double the radius until reaching 20 candidates or the radius ceiling and return at most 50. Override defaults after the corpus and digest arguments with `-home-initial`, `-home-max`, `-out-initial`, `-out-max`, `-factor`, `-target` and `-cap`. Counts refer to unique searchable source Zones at each radius. Each step is measured against the same snapshot. The final candidates are sorted by spheroidal point-to-line distance with Zone ID ties. Distances describe geography. The stay does not supply legal, cost, fit, occupancy or arrival-availability evidence.
 
-The map opens with a bounded overview of up to 200 eligible lines. Search covers the full authorized derived corpus, up to 4,096 Zones and 16 MiB on disk. Potential Discovery contains structurally accepted Zones. Incomplete, geometrically usable records are distinctly marked. Quarantined records remain in the source QA and are excluded from both the search results and overview. The preview keeps the original evidence dispositions beside their conditional CRS84 interpretations.
+The map opens with a bounded overview of up to 200 eligible lines. Search covers the full authorized derived corpus, up to 25,000 Zones and 32 MiB on disk for the expanded scope. Potential Discovery contains structurally accepted Zones. Incomplete, geometrically usable records are distinctly marked. Quarantined records remain in the source QA and are excluded from both the search results and overview. The preview keeps the original evidence dispositions beside their conditional CRS84 interpretations.
 
 ### Rebuild an authorized corpus
 
@@ -135,3 +135,56 @@ CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
 ```
 
 With a limited graph or geocoder extent, some route or address results will be unavailable. Static routing has no live traffic. OSRM restarts that change the assigned port require a workspace relaunch. The operator selects the loopback geocoder and prepares its pack from the checksummed crop. The adapter checks the local origin and response, while the OSRM path additionally verifies the graph and profile identities on responses.
+
+## Live LADOT meter occupancy
+
+The private workspace can display LADOT sensor observations by exact `spaceid` over the local map. Use **Meter occupancy** for per-space source points and **Legal eligibility** for curb evidence and the explicit lack of verified legal coverage. The initial view loads at most 500 meter points per viewport and asks for a closer zoom on wide views. Choose one point or use the SpaceID selector for its time, source, descriptive inventory price and limit, and a selected-space route. On mobile the bottom sheet holds the search, ranking and detail controls. No observation is assigned to a CDS Zone. [Measured feed and coverage audit](../../docs/milestones/M5_A_LADOT_FEED_AUDIT.md)
+
+### One-time preparation
+
+Use pinned Go and Node plus Docker Compose, the OSM tooling described above and a private mode-0700 parent directory outside Git. For a new owner-authorized inventory capture, the command below retains up to eight pages of the official resource, checks the publisher's update time and Public Domain metadata, and prints the manifest SHA-256. The directory must be new.
+
+```bash
+python3 tools/private-meter-inventory.py "$PRIVATE_ROOT/ladot-inventory"
+sha256sum "$PRIVATE_ROOT/ladot-inventory/inventory.json"
+```
+
+Reuse the already authorized private capture, validation directory and report SHA-256 if available. The dataset-wide export checks the complete Zone set and SHA-pinned validation inputs. Preserve the publisher attribution on the derived artifact.
+
+```bash
+python3 -m data.cds_validate.search_corpus --input "$PRIVATE_CAPTURE" \
+  --validation "$PRIVATE_VALIDATION" --report-sha256 "$PRIVATE_REPORT_SHA256" \
+  --full-source --expected-zone-count 22794 --attribution "$CDS_ATTRIBUTION" \
+  --output "$PRIVATE_ROOT/dtla-full.json"
+bash tools/private-osrm-prepare.sh "$APPROVED_LA_PBF" "$APPROVED_LA_PBF_SHA256" \
+  "$PRIVATE_ROOT/la-central-graphs" -118.475,34.011,-118.202,34.126
+bash tools/private-map-prepare.sh "$PRIVATE_ROOT/la-central-graphs" "$PRIVATE_GEOCODER" "$PRIVATE_ROOT/la-central-map"
+```
+
+### Launch
+
+Start the local geocoder in one terminal and the workspace in another. For the existing verified inventory, set `PRIVATE_METER_DIR` to its containing directory. The SHA-256 variables are the reviewed values from preparation.
+
+```bash
+RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_ROOT/la-central-map/geocoder" \
+  --bind 127.0.0.1:2322 --lookup-timeout-ms 700 --max-concurrent-lookups 4
+```
+
+```bash
+CURBOS_PRIVATE_MAP_DIR="$PRIVATE_ROOT/la-central-map" \
+CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
+CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_ROOT/la-central-graphs" \
+CURBOS_PRIVATE_METER_INVENTORY="$PRIVATE_METER_DIR" \
+CURBOS_PRIVATE_METER_SHA256="$PRIVATE_METER_SHA256" \
+  bash tools/private-search.sh "$PRIVATE_ROOT/dtla-full.json" "$PRIVATE_CORPUS_SHA256"
+```
+
+Open the exact printed IPv4 loopback URL. The server worker polls the fixed LADOT HTTPS endpoint no more often than once per minute. The pilot freshness threshold defaults to 300 seconds. Set `CURBOS_PRIVATE_METER_FRESH_SECONDS` to 60–900 or `CURBOS_PRIVATE_METER_POLL_INTERVAL` to a Go duration from `60s` to `15m` before launch. The poller backs off on failures and honors `Retry-After`. If needed, provide `CURBOS_LADOT_APP_TOKEN` with a secure local environment mechanism. Browser requests reach only the loopback application. The server sends no user destination, coordinates or private CDS records to LADOT.
+
+Fresh observed vacancy is green and fresh observed occupancy is red. Aged observations, unknown status and absence of observed coverage are gray and have distinct detail labels. Initially points are unknown until the feed has registered a usable join. A missing observation after that means no matching observation was recorded by this session. The API evaluates freshness at query time, and the browser expires its retained snapshot even if a later refresh fails. State is time-stamped recent evidence about one reported meter space. Actual availability and legal eligibility at arrival remain unknown.
+
+Only selected meter points get OSRM route geometry. The original coordinates remain visible with source attribution. On a failed snap, the corresponding route leg is unknown. Full CDS search retains bounded results, and the source-line overview displays at most 200 lines. Meter viewport retrieval is independent of CDS candidate search.
+
+Stop the workspace with Ctrl+C to remove its disposable database and routing containers. New sessions start with an empty latest-state projection. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
+
+`make meter-test` uses a disposable private database and no live API. It exercises pinning, deduplication, out-of-order handling, conflicting reports, freshness and privileges. `make e2e-test` keeps the ordinary production-shaped browser path and private search regression coverage.

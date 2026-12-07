@@ -14,6 +14,7 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /private/corpus", func(w http.ResponseWriter, _ *http.Request) {
 		summary := e.summary
+		summary.MeterFeed = e.meterFreshSeconds > 0
 		if router != nil {
 			summary.RoutingGraphID = router.GraphID()
 		}
@@ -75,6 +76,12 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 		}
 		writeJSON(w, http.StatusNotFound, map[string]string{"code": "CANDIDATE_UNAVAILABLE"})
 	})
+	if e.meterFreshSeconds > 0 {
+		mux.HandleFunc("POST /private/meters", e.meterView)
+		mux.HandleFunc("POST /private/meter-route", func(w http.ResponseWriter, r *http.Request) {
+			e.meterRoutes(router, w, r)
+		})
+	}
 	return mux
 }
 

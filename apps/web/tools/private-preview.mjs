@@ -94,7 +94,7 @@ const server = createServer(async (request, response) => {
     }
     return
   }
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route')) {
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' || request.url === '/private/meters' || request.url === '/private/meter-route')) {
     const search = request.url !== '/private/corpus'
     if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
       response.writeHead(403, headers).end()

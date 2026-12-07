@@ -123,6 +123,15 @@ try {
     },
   })
   assert.equal(probe.status, 403)
+  const meterHeaders = { 'content-type': 'application/json', 'x-curbos-private-search': '1' }
+  const rejectedMeter = await fetch(`${origin}/private/meters`, {
+    method: 'POST', body: '{}', headers: { ...meterHeaders, origin: 'https://synthetic.invalid' },
+  })
+  assert.equal(rejectedMeter.status, 403)
+  const disabledMeter = await fetch(`${origin}/private/meters`, {
+    method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
+  })
+  assert.equal(disabledMeter.status, 404)
   const invalidRanking = await fetch(`${origin}/private/search`, {
     method: 'POST', body: JSON.stringify({ destination: [0, 0], journey: 'home', rankMode: 'UNSUPPORTED' }), headers: {
       'content-type': 'application/json', 'x-curbos-private-search': '1', origin,

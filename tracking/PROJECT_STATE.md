@@ -1,6 +1,6 @@
 # CurbOS Project State
 
-Updated 2026-12-06.
+Updated 2026-12-07.
 
 - **Milestone** M2 engineering closeout at main `646e2454c0c34655bad9962cd273c6a2860270b5`. `ENGINEERING_ACCEPTED` for the bounded merged slice. `REAL_SOURCE_ACCEPTANCE_BLOCKED` and `REAL_PUBLICATION_NO_GO`. M1 foundation merged. [M2 acceptance report](../docs/milestones/M2_ACCEPTANCE_REPORT.md)
 - **PR-01** Merged in [PR #1](https://github.com/KaiwenMo1/CurbOS/pull/1) as `d023604`. [PR CI passed](https://github.com/KaiwenMo1/CurbOS/actions/runs/44622343482).
@@ -20,7 +20,8 @@ Updated 2026-12-06.
 - **M3 PR-03** The reviewed-synthetic evaluator merged in [PR #20](https://github.com/KaiwenMo1/CurbOS/pull/20) at `e3ac571`. The recovered context and verified original Master Pack merged in [PR #21](https://github.com/KaiwenMo1/CurbOS/pull/21) at `5e5e3cd`. It binds fixture evidence, applicability and scoped precedence to the shared exact interval evaluator. The regulation matrix, race tests and `make check` passed locally. [PR-03 contract](../docs/milestones/M3_RULE_EVALUATION_CONTRACT.md#pr-03-reviewed-synthetic-entry-point)
 - **M3 PR-04 and PR-05** [PR #22](https://github.com/KaiwenMo1/CurbOS/pull/22) merged synthetic rule evidence storage. [PR #23](https://github.com/KaiwenMo1/CurbOS/pull/23) merged the coherent internal evaluator and current-use recheck as `805531d5ea50ec511d16163bf95bf4da1b1228ad`. Both reviewed-head hosted jobs passed.
 - **M3 PR-06** Merged in [PR #24](https://github.com/KaiwenMo1/CurbOS/pull/24) at `7e617ccabc9758eadfeae46706a949b25351c073` after independent review. Synthetic engineering is accepted. The authorized private technical pilot and dataset profiling completed. Real legal evaluation is blocked and real public release remains NO-GO. [M3 acceptance report](../docs/milestones/M3_ACCEPTANCE_REPORT.md)
-- **Next engineering action** M4-A merged in [PR #25](https://github.com/KaiwenMo1/CurbOS/pull/25) at `ae5250c69d44d13b999ad1aec30c1099a0d654bc`. M4-B merged in [PR #26](https://github.com/KaiwenMo1/CurbOS/pull/26) at `af793fa907beb90f6f470c9243bd9028e29bbcb0`. M4-C merged in [PR #27](https://github.com/KaiwenMo1/CurbOS/pull/27) at `6faf168efb3003eca663048cb120e4ff60435723`. Review M4-D private ranking, then pursue the bounded D5 evidence and authority pilot before occupancy work. [Roadmap](../docs/context/ROADMAP.md#next-m4-engineering-slice)
+- **M4 engineering complete in the private scope** [PR #25](https://github.com/KaiwenMo1/CurbOS/pull/25) merged at `ae5250c69d44d13b999ad1aec30c1099a0d654bc`. [PR #26](https://github.com/KaiwenMo1/CurbOS/pull/26) merged at `af793fa907beb90f6f470c9243bd9028e29bbcb0`. [PR #27](https://github.com/KaiwenMo1/CurbOS/pull/27) merged at `6faf168efb3003eca663048cb120e4ff60435723`. [PR #28](https://github.com/KaiwenMo1/CurbOS/pull/28) merged at `0271dd86e20f0936ab7025fed21bbecd45576d52` after successful exact-head CI. [M4 evidence](../docs/context/DEVELOPMENT_STATUS.md#m4-d-private-ranking)
+- **Next engineering action** Review M5-A's private live LADOT meter observations, expanded DTLA source search and central LA map assets. D5 field, authority and review gates remain open. Real public publication remains NO-GO. [Feed and scope evidence](../docs/milestones/M5_A_LADOT_FEED_AUDIT.md)
 
 ## M1 acceptance evidence
 

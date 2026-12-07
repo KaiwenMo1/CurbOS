@@ -66,11 +66,12 @@ function SnapDetail({ leg, drive }: { leg: RoutingLeg; drive: boolean }) {
   </>
 }
 
-export function RouteDetails({ estimate, path, waiting, failed }: {
+export function RouteDetails({ estimate, path, waiting, failed, anchorLabel = "Source line midpoint" }: {
   estimate: CandidateRouting
   path?: CandidateRouting
   waiting: boolean
   failed: boolean
+  anchorLabel?: string
 }) {
   return <section className="route-details" aria-label="Routing details">
     <h3>Static routing estimates</h3>
@@ -88,7 +89,7 @@ export function RouteDetails({ estimate, path, waiting, failed }: {
     <details>
       <summary>Routing anchor and snaps</summary>
       <dl>
-        <dt>Source line midpoint</dt><dd>{point(estimate.anchor)}</dd>
+        <dt>{anchorLabel}</dt><dd>{point(estimate.anchor)}</dd>
         <SnapDetail leg={estimate.driving} drive />
         <SnapDetail leg={estimate.walking} drive={false} />
       </dl>
