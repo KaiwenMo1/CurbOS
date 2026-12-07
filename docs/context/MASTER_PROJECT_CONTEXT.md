@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-06. **Code baseline** `6faf168efb3003eca663048cb120e4ff60435723`, the PR #27 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `6e31c36fb2ec8eac59ee94c2bf7bbb99198c3b82`, the PR #29 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
 
 ## Start here
 
@@ -33,7 +33,7 @@
 ## Continue from here
 
 1. [CONFIRMED] Read [AGENTS.md](../../AGENTS.md), check status and fetch current main when permitted. Review the current source and named milestone gates before assuming an earlier session's progress.
-2. [PARTIAL] M4 engineering is merged and complete for private Discovery, including ranking. Review M5-A's private LADOT meter observations and expanded DTLA search. The independent D5 physical curb and legal evidence gate remains open. [Status](DEVELOPMENT_STATUS.md#m5-a-private-live-meter-observations) · [Roadmap](ROADMAP.md)
+2. [PARTIAL] M4 engineering is merged and complete for private Discovery, including ranking. M5-A's private LADOT observations and expanded DTLA search are merged. The availability follow-up covers the private diagnostic, source investigation, and one authorized historical sample. The independent D5 physical curb and legal evidence gate remains open. [Status](DEVELOPMENT_STATUS.md#m5-a-private-live-meter-observations) · [Roadmap](ROADMAP.md)
 3. [CONFIRMED] Keep real-source acquisition/replay, independently verified rights and evidence, public release and legal assertions behind their own approvals. Record exact checks, baseline and what remains unassessed. [Known limitations](KNOWN_ISSUES.md)
 4. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
 

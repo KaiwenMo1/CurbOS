@@ -37,9 +37,9 @@ bash db/goose.sh private-meter-up
 bash db/goose.sh private-meter-up
 sql -q -d curbos_private_search <<'SQL'
 GRANT USAGE ON SCHEMA meter_feed TO curbos_meter_writer,curbos_search;
-GRANT SELECT ON meter_feed.inventory,meter_feed.active_inventory,meter_feed.space,meter_feed.latest TO curbos_search;
+GRANT SELECT ON meter_feed.inventory,meter_feed.active_inventory,meter_feed.space,meter_feed.latest,meter_feed.provider_check TO curbos_search;
 GRANT SELECT (inventory_sha256, joined_rows) ON meter_feed.poll TO curbos_search;
 GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
-GRANT UPDATE ON meter_feed.active_inventory,meter_feed.latest TO curbos_meter_writer;
+GRANT UPDATE ON meter_feed.active_inventory,meter_feed.latest,meter_feed.provider_check TO curbos_meter_writer;
 SQL
 (cd backend && go test -race -count=1 -v ./internal/occupancy && go test -race -count=1 -v ./internal/parkingsearch)

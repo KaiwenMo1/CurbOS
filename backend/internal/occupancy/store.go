@@ -142,11 +142,12 @@ type Meter struct {
 }
 
 type Snapshot struct {
-	InventorySHA256  string    `json:"inventorySHA256"`
-	EvidenceKind     string    `json:"evidenceKind"`
-	InventoryAsOf    time.Time `json:"inventoryAsOf"`
-	AsOf             time.Time `json:"asOf"`
-	FreshSeconds     int       `json:"freshSeconds"`
+	InventorySHA256  string        `json:"inventorySHA256"`
+	EvidenceKind     string        `json:"evidenceKind"`
+	InventoryAsOf    time.Time     `json:"inventoryAsOf"`
+	AsOf             time.Time     `json:"asOf"`
+	FreshSeconds     int           `json:"freshSeconds"`
+	Provider         ProviderCheck `json:"provider"`
 	observedCoverage bool
 }
 
@@ -163,9 +164,14 @@ const viewLimit = 500
 func ReadSnapshot(ctx context.Context, tx pgx.Tx, freshSeconds int) (Snapshot, error) {
 	out := Snapshot{FreshSeconds: freshSeconds}
 	err := tx.QueryRow(ctx, `SELECT p.sha256,i.evidence_kind,i.source_as_of,transaction_timestamp(),
-		EXISTS (SELECT 1 FROM meter_feed.poll WHERE inventory_sha256=p.sha256 AND joined_rows>0)
-		FROM meter_feed.active_inventory p JOIN meter_feed.inventory i USING (sha256)`).
-		Scan(&out.InventorySHA256, &out.EvidenceKind, &out.InventoryAsOf, &out.AsOf, &out.observedCoverage)
+		EXISTS (SELECT 1 FROM meter_feed.poll WHERE inventory_sha256=p.sha256 AND joined_rows>0),
+		CASE WHEN h.checked_at IS NULL THEN 'WAITING'
+			WHEN transaction_timestamp() > h.next_check_at + interval '30 seconds' THEN 'CHECK_DELAYED'
+			ELSE h.status END,h.checked_at,h.last_success_at
+		FROM meter_feed.active_inventory p JOIN meter_feed.inventory i USING (sha256)
+		LEFT JOIN meter_feed.provider_check h ON h.inventory_sha256=p.sha256`).
+		Scan(&out.InventorySHA256, &out.EvidenceKind, &out.InventoryAsOf, &out.AsOf, &out.observedCoverage,
+			&out.Provider.Status, &out.Provider.CheckedAt, &out.Provider.LastSuccessAt)
 	return out, err
 }
 

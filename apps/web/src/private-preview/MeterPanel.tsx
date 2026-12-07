@@ -4,10 +4,10 @@ import type { Meter, MeterSnapshot } from './meterClient'
 import type { CandidateRouting } from './searchClient'
 
 const labels: Record<Meter['status'], string> = {
-  VACANT: 'Observed vacant',
-  OCCUPIED: 'Observed occupied',
+  VACANT: 'Fresh sensor-reported vacancy',
+  OCCUPIED: 'Fresh sensor-reported occupancy',
   STALE: 'Stale observation',
-  NO_COVERAGE: 'No observed coverage',
+  NO_COVERAGE: 'No matching sensor observation',
   UNKNOWN: 'Occupancy unknown',
 }
 
@@ -19,13 +19,29 @@ export function MeterStatus({ status }: { status: Meter['status'] }) {
   return <span className={'meter-state meter-state--' + status.toLowerCase()}>{labels[status]}</span>
 }
 
-export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, close }: {
+export function ProviderStatus({ provider }: Pick<MeterSnapshot, 'provider'>) {
+  const status = provider?.status ?? 'WAITING'
+  const labels = {
+    WAITING: 'Waiting for the first LADOT feed check.',
+    REACHABLE: 'LADOT feed reachable.',
+    PROVIDER_UNAVAILABLE: 'LADOT feed unavailable at the last check.',
+    IMPORT_UNAVAILABLE: 'The local LADOT data import failed.',
+    CHECK_DELAYED: 'LADOT feed check delayed.',
+  }
+  return <p role="status" className="search-map-caption">
+    {labels[status]} {provider?.checkedAt && <>Checked {timestamp(provider.checkedAt)}.</>}
+    {status !== 'REACHABLE' && provider?.lastSuccessAt && <> Last successful poll {timestamp(provider.lastSuccessAt)}.</>}
+  </p>
+}
+
+export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, lastReported, close }: {
   meter: Meter
   view: MeterSnapshot
   routing?: CandidateRouting
   estimate?: CandidateRouting
   canRoute: boolean
   pending: boolean
+  lastReported: boolean
   close(): void
 }) {
   const details = routing ?? estimate
@@ -34,15 +50,20 @@ export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, 
       <div><p>{meter.blockface || 'Metered space'}</p><h2>Space {meter.id}</h2></div>
       <button type="button" className="search-secondary" onClick={close}>Close</button>
     </header>
-    <p><MeterStatus status={meter.status} /></p>
+    {lastReported && meter.observedAt ? <p className="meter-state">
+      {meter.reported === 'VACANT' ? 'Last report: vacant' : meter.reported === 'OCCUPIED' ? 'Last report: occupied' : 'Last report: unknown'}
+    </p> : <p><MeterStatus status={meter.status} /></p>}
+    {lastReported && <p>This view shows historical sensor reports. Current occupancy may have changed.</p>}
     <dl>
       <dt>Observed</dt><dd>{timestamp(meter.observedAt)}</dd>
       <dt>Freshness limit</dt><dd>{Math.round(view.freshSeconds / 60 * 10) / 10} min</dd>
-      <dt>Inventory rate</dt><dd>{[meter.rateType, meter.rateRange].filter(Boolean).join(' · ') || 'Unknown'}</dd>
-      <dt>Inventory time limit</dt><dd>{meter.timeLimit || 'Unknown'}</dd>
+      <dt>Source-reported rate</dt><dd>{[meter.rateType, meter.rateRange].filter(Boolean).join(' · ') || 'Unknown'}</dd>
+      <dt>Source-reported time limit</dt><dd>{meter.timeLimit || 'Unknown'}</dd>
+      <dt>Charging hours</dt><dd>Unknown charging schedule</dd>
       <dt>Legal eligibility</dt><dd>UNKNOWN</dd>
+      <dt>Predicted availability</dt><dd>Unavailable</dd>
     </dl>
-    <p>Sensor observations describe this SpaceID. Check posted rules and current availability on arrival.</p>
+    <p>Check posted charging hours, parking rules and availability on arrival.</p>
     {details ? <RouteDetails estimate={details} path={routing} waiting={canRoute && pending}
       failed={canRoute && !pending && !routing} anchorLabel="Source-reported meter point" /> :
       canRoute ? <p role="status">{pending ? 'Loading selected meter routes…' : 'Meter routes unavailable.'}</p> :

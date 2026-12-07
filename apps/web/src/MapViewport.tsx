@@ -39,10 +39,17 @@ type Evidence = {
   onSelect(id: string): void
 }
 
-export type MeterPoint = { id: string; point: MapPoint; status: 'VACANT' | 'OCCUPIED' | 'STALE' | 'UNKNOWN' | 'NO_COVERAGE' }
+export type MeterPoint = { id: string; point: MapPoint; status: 'VACANT' | 'OCCUPIED' | 'STALE' | 'UNKNOWN' | 'NO_COVERAGE'; reported?: string; observedAt?: string }
+
+function historicalStatus(meter: MeterPoint) {
+  if (meter.observedAt && meter.reported === 'VACANT') return 'REPORTED_VACANT'
+  if (meter.observedAt && meter.reported === 'OCCUPIED') return 'REPORTED_OCCUPIED'
+  return 'UNKNOWN'
+}
 
 type MeterOverlay = {
   points: MeterPoint[]
+  lastReported?: boolean
   selected: string
   onSelect(id: string): void
 }
@@ -90,6 +97,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   })
   const showMeters = meters !== undefined
   const meterPoints = meters?.points
+  const lastReported = meters?.lastReported
   const selectedMeter = meters?.selected
   useLayoutEffect(() => {
     const map = mapRef.current
@@ -99,7 +107,8 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       id: meterLayer, source: meterLayer, type: 'circle',
       paint: {
         'circle-radius': ['case', ['get', 'selected'], 8, 5],
-        'circle-color': ['match', ['get', 'status'], 'VACANT', '#008744', 'OCCUPIED', '#c33935', '#646f78'],
+        'circle-color': ['match', ['get', 'status'], 'VACANT', '#008744', 'OCCUPIED', '#c33935',
+          'REPORTED_VACANT', '#996017', 'REPORTED_OCCUPIED', '#7948a0', '#646f78'],
         'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
       },
     })
@@ -120,10 +129,13 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       type: 'FeatureCollection',
       features: meterPoints.map((meter) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [...meter.point] },
-        properties: { space_id: meter.id, status: meter.status, selected: meter.id === selectedMeter },
+        properties: {
+          space_id: meter.id, status: lastReported ? historicalStatus(meter) : meter.status,
+          selected: meter.id === selectedMeter,
+        },
       })),
     })
-  }, [status, meterPoints, selectedMeter])
+  }, [status, meterPoints, selectedMeter, lastReported])
   const point = destination?.point
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds

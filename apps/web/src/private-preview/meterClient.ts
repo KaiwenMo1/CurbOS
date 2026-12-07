@@ -4,8 +4,6 @@ import type { Bounds } from '../discovery/client'
 import { PrivateSearchError, send, type CandidateRouting, type SearchInput } from './searchClient'
 
 export type Meter = MeterPoint & {
-  reported?: string
-  observedAt?: string
   ingestedAt?: string
   expiresAt?: string
   blockface: string
@@ -21,6 +19,11 @@ export type MeterSnapshot = {
   evidenceKind: 'LADOT' | 'SYNTHETIC'
   asOf: string
   freshSeconds: number
+  provider?: {
+    status: 'WAITING' | 'REACHABLE' | 'PROVIDER_UNAVAILABLE' | 'IMPORT_UNAVAILABLE' | 'CHECK_DELAYED'
+    checkedAt?: string
+    lastSuccessAt?: string
+  }
 }
 
 export type MeterView = MeterSnapshot & {
@@ -100,7 +103,8 @@ function useMeterView(key?: string, initial?: MeterReceipt) {
     const clock = Date.parse(current.view.asOf) + Math.max(tick, current.received) - current.started
     // tick invalidates the snapshot for the next local expiry even if polling fails.
     const meters = current.view.meters.map((meter): Meter => {
-      if (changed) return { ...meter, status: 'UNKNOWN', expiresAt: undefined }
+      if (changed) return { ...meter, status: 'UNKNOWN', reported: undefined, observedAt: undefined,
+        ingestedAt: undefined, expiresAt: undefined }
       return meter.status !== 'STALE' && meter.expiresAt && Date.parse(meter.expiresAt) <= clock
         ? { ...meter, status: 'STALE' } : meter
     })

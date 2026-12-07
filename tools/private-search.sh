@@ -131,10 +131,10 @@ if [[ -n "$meter_dir" ]]; then
 CREATE ROLE curbos_meter_writer LOGIN PASSWORD :'meter_password';
 GRANT CONNECT, TEMPORARY ON DATABASE curbos_private_search TO curbos_meter_writer;
 GRANT USAGE ON SCHEMA meter_feed TO curbos_meter_writer, curbos_search;
-GRANT SELECT ON meter_feed.inventory, meter_feed.active_inventory, meter_feed.space, meter_feed.latest TO curbos_search;
+GRANT SELECT ON meter_feed.inventory, meter_feed.active_inventory, meter_feed.space, meter_feed.latest, meter_feed.provider_check TO curbos_search;
 GRANT SELECT (inventory_sha256, joined_rows) ON meter_feed.poll TO curbos_search;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
-GRANT UPDATE ON meter_feed.active_inventory, meter_feed.latest TO curbos_meter_writer;
+GRANT UPDATE ON meter_feed.active_inventory, meter_feed.latest, meter_feed.provider_check TO curbos_meter_writer;
 SQL
   env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD "$scratch/private-meter-worker" \
     -inventory-dir "$meter_dir" -inventory-sha256 "$CURBOS_PRIVATE_METER_SHA256" \

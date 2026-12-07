@@ -106,10 +106,12 @@ func retainPoll(dir string, raw []byte) error {
 	return fd.Sync()
 }
 
+var ErrProviderUnavailable = errors.New("LADOT provider unavailable")
+
 func (s Store) Poll(ctx context.Context, client *http.Client, inventory Inventory, archive, token string) (time.Duration, error) {
 	raw, retry, err := fetch(ctx, client, token)
 	if err != nil {
-		return retry, err
+		return retry, fmt.Errorf("%w: %v", ErrProviderUnavailable, err)
 	}
 	at := time.Now().UTC()
 	if err = retainPoll(archive, raw); err != nil {
