@@ -24,7 +24,7 @@ case "${1:-}" in
     if [[ ! "${COMPOSE_PROJECT_NAME:-}" =~ ^curbos-private-search-[0-9a-f]{16}$ ||
       "${COMPOSE_DISABLE_ENV_FILE:-}" != 1 || "${CURBOS_DB_PORT:-}" != 0 ||
       -n "${COMPOSE_ENV_FILES:-}" ]]; then
-      printf 'Meter migrations require the disposable private search project.\n' >&2
+      printf 'Meter migrations require an isolated private search project.\n' >&2
       exit 1
     fi
     database=curbos_private_search

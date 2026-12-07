@@ -160,7 +160,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const meters = [...meterStates.byID.values()]
   const vacant = meters.filter(({ status }) => status === 'VACANT').length
   const occupied = meters.filter(({ status }) => status === 'OCCUPIED').length
-  const shown = vacantOnly && metersEnabled ? results?.filter(({ occupancy }) => occupancy === 'VACANT') : results
+  const shown = submitted?.vacantOnly ? results?.filter(({ occupancy }) => occupancy === 'VACANT') : results
 
   function resetResults() {
     pending.current?.abort()
@@ -225,13 +225,19 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
       return
     }
     void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes,
-      departureAt })
+      departureAt, vacantOnly: metersEnabled && vacantOnly })
   }
 
   function changeRanking(mode: RankMode) {
     setRankMode(mode)
     resetResults()
     if (submitted) void fetchResults({ ...submitted, rankMode: mode })
+  }
+
+  function changeAvailabilityFilter(onlyVacant: boolean) {
+    setVacantOnly(onlyVacant)
+    resetResults()
+    if (submitted) void fetchResults({ ...submitted, vacantOnly: onlyVacant })
   }
 
   async function fetchResults(query: SearchInput) {
@@ -383,6 +389,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
                 {Object.entries(rankModes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
               </select>
             </label>
+            {metersEnabled && <label className="rank-choice">Show parking
+              <select value={vacantOnly ? 'vacant' : 'all'} disabled={waiting}
+                onChange={(event) => changeAvailabilityFilter(event.target.value === 'vacant')}>
+                <option value="all">All parking locations</option>
+                <option value="vacant">Recently reported vacant</option>
+              </select>
+            </label>}
             <button type="submit" className="search-submit" disabled={waiting}>{waiting ? 'Searching…' : 'Search this destination'}</button>
             <details className="search-advanced">
               <summary>Enter coordinates manually</summary>
@@ -407,17 +420,11 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           <p>{submitted?.origin ? 'Departure' : 'Intended curb arrival'} {localTime(result.departureAt)} · {result.stayMinutes ? result.stayMinutes + ' min planned' : 'Any duration'}</p>
           <p role="status">{result.nearby.meterSpaces} nearby meter spaces · {result.nearby.curbSegments} nearby curb segments within {last.radiusMeters.toLocaleString()} m.</p>
           {metersEnabled && <>
-            <label className="rank-choice">Show parking
-              <select value={vacantOnly ? 'vacant' : 'all'} onChange={(event) => setVacantOnly(event.target.value === 'vacant')}>
-                <option value="all">All parking locations</option>
-                <option value="vacant">Recently reported vacant</option>
-              </select>
-            </label>
             {searchMeterPin ? <>
               {searched.nearby ? <p role="status">{searched.nearby.vacant} fresh vacant · {searched.nearby.occupied} fresh occupied · {searched.nearby.total - searched.nearby.vacant - searched.nearby.occupied} unknown or stale nearby.</p> :
                 <p role="status">{vacant} fresh vacant · {occupied} fresh occupied · {meters.length - vacant - occupied} unknown or stale among {meters.length} shortlisted meter spaces. Nearby totals are awaiting refresh.</p>}
               {searched.nearby?.vacant === 0 ? <p>No fresh vacancy evidence in this radius. Other spaces may still be available.</p> :
-                !vacant && <p>No fresh vacancies in the shortlist. Search again to refresh nearby candidates.</p>}
+                !vacant && <p>No fresh vacancies in the returned list. Search again for updated candidates.</p>}
               <p>Freshness window {searchMeterPin.freshSeconds / 60} min. Sensor coverage varies by space. Arrival prediction unavailable.</p>
               {searched.changed ? <p role="status">Meter inventory changed. Search again to refresh results.</p> :
                 searched.failed && <p role="status">Meter refresh unavailable. Observations expire on schedule.</p>}
@@ -434,9 +441,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           <RankedCandidates candidates={shown ?? []} policy={result.ranking} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected} onSelect={chooseResult} />
           <details className="search-steps"><summary>Search radius details</summary>
             <p>{result.stopReason === 'CANDIDATE_TARGET' ? 'Candidate target reached.' : 'Maximum search radius reached.'}
-              {result.truncated ? ' Shortlisted up to ' + result.resultCap + ' source records.' : ''}</p>
+              {result.truncated ? ' Shortlisted up to ' + result.resultCap + (submitted?.vacantOnly ? ' fresh vacancy reports.' : ' source records.') : ''}</p>
             <ol>{result.steps.map((step) =>
-              <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} source records</li>)}</ol>
+              <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} {submitted?.vacantOnly ? 'fresh vacancy reports' : 'source records'}</li>)}</ol>
           </details>
         </section>}
         </div>

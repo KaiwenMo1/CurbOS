@@ -45,6 +45,7 @@ type Request struct {
 	Origin      *Point     `json:"origin,omitempty"`
 	DepartureAt *time.Time `json:"departureAt,omitempty"`
 	RankMode    RankMode   `json:"rankMode,omitempty"`
+	VacantOnly  bool       `json:"vacantOnly,omitempty"`
 }
 
 type OverviewLine struct {
@@ -238,7 +239,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	} else if req.Journey != "home" {
 		return Result{}, ErrRequest
 	}
-	if !req.RankMode.valid() || req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
+	if (req.VacantOnly && e.meterFreshSeconds == 0) || !req.RankMode.valid() || req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
 		(req.DepartureAt != nil && (req.DepartureAt.IsZero() || req.DepartureAt.Year() < 1 || req.DepartureAt.Year() >= 9999)) ||
 		(req.StayMinutes != nil && (*req.StayMinutes < 1 || *req.StayMinutes > 10080)) {
 		return Result{}, ErrRequest
@@ -302,6 +303,9 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			result.MeterCounts = &meterCounts
 		}
 		matched := counts.CurbSegments + counts.MeterSpaces
+		if req.VacantOnly {
+			matched = meterCounts.Vacant
+		}
 		result.Steps = append(result.Steps, Step{radius, matched})
 		if matched < e.options.Target && radius < r.Maximum {
 			continue
@@ -311,7 +315,12 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			result.StopReason = "CANDIDATE_TARGET"
 		}
 		result.Nearby = counts
-		candidates, meters = shortlist(candidates, meters, e.options.Cap)
+		if req.VacantOnly {
+			candidates = candidates[:0]
+			meters = meters[:min(len(meters), meterCounts.Vacant)]
+		} else {
+			candidates, meters = shortlist(candidates, meters, e.options.Cap)
+		}
 		for _, meter := range meters {
 			candidates = append(candidates, Candidate{ID: "meter:" + meter.ID, Kind: meterSpace, DistanceMeters: meter.Distance,
 				Group: potentialDiscovery, LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN",

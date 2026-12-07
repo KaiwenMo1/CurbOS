@@ -53,7 +53,7 @@ export function useMeterViewport(enabled: boolean, bounds: Bounds | null) {
 }
 
 export function useSearchedMeters(initial: MeterReceipt | undefined, area?: SearchArea) {
-  const key = initial?.view.meters.length && area ? JSON.stringify({
+  const key = initial && area ? JSON.stringify({
     inventorySHA256: initial.view.inventorySHA256, spaceIds: initial.view.meters.map(({ id }) => id),
     ...area,
   }) : undefined

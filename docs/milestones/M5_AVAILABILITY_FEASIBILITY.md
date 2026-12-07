@@ -47,7 +47,17 @@ The fixed cohort had a new baseline at 01:21:51 and 01:22:54 PST on December 7. 
 | Downtown | 9,661 | 1,904 | 4 / 0 | 3 | 2 |
 | Hollywood | 2,473 | 659 | 3 / 4 | 1 | 1 |
 
-The original pairs, the new baseline and the independent 01:44:08 comparison snapshot were all sampled after dark. The latter contained eight fresh vacant and four fresh occupied reports citywide. Westwood had zero fresh observations. Downtown had two fresh vacant and one fresh occupied, and Hollywood had five fresh vacant and one fresh occupied. A separate local run tracks the same 24 usable SpaceIDs across three candidate circles in two-fetch pairs. The December 7, 2026 collections at 06:00, 10:00, 14:00, 19:45, 20:15 and 22:00 PST were scheduled and depend on the local workstation remaining available. Daytime captures were pending at review. These clock buckets are independent of the unverified hours of particular meters. The implementation report’s separate Downtown utilization study has a different metric and sampling period. A paid-hours and weekend comparison needs dated meter-specific schedules and repeated weekday and weekend windows. [Prior inventory audit and areas](M5_A_LADOT_FEED_AUDIT.md#measured-source-coverage) · [Implementation report, §3.2](https://www.transportation.gov/sites/dot.gov/files/2026-10/City%20of%20LA%20-%20USDOT%20Implementation%20Report%204.14.2026_Updated%20%281%29.pdf#page=16)
+The original pairs, the new baseline and the independent 01:44:08 comparison snapshot were all sampled after dark. The latter contained eight fresh vacant and four fresh occupied reports citywide. Westwood had zero fresh observations. Downtown had two fresh vacant and one fresh occupied, and Hollywood had five fresh vacant and one fresh occupied. A separate local run tracks the same 24 usable SpaceIDs across three candidate circles in two-fetch pairs. The December 7, 2026 collections at 06:00, 10:00, 14:00, 19:45, 20:15 and 22:00 PST were scheduled and depend on the local workstation remaining available. The 10:00 timer completed at 10:03:10 and 10:04:13 PST. The task labeled 06:00 ran at 10:03:14 and 10:04:17 PST, leaving no measurements at 06:00. Use the recorded clocks for comparison. These clock buckets are independent of the unverified hours of particular meters. The implementation report’s separate Downtown utilization study has a different metric and sampling period. A paid-hours and weekend comparison needs dated meter-specific schedules and repeated weekday and weekend windows. [Prior inventory audit and areas](M5_A_LADOT_FEED_AUDIT.md#measured-source-coverage) · [Implementation report, §3.2](https://www.transportation.gov/sites/dot.gov/files/2026-10/City%20of%20LA%20-%20USDOT%20Implementation%20Report%204.14.2026_Updated%20%281%29.pdf#page=16)
+
+
+| Scope | 00:58:27 reports / fresh vacant / fresh occupied / advanced / changed state | 10:04:13 reports / fresh vacant / fresh occupied / advanced / changed state |
+| --- | --- | --- |
+| Entire feed | 3,502 / 11 / 6 / 9 / 7 | 3,505 / 27 / 57 / 46 / 32 |
+| Westwood | 134 / 0 / 0 / 0 / 0 | 135 / 0 / 1 / 0 / 0 |
+| Downtown | 1,904 / 1 / 1 / 2 / 1 | 1,905 / 2 / 13 / 6 / 2 |
+| Hollywood | 659 / 7 / 3 / 4 / 3 | 660 / 13 / 21 / 25 / 20 |
+
+The normal daytime pair joined 3,351 of 3,505 feed IDs to the same 35,024 usable inventory points. Across completed fixed-cohort captures, twelve of 24 IDs appeared, eight advanced, and five had an advanced known-state change. The exact date-specific charging schedule remains unknown for the sampled meters. This is a clock-time comparison. The two morning pairs overlapped, and the sample does not establish long-term operating hours.
 
 ## Meter charging schedules
 

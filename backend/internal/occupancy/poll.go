@@ -7,11 +7,13 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -38,9 +40,14 @@ func fetch(ctx context.Context, client *http.Client, token string) ([]byte, time
 	if token != "" {
 		req.Header.Set("X-App-Token", token)
 	}
-	response, err := client.Do(req)
+	var inTLS atomic.Bool
+	trace := &httptrace.ClientTrace{
+		TLSHandshakeStart: func() { inTLS.Store(true) },
+		GotConn:           func(httptrace.GotConnInfo) { inTLS.Store(false) },
+	}
+	response, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if err != nil {
-		return nil, 0, errors.New("LADOT transport failed")
+		return nil, 0, transportError(err, inTLS.Load())
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -50,10 +57,51 @@ func fetch(ctx context.Context, client *http.Client, token string) ([]byte, time
 		return nil, 0, errors.New("unexpected LADOT media type")
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxBody+1))
-	if err != nil || len(body) > maxBody {
-		return nil, 0, errors.New("incomplete LADOT response")
+	if err != nil {
+		if timedOut(err) {
+			return nil, 0, errors.New("LADOT response body timed out")
+		}
+		return nil, 0, errors.New("LADOT response body read failed")
+	}
+	if len(body) > maxBody {
+		return nil, 0, errors.New("LADOT response exceeds size limit")
 	}
 	return body, 0, nil
+}
+
+// transportError exposes the failure stage without logging the URL, raw
+// connection errors, certificate contents, or proxy addresses.
+func transportError(err error, inTLS bool) error {
+	var dns *net.DNSError
+	var op *net.OpError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return errors.New("LADOT request canceled")
+	case errors.As(err, &dns):
+		if dns.Timeout() {
+			return errors.New("LADOT DNS resolution timed out")
+		}
+		return errors.New("LADOT DNS resolution failed")
+	case inTLS:
+		if timedOut(err) {
+			return errors.New("LADOT TLS handshake timed out")
+		}
+		return errors.New("LADOT TLS handshake or certificate verification failed")
+	case errors.As(err, &op) && op.Op == "dial":
+		if timedOut(err) {
+			return errors.New("LADOT TCP connection timed out")
+		}
+		return errors.New("LADOT TCP connection failed")
+	case timedOut(err):
+		return errors.New("LADOT HTTP request timed out")
+	default:
+		return errors.New("LADOT network request failed")
+	}
+}
+
+func timedOut(err error) bool {
+	var network net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &network) && network.Timeout())
 }
 
 func retryAfter(value string, now time.Time) time.Duration {
@@ -118,7 +166,10 @@ func (s Store) Poll(ctx context.Context, client *http.Client, inventory Inventor
 		return 0, errors.New("cannot retain LADOT poll in the approved archive")
 	}
 	if err = s.ApplyPoll(ctx, inventory, raw, at); err != nil {
-		return 0, errors.New("LADOT poll did not pass staging or commit")
+		if errors.Is(err, errInvalidPoll) {
+			return 0, errors.New("LADOT response failed snapshot validation")
+		}
+		return 0, errors.New("LADOT database import failed")
 	}
 	return 0, nil
 }

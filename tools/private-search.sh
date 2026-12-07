@@ -14,8 +14,49 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 # Build the private command independently of the operational API.
 umask 077
 project="curbos-private-search-$(openssl rand -hex 8)"
-export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-export CURBOS_SEARCH_PASSWORD="$(openssl rand -hex 24)"
+workspace=${CURBOS_PRIVATE_WORKSPACE_DIR:-}
+if [[ -n "$workspace" ]]; then
+  [[ -n "${CURBOS_PRIVATE_METER_INVENTORY:-}" ]]
+  docker_host=${DOCKER_HOST:-}
+  if [[ -n "${DOCKER_CONTEXT:-}" || -z "$docker_host" ]]; then
+    docker_host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+  fi
+  [[ "$docker_host" == unix://* ]]
+  if [[ ! -e "$workspace" ]]; then mkdir -m 700 -- "$workspace"; fi
+  [[ ! -L "$workspace" && -d "$workspace" && -O "$workspace" && "$(stat -c '%a' "$workspace")" == 700 ]]
+  workspace=$(realpath -e -- "$workspace")
+  if git -C "$workspace" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Keep the persistent private workspace outside Git.\n' >&2
+    exit 1
+  fi
+  [[ ! -L "$workspace" && ! -L "$workspace/launcher.lock" ]]
+  exec {workspace_lock}>>"$workspace/launcher.lock"
+  if ! flock -n "$workspace_lock"; then
+    printf 'This private workspace is already running.\n' >&2
+    exit 1
+  fi
+  identity="$workspace/database-identity"
+  if [[ ! -e "$identity" && ! -L "$identity" ]]; then
+    identity_tmp=$(mktemp "$workspace/.identity.XXXXXXXX")
+    printf '%s\n' "$project" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" >"$identity_tmp"
+    mv -- "$identity_tmp" "$identity"
+  fi
+  [[ ! -L "$identity" && -f "$identity" && -O "$identity" && "$(stat -c '%a' "$identity")" == 600 ]]
+  mapfile -t db_identity < "$identity"
+  [[ "${#db_identity[@]}" == 4 && "${db_identity[0]}" =~ ^curbos-private-search-[0-9a-f]{16}$ &&
+     "${db_identity[1]}" =~ ^[0-9a-f]{48}$ && "${db_identity[2]}" =~ ^[0-9a-f]{48}$ &&
+     "${db_identity[3]}" =~ ^[0-9a-f]{48}$ ]]
+  project=${db_identity[0]}
+  export POSTGRES_PASSWORD="${db_identity[1]}" CURBOS_SEARCH_PASSWORD="${db_identity[2]}"
+  export CURBOS_METER_WRITER_PASSWORD="${db_identity[3]}"
+  unset db_identity
+else
+  export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+  export CURBOS_SEARCH_PASSWORD="$(openssl rand -hex 24)"
+  if [[ -n "${CURBOS_PRIVATE_METER_INVENTORY:-}" ]]; then
+    export CURBOS_METER_WRITER_PASSWORD="$(openssl rand -hex 24)"
+  fi
+fi
 export CURBOS_DB_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 unset COMPOSE_ENV_FILES PGSERVICE PGSERVICEFILE PGOPTIONS
 compose=(docker compose -f compose.yaml --project-name "$project")
@@ -55,7 +96,6 @@ if [[ -n "${CURBOS_PRIVATE_METER_INVENTORY:-}" ]]; then
     printf 'Keep the meter source archive outside Git.\n' >&2
     exit 1
   fi
-  export CURBOS_METER_WRITER_PASSWORD="$(openssl rand -hex 24)"
   export CURBOS_METER_FRESH_SECONDS="${CURBOS_PRIVATE_METER_FRESH_SECONDS:-300}"
   [[ "$CURBOS_METER_FRESH_SECONDS" =~ ^[1-9][0-9]{0,2}$ &&
      "$CURBOS_METER_FRESH_SECONDS" -ge 60 && "$CURBOS_METER_FRESH_SECONDS" -le 900 ]]
@@ -70,7 +110,13 @@ cleanup() {
   for pid in "$frontend_pid" "$backend_pid" "$meter_pid"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
   done
-  if [[ "$started" == 1 ]]; then "${compose[@]}" down --volumes >&2; fi
+  if [[ "$started" == 1 ]]; then
+    if [[ -n "$workspace" ]]; then
+      "${compose[@]}" down >&2
+    else
+      "${compose[@]}" down --volumes >&2
+    fi
+  fi
   if [[ -f "$scratch/private-search" ]]; then unlink "$scratch/private-search"; fi
   if [[ -f "$scratch/private-meter-worker" ]]; then unlink "$scratch/private-meter-worker"; fi
   if [[ -S "$scratch/api.sock" ]]; then unlink "$scratch/api.sock"; fi
@@ -105,9 +151,9 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
     printf 'Local routing unavailable. Geographic search is available.\n' >&2
   fi
 fi
-# The newly generated project owns this database and volume. The runtime
-# login can stage temporary rows only. Existing private and operational
-# databases are never used by this launcher.
+# The isolated private project owns this database and volume. The runtime
+# login can stage temporary rows only. The ordinary operational database is
+# outside this Compose project.
 psql_private() {
   local env_args=(-e CURBOS_SEARCH_PASSWORD)
   if [[ -n "$meter_dir" ]]; then env_args+=(-e CURBOS_METER_WRITER_PASSWORD); fi
@@ -117,18 +163,20 @@ psql_private() {
 }
 psql_private -q -d curbos <<'SQL'
 \getenv search_password CURBOS_SEARCH_PASSWORD
-CREATE DATABASE curbos_private_search;
-CREATE ROLE curbos_search LOGIN PASSWORD :'search_password';
+SELECT 'CREATE DATABASE curbos_private_search'
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'curbos_private_search') \gexec
+SELECT format('CREATE ROLE curbos_search LOGIN PASSWORD %L', :'search_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'curbos_search') \gexec
 REVOKE CONNECT, TEMPORARY ON DATABASE curbos_private_search FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE curbos_private_search TO curbos_search;
 SQL
-awk '/-- \+goose Down/{exit} {print}' db/migrations/00001_enable_postgis.sql |
-  psql_private -q -d curbos_private_search
+psql_private -q -d curbos_private_search -c 'CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA public'
 if [[ -n "$meter_dir" ]]; then
   COMPOSE_PROJECT_NAME="$project" bash db/goose.sh private-meter-up
   psql_private -q -d curbos_private_search <<'SQL'
 \getenv meter_password CURBOS_METER_WRITER_PASSWORD
-CREATE ROLE curbos_meter_writer LOGIN PASSWORD :'meter_password';
+SELECT format('CREATE ROLE curbos_meter_writer LOGIN PASSWORD %L', :'meter_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'curbos_meter_writer') \gexec
 GRANT CONNECT, TEMPORARY ON DATABASE curbos_private_search TO curbos_meter_writer;
 GRANT USAGE ON SCHEMA meter_feed TO curbos_meter_writer, curbos_search;
 GRANT SELECT ON meter_feed.inventory, meter_feed.active_inventory, meter_feed.space, meter_feed.latest, meter_feed.provider_check TO curbos_search;
@@ -136,6 +184,16 @@ GRANT SELECT (inventory_sha256, joined_rows) ON meter_feed.poll TO curbos_search
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
 GRANT UPDATE ON meter_feed.active_inventory, meter_feed.latest, meter_feed.provider_check TO curbos_meter_writer;
 SQL
+  if [[ -n "$workspace" ]]; then
+    # A new worker must validate and activate the pinned inventory. Its first
+    # live check supplies provider status. Previously imported observations stay.
+    psql_private -q -d curbos_private_search <<'SQL'
+BEGIN;
+DELETE FROM meter_feed.provider_check;
+DELETE FROM meter_feed.active_inventory;
+COMMIT;
+SQL
+  fi
   env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD "$scratch/private-meter-worker" \
     -inventory-dir "$meter_dir" -inventory-sha256 "$CURBOS_PRIVATE_METER_SHA256" \
     -poll-interval "${CURBOS_PRIVATE_METER_POLL_INTERVAL:-60s}" &

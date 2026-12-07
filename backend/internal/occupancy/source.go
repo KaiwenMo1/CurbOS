@@ -157,6 +157,8 @@ type Observation struct {
 
 // The publisher explicitly documents UTC, though its calendar_date wire
 // strings omit a zone. Never infer a local timezone from the meter location.
+var errInvalidPoll = errors.New("incomplete or invalid occupancy poll")
+
 func parsePoll(raw []byte, retrievedAt time.Time) ([]Observation, int, error) {
 	var rows []struct {
 		ID    string `json:"spaceid"`
@@ -164,7 +166,7 @@ func parsePoll(raw []byte, retrievedAt time.Time) ([]Observation, int, error) {
 		State string `json:"occupancystate"`
 	}
 	if len(raw) == 0 || len(raw) > maxBody || json.Unmarshal(raw, &rows) != nil || rows == nil || len(rows) >= pageSize {
-		return nil, 0, errors.New("incomplete or invalid occupancy poll")
+		return nil, 0, errInvalidPoll
 	}
 	parsed := make([]Observation, 0, len(rows))
 	for _, r := range rows {
@@ -181,6 +183,9 @@ func parsePoll(raw []byte, retrievedAt time.Time) ([]Observation, int, error) {
 			r.State = "UNKNOWN"
 		}
 		parsed = append(parsed, Observation{r.ID, stamp, r.State})
+	}
+	if len(rows) > 0 && len(parsed) == 0 {
+		return nil, 0, errInvalidPoll
 	}
 	return parsed, len(rows), nil
 }

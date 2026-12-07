@@ -117,6 +117,7 @@ type Profile struct {
 	Source           string              `json:"source"`
 	At               time.Time           `json:"retrievedAt"`
 	LosAngeles       string              `json:"retrievedAtLosAngeles"`
+	NewestEvent      *time.Time          `json:"newestEventTime,omitempty"`
 	ResponseSHA256   string              `json:"responseSHA256"`
 	InventorySHA256  string              `json:"inventorySHA256"`
 	InventoryRows    int                 `json:"inventoryRows"`
@@ -220,7 +221,11 @@ func ProfileSample(inventory Inventory, current Sample, previous *Sample) (Profi
 		Rows: current.Rows, RejectedRows: current.RejectedRows, DuplicateIDs: current.DuplicateIDs,
 		Feed: newCoverage(previous, current), Neighborhoods: map[string]Coverage{}, CandidateCircles: map[string]Coverage{}}
 	out.Feed.Inventory = len(inventory.Spaces)
-	for id := range current.observations {
+	for id, row := range current.observations {
+		if out.NewestEvent == nil || row.Time.After(*out.NewestEvent) {
+			stamp := row.Time
+			out.NewestEvent = &stamp
+		}
 		recordCoverage(&out.Feed, id, current, previous)
 	}
 	for _, meter := range inventory.Spaces {

@@ -94,7 +94,7 @@ const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
   cwd: root, stdio: ['ignore', 'pipe', 'inherit'], env: {
     ...process.env, CURBOS_OSRM_GRAPHS_DIR: '', CURBOS_OSRM_GRAPH_ID: graph,
     CURBOS_OSRM_CAR_ORIGIN: car.origin, CURBOS_OSRM_FOOT_ORIGIN: foot.origin,
-    CURBOS_PRIVATE_METER_INVENTORY: '', CURBOS_PRIVATE_METER_SHA256: '',
+    CURBOS_PRIVATE_METER_INVENTORY: '', CURBOS_PRIVATE_METER_SHA256: '', CURBOS_PRIVATE_WORKSPACE_DIR: '',
     CURBOS_PRIVATE_MAP_DIR: '', CURBOS_PRIVATE_BASEMAP: '', CURBOS_GEOCODER_ORIGIN: `http://127.0.0.1:${places.address().port}`,
   },
 })

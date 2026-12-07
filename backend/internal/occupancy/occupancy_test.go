@@ -2,9 +2,12 @@ package occupancy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"strings"
 	"testing"
@@ -40,6 +43,38 @@ func TestPollResponseAndBackoff(t *testing.T) {
 	}
 }
 
+func TestFetchSanitizesTransportFailures(t *testing.T) {
+	const private = "unprintable-test-marker"
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+		tls  bool
+	}{
+		{"dns", &net.DNSError{Err: private, Name: private}, "LADOT DNS resolution failed", false},
+		{"dns timeout", &net.DNSError{Err: private, IsTimeout: true}, "LADOT DNS resolution timed out", false},
+		{"tcp", &net.OpError{Op: "dial", Err: errors.New(private)}, "LADOT TCP connection failed", false},
+		{"tcp timeout", &net.OpError{Op: "dial", Err: context.DeadlineExceeded}, "LADOT TCP connection timed out", false},
+		{"tls", errors.New(private), "LADOT TLS handshake or certificate verification failed", true},
+		{"tls timeout", context.DeadlineExceeded, "LADOT TLS handshake timed out", true},
+		{"http timeout", context.DeadlineExceeded, "LADOT HTTP request timed out", false},
+		{"opaque", errors.New(private), "LADOT network request failed", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+				if tc.tls {
+					httptrace.ContextClientTrace(req.Context()).TLSHandshakeStart()
+				}
+				return nil, tc.err
+			})}
+			_, _, got := fetch(t.Context(), client, private)
+			if got == nil || got.Error() != tc.want {
+				t.Fatalf("got %v, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestUTCStatusAndRetainedPoll(t *testing.T) {
 	body := []byte(`[
 		{"spaceid":"V","eventtime":"2026-12-07T04:45:31.123","occupancystate":"VACANT"},
@@ -56,6 +91,9 @@ func TestUTCStatusAndRetainedPoll(t *testing.T) {
 	}
 	if _, _, err := parsePoll([]byte("null"), now); err == nil {
 		t.Fatal("null is not a snapshot")
+	}
+	if _, _, err := parsePoll([]byte(`[{"spaceid":"bad clock","eventtime":"invalid"}]`), now); !errors.Is(err, errInvalidPoll) {
+		t.Fatal("snapshot with only invalid rows was accepted")
 	}
 	dir := t.TempDir()
 	for range 2 {
