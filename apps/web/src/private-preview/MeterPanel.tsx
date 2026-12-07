@@ -1,5 +1,6 @@
 import { RouteDetails } from './RouteDetails'
-import type { Meter, MeterView } from './meterClient'
+import { localTime } from './losAngelesTime'
+import type { Meter, MeterSnapshot } from './meterClient'
 import type { CandidateRouting } from './searchClient'
 
 const labels: Record<Meter['status'], string> = {
@@ -11,23 +12,29 @@ const labels: Record<Meter['status'], string> = {
 }
 
 function timestamp(value?: string) {
-  return value ? new Date(value).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'Unknown'
+  return value ? <time dateTime={value} title={new Date(value).toISOString()}>{localTime(value)}</time> : 'Unknown'
 }
 
-export function MeterPanel({ meter, view, routing, canRoute, pending, close }: {
+export function MeterStatus({ status }: { status: Meter['status'] }) {
+  return <span className={'meter-state meter-state--' + status.toLowerCase()}>{labels[status]}</span>
+}
+
+export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, close }: {
   meter: Meter
-  view: MeterView
+  view: MeterSnapshot
   routing?: CandidateRouting
+  estimate?: CandidateRouting
   canRoute: boolean
   pending: boolean
   close(): void
 }) {
+  const details = routing ?? estimate
   return <section className="meter-detail" aria-label="Selected meter">
     <header>
       <div><p>{meter.blockface || 'Metered space'}</p><h2>Space {meter.id}</h2></div>
       <button type="button" className="search-secondary" onClick={close}>Close</button>
     </header>
-    <p className={'meter-state meter-state--' + meter.status.toLowerCase()}>{labels[meter.status]}</p>
+    <p><MeterStatus status={meter.status} /></p>
     <dl>
       <dt>Observed</dt><dd>{timestamp(meter.observedAt)}</dd>
       <dt>Freshness limit</dt><dd>{Math.round(view.freshSeconds / 60 * 10) / 10} min</dd>
@@ -36,7 +43,8 @@ export function MeterPanel({ meter, view, routing, canRoute, pending, close }: {
       <dt>Legal eligibility</dt><dd>UNKNOWN</dd>
     </dl>
     <p>Sensor observations describe this SpaceID. Check posted rules and current availability on arrival.</p>
-    {routing ? <RouteDetails estimate={routing} path={routing} waiting={false} failed={false} anchorLabel="Source-reported meter point" /> :
+    {details ? <RouteDetails estimate={details} path={routing} waiting={canRoute && pending}
+      failed={canRoute && !pending && !routing} anchorLabel="Source-reported meter point" /> :
       canRoute ? <p role="status">{pending ? 'Loading selected meter routes…' : 'Meter routes unavailable.'}</p> :
         <p>Run a destination search to compare routes to this space.</p>}
     <details>

@@ -29,7 +29,7 @@ CREATE DATABASE curbos_private_search;
 CREATE ROLE curbos_search LOGIN PASSWORD :'reader';
 CREATE ROLE curbos_meter_writer LOGIN PASSWORD :'writer';
 REVOKE CONNECT,TEMPORARY ON DATABASE curbos_private_search FROM PUBLIC;
-GRANT CONNECT ON DATABASE curbos_private_search TO curbos_search;
+GRANT CONNECT,TEMPORARY ON DATABASE curbos_private_search TO curbos_search;
 GRANT CONNECT,TEMPORARY ON DATABASE curbos_private_search TO curbos_meter_writer;
 SQL
 awk '/-- \+goose Down/{exit} {print}' db/migrations/00001_enable_postgis.sql | sql -q -d curbos_private_search
@@ -42,4 +42,4 @@ GRANT SELECT (inventory_sha256, joined_rows) ON meter_feed.poll TO curbos_search
 GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
 GRANT UPDATE ON meter_feed.active_inventory,meter_feed.latest TO curbos_meter_writer;
 SQL
-(cd backend && go test -race -count=1 -v ./internal/occupancy)
+(cd backend && go test -race -count=1 -v ./internal/occupancy && go test -race -count=1 -v ./internal/parkingsearch)

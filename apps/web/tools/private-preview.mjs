@@ -57,12 +57,13 @@ const headers = {
   'X-Content-Type-Options': 'nosniff',
 }
 function privatePost(request) {
+  const limit = request.url === '/private/meters' ? 4096 : 768
   return request.method === 'POST' &&
     request.headers['x-curbos-private-search'] === '1' &&
     request.headers.origin === `http://${address}` &&
     request.headers['content-type'] === 'application/json' &&
-    /^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') &&
-    Number(request.headers['content-length']) <= 768
+    /^[1-9]\d{0,3}$/.test(request.headers['content-length'] ?? '') &&
+    Number(request.headers['content-length']) <= limit
 }
 
 const server = createServer(async (request, response) => {

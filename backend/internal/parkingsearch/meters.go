@@ -21,17 +21,43 @@ func (e *Engine) EnableMeters(freshSeconds int) error {
 
 func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Bounds []float64 `json:"bounds"`
+		Bounds          []float64 `json:"bounds"`
+		InventorySHA256 string    `json:"inventorySHA256"`
+		SpaceIDs        []string  `json:"spaceIds"`
+		Destination     *Point    `json:"destination"`
+		Radius          int       `json:"radiusMeters"`
 	}
 	if r.Header.Get("Content-Type") != "application/json" ||
-		decodeJSON(http.MaxBytesReader(w, r.Body, 256), &input) != nil || len(input.Bounds) != 4 ||
-		!occupancy.Bounds(input.Bounds).Valid() {
+		decodeJSON(http.MaxBytesReader(w, r.Body, 4096), &input) != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_METER_VIEW"})
 		return
 	}
 	ctx, done := context.WithTimeout(r.Context(), 3*time.Second)
 	defer done()
-	result, err := (occupancy.Store{Pool: e.pool}).View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
+	store := occupancy.Store{Pool: e.pool}
+	var result occupancy.View
+	var err error
+	switch {
+	case len(input.Bounds) == 4 && input.InventorySHA256 == "" && len(input.SpaceIDs) == 0 &&
+		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid():
+		result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
+	case len(input.Bounds) == 0 && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) > 0 && len(input.SpaceIDs) <= e.options.Cap &&
+		input.Destination != nil && input.Destination.valid() && input.Radius >= 1 && input.Radius <= max(e.options.Home.Maximum, e.options.Out.Maximum):
+		for _, id := range input.SpaceIDs {
+			if len(id) == 0 || len(id) > 32 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_METER_VIEW"})
+				return
+			}
+		}
+		result, err = store.Observe(ctx, e.meterFreshSeconds, input.InventorySHA256, input.SpaceIDs, occupancy.Point(*input.Destination), input.Radius)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_METER_VIEW"})
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) && input.InventorySHA256 != "" {
+		writeJSON(w, http.StatusConflict, map[string]string{"code": "METER_INVENTORY_CHANGED"})
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "METER_VIEW_UNAVAILABLE"})
 		return
@@ -69,12 +95,17 @@ func (e *Engine) meterRoutes(router routing.Router, w http.ResponseWriter, r *ht
 	case err != nil:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "METER_VIEW_UNAVAILABLE"})
 	default:
+		if input.DepartureAt == nil {
+			now := time.Now().UTC()
+			input.DepartureAt = &now
+		}
 		routes := pathsToAnchor(ctx, router, input.Request, routing.Point(out.Meters[0].Point))
 		writeJSON(w, http.StatusOK, struct {
 			SpaceID         string           `json:"spaceId"`
 			InventorySHA256 string           `json:"inventorySHA256"`
 			RoutingGraphID  string           `json:"routingGraphId"`
+			DepartureAt     time.Time        `json:"departureAt"`
 			Routing         CandidateRouting `json:"routing"`
-		}{input.SpaceID, out.InventorySHA256, router.GraphID(), routes})
+		}{input.SpaceID, out.InventorySHA256, router.GraphID(), input.DepartureAt.UTC(), routes})
 	}
 }

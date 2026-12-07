@@ -1,0 +1,142 @@
+package parkingsearch
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/KaiwenMo1/CurbOS/backend/internal/occupancy"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestMeterAndCurbDestinationSearch(t *testing.T) {
+	if os.Getenv("CURBOS_TEST_METER_STORE") != "1" {
+		t.Skip("run with make meter-test")
+	}
+	ctx := t.Context()
+	config := func(user, password string) *pgxpool.Config {
+		cfg, err := pgxpool.ParseConfig("host=127.0.0.1 sslmode=disable dbname=curbos_private_search user=" + user + " port=" + os.Getenv("CURBOS_SEARCH_PORT"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.ConnConfig.Password = os.Getenv(password)
+		return cfg
+	}
+	writer, err := pgxpool.NewWithConfig(ctx, config("curbos_meter_writer", "CURBOS_METER_WRITER_PASSWORD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	store := occupancy.Store{Pool: writer}
+	pin := strings.Repeat("d", 64)
+	now := time.Now().UTC()
+	inventory := occupancy.Inventory{Digest: pin,
+		Manifest: occupancy.Manifest{Kind: "SYNTHETIC", Version: 1, RetrievedAt: now, SourceAsOf: now},
+		Spaces: []occupancy.Space{
+			{ID: "mixed", Point: occupancy.Point{0, 0}},
+			{ID: "vacant", Point: occupancy.Point{1, 1}},
+			{ID: "occupied", Point: occupancy.Point{1, 1.0001}},
+			{ID: "stale", Point: occupancy.Point{1, 1.0002}},
+			{ID: "unseen", Point: occupancy.Point{1, 1.0003}},
+		},
+	}
+	if err := store.ActivateInventory(ctx, inventory); err != nil {
+		t.Fatal(err)
+	}
+	poll := fmt.Sprintf(`[{"spaceid":"vacant","occupancystate":"VACANT","eventtime":%q},
+		{"spaceid":"occupied","occupancystate":"OCCUPIED","eventtime":%q},
+		{"spaceid":"stale","occupancystate":"VACANT","eventtime":%q}]`,
+		now.Format("2006-01-02T15:04:05"), now.Format("2006-01-02T15:04:05"), now.Add(-time.Hour).Format("2006-01-02T15:04:05"))
+	if err := store.ApplyPoll(ctx, inventory, []byte(poll), now); err != nil {
+		t.Fatal(err)
+	}
+	engine, err := Open(ctx, config("curbos_search", "CURBOS_SEARCH_PASSWORD"), sample(), strings.Repeat("a", 64), Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	if err := engine.EnableMeters(300); err != nil {
+		t.Fatal(err)
+	}
+	handler := engine.Handler(fixtureRouting{})
+	post := func(path string, input any, status int, result any) {
+		t.Helper()
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("%s returned %d with %s", path, rec.Code, rec.Body)
+		}
+		if result != nil {
+			if err := json.Unmarshal(rec.Body.Bytes(), result); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	input := Request{Destination: &Point{1, 1}, Journey: "home"}
+	var first, second Result
+	post("/private/search", input, 200, &first)
+	post("/private/search", input, 200, &second)
+	if first.DepartureAt.Before(now) || !second.DepartureAt.After(first.DepartureAt) || first.StayMinutes != nil ||
+		first.Nearby != (SourceCounts{MeterSpaces: 4}) || first.MeterSnapshot.InventorySHA256 != pin ||
+		first.MeterCounts.Vacant != 1 || first.MeterCounts.Occupied != 1 || first.MeterCounts.ExpiresAt == nil ||
+		len(first.Candidates) != 4 {
+		t.Fatalf("unexpected meter-only result: %+v", first)
+	}
+	expected := map[string]string{"vacant": "VACANT", "occupied": "OCCUPIED", "stale": "STALE", "unseen": "NO_COVERAGE"}
+	for _, c := range first.Candidates {
+		if c.Kind != meterSpace || c.Zone != nil || c.Meter == nil || c.ID != "meter:"+c.Meter.ID ||
+			c.Occupancy != expected[c.Meter.ID] || c.Routing.EstimatedParkingAt == nil ||
+			!c.Routing.EstimatedParkingAt.Equal(first.DepartureAt) || c.Routing.EstimatedParkingEnd != nil ||
+			c.LegalEligibility != "UNKNOWN" {
+			t.Fatalf("invalid meter projection: %+v", c)
+		}
+	}
+	var refreshed occupancy.View
+	watch := map[string]any{"inventorySHA256": pin, "spaceIds": []string{"vacant"}, "destination": input.Destination, "radiusMeters": 600}
+	post("/private/meters", watch, 200, &refreshed)
+	if len(refreshed.Meters) != 1 || refreshed.Meters[0].ID != "vacant" || refreshed.Nearby.Total != 4 {
+		t.Fatalf("pinned refresh mixed the viewport and result area: %+v", refreshed)
+	}
+	watch["inventorySHA256"] = strings.Repeat("e", 64)
+	post("/private/meters", watch, 409, nil)
+	stay := 42
+	explicit := now.Add(3 * time.Hour).Truncate(time.Second)
+	input = Request{Destination: &Point{0, 0}, Journey: "home", Origin: &Point{.01, 0}, DepartureAt: &explicit, StayMinutes: &stay}
+	var mixed Result
+	post("/private/search", input, 200, &mixed)
+	if mixed.Nearby != (SourceCounts{MeterSpaces: 1, CurbSegments: 3}) || !mixed.DepartureAt.Equal(explicit) ||
+		mixed.StayMinutes == nil || *mixed.StayMinutes != stay || len(mixed.Candidates) != 4 {
+		t.Fatalf("unexpected mixed search: %+v", mixed)
+	}
+	route := struct {
+		Request
+		SpaceID         string `json:"spaceId"`
+		InventorySHA256 string `json:"inventorySHA256"`
+		RoutingGraphID  string `json:"routingGraphId"`
+	}{input, "mixed", pin, "synthetic"}
+	var selected struct {
+		SpaceID     string
+		DepartureAt time.Time
+		Routing     CandidateRouting
+	}
+	post("/private/meter-route", route, 200, &selected)
+	if selected.SpaceID != "mixed" || !selected.DepartureAt.Equal(explicit) ||
+		selected.Routing.EstimatedParkingAt == nil || !selected.Routing.EstimatedParkingAt.Equal(explicit.Add(90500*time.Millisecond)) ||
+		selected.Routing.EstimatedParkingEnd == nil || !selected.Routing.EstimatedParkingEnd.Equal(explicit.Add(90500*time.Millisecond+42*time.Minute)) {
+		t.Fatalf("unexpected selected meter route: %+v", selected)
+	}
+	route.InventorySHA256 = strings.Repeat("e", 64)
+	post("/private/meter-route", route, 404, nil)
+}

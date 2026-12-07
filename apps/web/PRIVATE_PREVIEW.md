@@ -70,7 +70,9 @@ A system `osmium` or an isolated executable provided via `CURBOS_OSMIUM` works. 
 
 If Docker reassigns a routing port after a container restart, the affected leg stays `UNKNOWN`. Stop and relaunch the private workspace to discover the new ports. The retained graph files can be reused.
 
-Pick or enter a destination and optional origin. The **Departure from origin** input is explicitly UTC. Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic point-to-line distance, the along-line midpoint anchor, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Estimated parking starts at departure plus driving time, and the supplied stay begins then. Walking is separate. Physical curb access and legal eligibility remain unverified.
+Pick or enter a destination and optional origin. **Leave now** uses the backend time for each new search. Optional **Scheduled time (Los Angeles)** uses the Los Angeles clock, offers both occurrences during a fall-back hour, and requires a valid time during the spring clock change. The response pins the UTC instant through route selection and ranking. **Any duration** leaves the requested stay and end unspecified. With an origin, estimated parking starts at departure plus the modeled drive. Without an origin, the requested time is the intended curb arrival. A specific stay sets the estimated end where arrival is known.
+
+Table estimates are bounded to 16 candidates per request, 35 m snapping and a per-profile deadline. Driving runs from origin to candidate. Walking runs from candidate to the final destination. Select a candidate to fetch full route lines. The UI keeps geographic distance, the source point or along-line midpoint, each snapped position and its displacement separate. A failed leg remains `UNKNOWN`. Successful legs are static graph estimates. Physical curb access and legal eligibility remain unverified.
 
 ## Downtown basemap and address search
 
@@ -113,16 +115,16 @@ The workspace reports local autocomplete failure and keeps point picking and man
 
 ## Compare nearby curb segments
 
-Choose **Rank candidates** in the private planner. A changed sort reruns the same bounded search and clears the previous selection. After choosing a result, the planner draws the pinned routes and shows the selected candidate's evidence. Search and ranking cover the retrieved candidates within the configured radius and result cap. The cards show their geographic distance to the source line, static route metrics, and estimated curb arrival and parking end when the inputs support them.
+Choose **Rank candidates** in the private planner. A changed sort reruns the bounded search at the pinned trip time and clears the previous selection. After choosing a result, the planner draws the pinned routes and shows the selected candidate's evidence. The cards show geographic distance to the source point or line, static route metrics, and curb arrival context and parking end when the inputs support them.
 
 | Sort | Ordering within each evidence group |
 | --- | --- |
 | Balanced | Lower weighted minutes first. Going Home defaults to 30% driving and 70% walking. Going Out defaults to 50% each. Apply the weights to the driving and walking durations in minutes. |
 | Shortest walk | Shorter route distance on the walking profile first. |
 | Fastest drive | Shorter duration on the driving profile first. |
-| Nearest geographically | Shorter PostGIS distance from destination to original source line first. This works without OSRM. |
+| Nearest geographically | Shorter PostGIS distance from destination to the original line or meter point first. This works without OSRM. |
 
-With no origin, Balanced and Fastest drive use walking duration and indicate the change. Shortest walk and Nearest geographically keep their stated criteria. Missing metrics needed by the selected criterion leave a candidate in **Incomplete ranking** within its original evidence group. Scored ties and the incomplete list use Zone ID order. All real results retain unknown legal eligibility. The default weights are provisional product choices.
+With no origin, Balanced and Fastest drive use walking duration and indicate the change. Shortest walk and Nearest geographically keep their stated criteria. Missing metrics needed by the selected criterion leave a candidate unranked within its original evidence group. Scored ties use the source-qualified identifier. The UI promotes freshly reported vacancies within each compatible evidence group. All real results retain unknown legal eligibility. The default weights are provisional product choices.
 
 Use the same loopback launch commands above. An operator can tune Balanced by appending `-home-drive-weight` and `-out-drive-weight` values from 1 to 99 after the corpus and SHA-256. Walking gets the remaining percentage.
 
@@ -183,8 +185,10 @@ Open the exact printed IPv4 loopback URL. The server worker polls the fixed LADO
 
 Fresh observed vacancy is green and fresh observed occupancy is red. Aged observations, unknown status and absence of observed coverage are gray and have distinct detail labels. Initially points are unknown until the feed has registered a usable join. A missing observation after that means no matching observation was recorded by this session. The API evaluates freshness at query time, and the browser expires its retained snapshot even if a later refresh fails. State is time-stamped recent evidence about one reported meter space. Actual availability and legal eligibility at arrival remain unknown.
 
-Only selected meter points get OSRM route geometry. The original coordinates remain visible with source attribution. On a failed snap, the corresponding route leg is unknown. Full CDS search retains bounded results, and the source-line overview displays at most 200 lines. Meter viewport retrieval is independent of CDS candidate search.
+Destination search applies the same adaptive radius to the authorized LADOT meter points and CDS curb lines. Source counts describe nearby inventory and segments separately. Their physical overlap is unknown. The default shortlist is capped at 50, shares capacity when both sources match, and gives unused capacity to the other source. Fresh vacancies are preferred for meter selection into that shortlist. Select a meter from the results or map for route geometry. The route uses the selected SpaceID, inventory digest, graph identity and search time.
+
+**All parking locations** includes stale, unknown and occupied locations. **Recently reported vacant** shows only shortlisted meters whose reported vacancy remains fresh. Refreshes keep map and list badges aligned and update the full-radius occupancy totals. The totals fall back to current shortlist counts if an aggregate can no longer be trusted. A new search can pick up vacancies outside the pinned shortlist. The viewport loads meter points independently, and the source-line overview displays at most 200 lines.
 
 Stop the workspace with Ctrl+C to remove its disposable database and routing containers. New sessions start with an empty latest-state projection. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
 
-`make meter-test` uses a disposable private database and no live API. It exercises pinning, deduplication, out-of-order handling, conflicting reports, freshness and privileges. `make e2e-test` keeps the ordinary production-shaped browser path and private search regression coverage.
+`make meter-test` uses a disposable private database and no live API. It exercises pinning, mixed and meter-only radius search, departure defaults, selected routes, deduplication, out-of-order handling, conflicting reports, freshness and privileges. `make e2e-test` keeps the ordinary production-shaped browser path and private search regression coverage.

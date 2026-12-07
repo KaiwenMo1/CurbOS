@@ -1,4 +1,5 @@
 import type { CandidateRouting, RoutingLeg } from './searchClient'
+import { localTime } from './losAngelesTime'
 
 function travelDuration(seconds: number) {
   return seconds === 0 ? '0 min' : `${Math.ceil(seconds / 60)} min`
@@ -15,7 +16,7 @@ export function CandidateTravelSummary({ routing }: { routing?: CandidateRouting
     <span>Drive <strong>{travelEstimate(drive) ?? 'UNKNOWN'}</strong></span>
     <span>Walk <strong>{travelEstimate(walk) ?? 'UNKNOWN'}</strong></span>
     {(routing?.estimatedParkingAt || routing?.estimatedParkingEnd) && <span className="candidate-stay">
-      {routing.estimatedParkingAt && <>Arrive {time(routing.estimatedParkingAt)}</>}
+      {routing.estimatedParkingAt && <>{drive?.reason === 'ORIGIN_REQUIRED' ? 'Intended arrival' : 'Estimated arrival'} {time(routing.estimatedParkingAt)}</>}
       {routing.estimatedParkingEnd && <> · End {time(routing.estimatedParkingEnd)}</>}
     </span>}
   </span>
@@ -37,7 +38,7 @@ function explanation(reason?: string) {
 }
 
 function time(value?: string) {
-  return value ? new Date(value).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'UNKNOWN'
+  return value ? <time dateTime={value} title={new Date(value).toISOString()}>{localTime(value)}</time> : 'UNKNOWN'
 }
 
 function point(p: readonly [number, number]) {
@@ -81,8 +82,8 @@ export function RouteDetails({ estimate, path, waiting, failed, anchorLabel = "S
     <dl>
       <LegDetail leg={estimate.driving} drive />
       <LegDetail leg={estimate.walking} drive={false} />
-      <dt>Estimated curb arrival</dt><dd>{time(estimate.estimatedParkingAt)}</dd>
-      <dt>Planned parking ends</dt><dd>{time(estimate.estimatedParkingEnd)}</dd>
+      <dt>{estimate.driving.reason === 'ORIGIN_REQUIRED' ? 'Intended curb arrival' : 'Estimated curb arrival'}</dt><dd>{time(estimate.estimatedParkingAt)}</dd>
+      {estimate.estimatedParkingEnd && <><dt>Planned parking ends</dt><dd>{time(estimate.estimatedParkingEnd)}</dd></>}
     </dl>
     {path && <p>{path.driving.geometry ? 'Driving route drawn. ' : `Driving geometry UNKNOWN. ${explanation(path.driving.reason)} `}
       {path.walking.geometry ? 'Walking route drawn.' : `Walking geometry UNKNOWN. ${explanation(path.walking.reason)}`}</p>}

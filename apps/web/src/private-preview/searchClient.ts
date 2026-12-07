@@ -2,6 +2,7 @@ import type { MapPoint } from '../MapViewport'
 import type { Bounds, Zone } from '../discovery/client'
 import type { TripMode } from '../TripModePicker'
 import type { qaStates } from './bundle'
+import type { Meter, MeterCounts, MeterSnapshot } from './meterClient'
 
 type OverviewLine = {
   id: string
@@ -52,8 +53,8 @@ export type CandidateRank = {
   missing?: RankCriterion[]
 }
 
-export type Candidate = OverviewLine & {
-  rank: CandidateRank
+export type CurbCandidate = OverviewLine & {
+  kind: 'CURB_SEGMENT'
   street: string
   side: string
   roadReference: string | null
@@ -64,12 +65,16 @@ export type Candidate = OverviewLine & {
   reasons: string[]
   originalQA: string
   originalReasons: string[]
+}
+
+export type Candidate = (CurbCandidate | { id: string; kind: 'METER_SPACE'; meter: Meter }) & {
+  rank: CandidateRank
   distanceMeters: number
   group: 'POTENTIAL_DISCOVERY' | 'INCOMPLETE_DISCOVERY'
   legalEligibility: 'UNKNOWN'
   cost: 'UNKNOWN'
   vehicleFit: 'UNKNOWN'
-  occupancy: 'UNKNOWN'
+  occupancy: Meter['status']
   predictedArrivalAvailability: 'UNKNOWN'
   routing?: CandidateRouting
 }
@@ -82,9 +87,19 @@ export type SearchResult = {
   resultCap: number
   truncated: boolean
   stayMinutes?: number
+  departureAt: string
+  nearby: { meterSpaces: number; curbSegments: number }
+  meterSnapshot?: MeterSnapshot
+  meterCounts?: MeterCounts
   steps: { radiusMeters: number; matchCount: number }[]
   candidates: Candidate[]
   routingGraphId?: string
+}
+
+export class PrivateSearchError extends Error {
+  constructor(readonly status: number) {
+    super(status === 400 ? 'Check the destination, time, and duration.' : 'Private search is unavailable.')
+  }
 }
 
 export async function send<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
@@ -94,7 +109,7 @@ export async function send<T>(path: string, signal: AbortSignal, body?: unknown)
     ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }),
   })
   if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/json')) {
-    throw new Error(response.status === 400 ? 'Check the destination and stay duration.' : 'Private search is unavailable.')
+    throw new PrivateSearchError(response.status)
   }
   return response.json() as Promise<T>
 }
@@ -150,6 +165,7 @@ export type CandidatePath = {
   candidateId: string
   snapshotSHA256: string
   routingGraphId: string
+  departureAt: string
   routing: CandidateRouting
 }
 

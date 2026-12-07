@@ -33,7 +33,8 @@ func TestStaticTimingAndMissingLegIsolation(t *testing.T) {
 	}
 	stay := 30
 	req := Request{Destination: &Point{0, 0}, Origin: &Point{.002, 0}, DepartureAt: &start, StayMinutes: &stay}
-	candidate := Candidate{Zone: sample().Zones[0], LegalEligibility: "UNKNOWN"}
+	zone := sample().Zones[0]
+	candidate := Candidate{Zone: &zone, LegalEligibility: "UNKNOWN"}
 	out := Result{Candidates: []Candidate{candidate}}
 	enrich(t.Context(), fixtureRouting{}, req, &out)
 	got := out.Candidates[0]
@@ -45,7 +46,13 @@ func TestStaticTimingAndMissingLegIsolation(t *testing.T) {
 	}
 	req.Origin = nil
 	missing := selectedPaths(t.Context(), fixtureRouting{}, req, candidate)
-	if missing.EstimatedParkingAt != nil || missing.EstimatedParkingEnd != nil || missing.Driving.Reason != "ORIGIN_REQUIRED" {
-		t.Fatalf("missing driving input cannot support parking time: %+v", missing)
+	if missing.EstimatedParkingAt == nil || !missing.EstimatedParkingAt.Equal(start) || missing.EstimatedParkingEnd == nil ||
+		!missing.EstimatedParkingEnd.Equal(start.Add(30*time.Minute)) || missing.Driving.Reason != "ORIGIN_REQUIRED" {
+		t.Fatalf("missing origin should use the requested time as intended arrival: %+v", missing)
+	}
+	req.StayMinutes = nil
+	anyDuration := selectedPaths(t.Context(), fixtureRouting{}, req, candidate)
+	if anyDuration.EstimatedParkingAt == nil || anyDuration.EstimatedParkingEnd != nil {
+		t.Fatalf("an unspecified duration must leave the end unspecified: %+v", anyDuration)
 	}
 }

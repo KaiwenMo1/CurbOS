@@ -141,31 +141,121 @@ type Meter struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 }
 
+type Snapshot struct {
+	InventorySHA256  string    `json:"inventorySHA256"`
+	EvidenceKind     string    `json:"evidenceKind"`
+	InventoryAsOf    time.Time `json:"inventoryAsOf"`
+	AsOf             time.Time `json:"asOf"`
+	FreshSeconds     int       `json:"freshSeconds"`
+	observedCoverage bool
+}
+
 type View struct {
-	InventorySHA256 string    `json:"inventorySHA256"`
-	EvidenceKind    string    `json:"evidenceKind"`
-	InventoryAsOf   time.Time `json:"inventoryAsOf"`
-	AsOf            time.Time `json:"asOf"`
-	FreshSeconds    int       `json:"freshSeconds"`
-	Truncated       bool      `json:"truncated"`
-	ZoomIn          bool      `json:"zoomIn"`
-	Meters          []Meter   `json:"meters"`
+	Snapshot
+	Nearby    *NearbyCounts `json:"nearby,omitempty"`
+	Truncated bool          `json:"truncated"`
+	ZoomIn    bool          `json:"zoomIn"`
+	Meters    []Meter       `json:"meters"`
 }
 
 const viewLimit = 500
 
+func ReadSnapshot(ctx context.Context, tx pgx.Tx, freshSeconds int) (Snapshot, error) {
+	out := Snapshot{FreshSeconds: freshSeconds}
+	err := tx.QueryRow(ctx, `SELECT p.sha256,i.evidence_kind,i.source_as_of,transaction_timestamp(),
+		EXISTS (SELECT 1 FROM meter_feed.poll WHERE inventory_sha256=p.sha256 AND joined_rows>0)
+		FROM meter_feed.active_inventory p JOIN meter_feed.inventory i USING (sha256)`).
+		Scan(&out.InventorySHA256, &out.EvidenceKind, &out.InventoryAsOf, &out.AsOf, &out.observedCoverage)
+	return out, err
+}
+
+type NearbyMeter struct {
+	ID       string
+	Distance float64
+}
+
+type NearbyCounts struct {
+	Total     int        `json:"total"`
+	Vacant    int        `json:"vacant"`
+	Occupied  int        `json:"occupied"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// Nearby uses the same ellipsoidal distances as curb segments. The caller
+// supplies a snapshot from the same transaction.
+func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point, radius, cap int) ([]NearbyMeter, NearbyCounts, error) {
+	rows, err := tx.Query(ctx, `
+		WITH point AS (SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location),
+		matches AS (
+			SELECT s.space_id, public.ST_Distance(s.geom::public.geography,location) AS distance,o.observed_at,
+				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
+			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id) CROSS JOIN point
+			WHERE s.inventory_sha256=$3 AND public.ST_DWithin(s.geom::public.geography,location,$4)
+		)
+		SELECT space_id,distance,count(*) OVER(),count(*) FILTER (WHERE fresh='VACANT') OVER(),
+			count(*) FILTER (WHERE fresh='OCCUPIED') OVER(),
+			min(observed_at) FILTER (WHERE fresh IN ('VACANT','OCCUPIED')) OVER() FROM matches
+		ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,distance,space_id LIMIT $5`,
+		destination[0], destination[1], snapshot.InventorySHA256, radius, cap,
+		snapshot.AsOf.Add(-time.Duration(snapshot.FreshSeconds)*time.Second))
+	if err != nil {
+		return nil, NearbyCounts{}, err
+	}
+	var item NearbyMeter
+	var counts NearbyCounts
+	var oldestFresh *time.Time
+	hits := make([]NearbyMeter, 0, cap)
+	_, err = pgx.ForEachRow(rows, []any{&item.ID, &item.Distance, &counts.Total, &counts.Vacant, &counts.Occupied, &oldestFresh}, func() error {
+		hits = append(hits, item)
+		return nil
+	})
+	if oldestFresh != nil {
+		expires := oldestFresh.Add(time.Duration(snapshot.FreshSeconds) * time.Second)
+		counts.ExpiresAt = &expires
+	}
+	return hits, counts, err
+}
+
+func ReadMeters(ctx context.Context, tx pgx.Tx, snapshot Snapshot, ids []string) ([]Meter, error) {
+	return meterRows(ctx, tx, snapshot, `s.space_id=ANY($2::text[])`, ids)
+}
+
+// Observe reads a bounded, inventory-pinned selection independently of the map
+// viewport. Refreshing observations does not change the selected search rows.
+func (s Store) Observe(ctx context.Context, freshSeconds int, pin string, ids []string, destination Point, radius int) (View, error) {
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return View{}, err
+	}
+	defer tx.Rollback(ctx)
+	out := View{}
+	out.Snapshot, err = ReadSnapshot(ctx, tx, freshSeconds)
+	if err != nil {
+		return View{}, err
+	}
+	if out.InventorySHA256 != pin {
+		return View{}, pgx.ErrNoRows
+	}
+	out.Meters, err = ReadMeters(ctx, tx, out.Snapshot, ids)
+	if err != nil {
+		return View{}, err
+	}
+	_, counts, err := Nearby(ctx, tx, out.Snapshot, destination, radius, 1)
+	if err != nil {
+		return View{}, err
+	}
+	out.Nearby = &counts
+	return out, tx.Commit(ctx)
+}
+
 func (s Store) View(ctx context.Context, b Bounds, freshSeconds int, selected, pin string) (View, error) {
-	out := View{FreshSeconds: freshSeconds, Meters: []Meter{}}
+	out := View{Meters: []Meter{}}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return out, err
 	}
 	defer tx.Rollback(ctx)
-	var observedCoverage bool
-	err = tx.QueryRow(ctx, `SELECT p.sha256,i.evidence_kind,i.source_as_of,statement_timestamp(),
-		EXISTS (SELECT 1 FROM meter_feed.poll WHERE inventory_sha256=p.sha256 AND joined_rows>0)
-		FROM meter_feed.active_inventory p JOIN meter_feed.inventory i USING (sha256)`).
-		Scan(&out.InventorySHA256, &out.EvidenceKind, &out.InventoryAsOf, &out.AsOf, &observedCoverage)
+	out.Snapshot, err = ReadSnapshot(ctx, tx, freshSeconds)
 	if err != nil {
 		return out, err
 	}
@@ -176,48 +266,53 @@ func (s Store) View(ctx context.Context, b Bounds, freshSeconds int, selected, p
 		out.ZoomIn = true
 		return out, tx.Commit(ctx)
 	}
-	const columns = `SELECT s.space_id,public.ST_X(s.geom),public.ST_Y(s.geom),s.blockface,
-	   s.meter_type,s.rate_type,s.rate_range,s.time_limit,o.state,o.observed_at,o.ingested_at
-	   FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
-	   WHERE s.inventory_sha256=$1 AND `
-	var rows pgx.Rows
 	if selected != "" {
-		rows, err = tx.Query(ctx, columns+`s.space_id=$2`, out.InventorySHA256, selected)
+		out.Meters, err = ReadMeters(ctx, tx, out.Snapshot, []string{selected})
 	} else {
-		rows, err = tx.Query(ctx, columns+`s.geom && public.ST_MakeEnvelope($2,$3,$4,$5,4326)
+		out.Meters, err = meterRows(ctx, tx, out.Snapshot, `s.geom && public.ST_MakeEnvelope($2,$3,$4,$5,4326)
 		      ORDER BY s.geom <-> public.ST_SetSRID(public.ST_MakePoint(($2+$4)/2,($3+$5)/2),4326),s.space_id LIMIT $6`,
-			out.InventorySHA256, b[0], b[1], b[2], b[3], viewLimit+1)
+			b[0], b[1], b[2], b[3], viewLimit+1)
 	}
 	if err != nil {
-		return out, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var meter Meter
-		var reported *string
-		if err := rows.Scan(&meter.ID, &meter.Point[0], &meter.Point[1], &meter.Blockface, &meter.MeterType, &meter.RateType,
-			&meter.RateRange, &meter.TimeLimit, &reported, &meter.ObservedAt, &meter.IngestedAt); err != nil {
-			return out, err
-		}
-		meter.Status = "UNKNOWN"
-		if observedCoverage {
-			meter.Status = "NO_COVERAGE"
-		}
-		if reported != nil && meter.ObservedAt != nil {
-			meter.Reported = *reported
-			expires := meter.ObservedAt.Add(time.Duration(freshSeconds) * time.Second)
-			meter.ExpiresAt = &expires
-			meter.Status = meter.Reported
-			if !out.AsOf.Before(expires) {
-				meter.Status = "STALE"
-			}
-		}
-		out.Meters = append(out.Meters, meter)
-	}
-	if err := rows.Err(); err != nil {
 		return out, err
 	}
 	out.Truncated = len(out.Meters) > viewLimit
 	out.Meters = out.Meters[:min(viewLimit, len(out.Meters))]
 	return out, tx.Commit(ctx)
+}
+
+func meterRows(ctx context.Context, tx pgx.Tx, snapshot Snapshot, predicate string, args ...any) ([]Meter, error) {
+	const columns = `SELECT s.space_id,public.ST_X(s.geom),public.ST_Y(s.geom),s.blockface,
+	   s.meter_type,s.rate_type,s.rate_range,s.time_limit,o.state,o.observed_at,o.ingested_at
+	   FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
+	   WHERE s.inventory_sha256=$1 AND `
+	rows, err := tx.Query(ctx, columns+predicate, append([]any{snapshot.InventorySHA256}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	meters := []Meter{}
+	for rows.Next() {
+		var meter Meter
+		var reported *string
+		if err := rows.Scan(&meter.ID, &meter.Point[0], &meter.Point[1], &meter.Blockface, &meter.MeterType, &meter.RateType,
+			&meter.RateRange, &meter.TimeLimit, &reported, &meter.ObservedAt, &meter.IngestedAt); err != nil {
+			return nil, err
+		}
+		meter.Status = "UNKNOWN"
+		if snapshot.observedCoverage {
+			meter.Status = "NO_COVERAGE"
+		}
+		if reported != nil && meter.ObservedAt != nil {
+			meter.Reported = *reported
+			expires := meter.ObservedAt.Add(time.Duration(snapshot.FreshSeconds) * time.Second)
+			meter.ExpiresAt = &expires
+			meter.Status = meter.Reported
+			if !snapshot.AsOf.Before(expires) {
+				meter.Status = "STALE"
+			}
+		}
+		meters = append(meters, meter)
+	}
+	return meters, rows.Err()
 }

@@ -94,7 +94,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   useLayoutEffect(() => {
     const map = mapRef.current
     if (!map || status !== 'ready' || !showMeters) return
-    map.addSource(meterLayer, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+    map.addSource(meterLayer, { type: 'geojson', promoteId: 'space_id', data: { type: 'FeatureCollection', features: [] } })
     map.addLayer({
       id: meterLayer, source: meterLayer, type: 'circle',
       paint: {
@@ -119,8 +119,8 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     source.setData({
       type: 'FeatureCollection',
       features: meterPoints.map((meter) => ({
-        type: 'Feature', id: meter.id, geometry: { type: 'Point', coordinates: [...meter.point] },
-        properties: { status: meter.status, selected: meter.id === selectedMeter },
+        type: 'Feature', geometry: { type: 'Point', coordinates: [...meter.point] },
+        properties: { space_id: meter.id, status: meter.status, selected: meter.id === selectedMeter },
       })),
     })
   }, [status, meterPoints, selectedMeter])

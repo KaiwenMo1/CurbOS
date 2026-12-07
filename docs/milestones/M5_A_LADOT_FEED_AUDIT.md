@@ -33,3 +33,14 @@ The central LA crop `-118.475,34.011,-118.202,34.126` covers Downtown, Westwood 
 The full authorized CDS export carries all 22,794 source records. 10,879 conditional acceptances and 22 review-required Zones are searchable. The remaining 11,893 retain exclusion evidence. Those categories describe structural and geometry QA. Field confirmation and an exact geometric relationship to meter spaces remain unknown. The portable command is in the [private runbook](../../apps/web/PRIVATE_PREVIEW.md#live-ladot-meter-occupancy).
 
 D5 work identified public authority references and unverified inventory leads around four South Broadway subsections. Current sign and curb evidence for the exact side, scope, permit rules and temporary order coverage are still missing. No independent reviewer or real eligibility case is established. [LADOT sign guidance](https://ladotparking.org/operations-support/) · [Permit districts](https://ladotparking.org/permits/) · [Temporary closure review](https://ladot.lacity.gov/businesses/traffic-engineering-design-plans) · [M3 handoff](../context/ROADMAP.md#d5-field-review-before-real-legal-integration)
+
+## Destination search acceptance
+
+The December 7 follow-up in Draft PR #29 used the approved private inventory and live observation projection with the retained OSM assets. The **Going Home** search met its target at the initial 100 m radius at both destinations.
+
+| Destination and search time (UTC) | Nearby meter inventory | Nearby searchable CDS segments | Fresh vacant / occupied |
+| --- | ---: | ---: | ---: |
+| Weyburn Avenue and Gayley Avenue, 08:39:50 | 43 | 0 | 0 / 0 |
+| The Last Bookstore, 08:39:55 | 26 | 8 | 0 / 0 |
+
+Westwood kept all 43 shortlisted meter spaces in **All parking locations** and showed no results in **Recently reported vacant**. The 43 were stale, unknown or without observed coverage. The Westwood scheduled test used an intended departure of 09:15 Los Angeles time and a 42-minute stay. The selected meter route preserved the exact 17:15 UTC search instant, returned both graph legs, and calculated a 17:15:45 UTC curb arrival and 17:57:45 UTC parking end. A second meter selected by clicking its actual map marker returned the matching SpaceID and the same pinned trip time. The browser requested only the private loopback origin. Counts are snapshot-specific source records and carry no physical identity reconciliation or legal verification.

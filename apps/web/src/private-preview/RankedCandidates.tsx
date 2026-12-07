@@ -1,4 +1,5 @@
 import { CandidateTravelSummary } from './RouteDetails'
+import { MeterStatus } from './MeterPanel'
 import { rankModes, type Candidate, type CandidateRank, type RankPolicy } from './searchClient'
 
 const criterionLabels: Record<RankPolicy['criterion'], string> = {
@@ -43,11 +44,16 @@ export function RankedCandidates({ candidates, policy, selected, onSelect }: {
   ]
   return groups.map(({ key, title }) => {
     const group = candidates.filter((candidate) => candidate.group === key)
-    const ranked = group.filter(({ rank }) => rank.position !== undefined)
-    const incomplete = group.filter(({ rank }) => rank.position === undefined)
+    const vacant = group.filter(({ occupancy }) => occupancy === 'VACANT')
+    const ranked = group.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position !== undefined)
+    const incomplete = group.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position === undefined)
     if (!group.length) return null
     return <section className="candidate-group" key={key} aria-label={title}>
       <h3>{title}</h3>
+      {!!vacant.length && <>
+        <h4>Recently reported vacant</h4>
+        <CandidateList list={vacant} policy={policy} selected={selected} onSelect={onSelect} />
+      </>}
       {!!ranked.length && <CandidateList list={ranked} policy={policy} selected={selected} onSelect={onSelect} />}
       {!!incomplete.length && <>
         <h4>Incomplete ranking</h4>
@@ -67,9 +73,11 @@ function CandidateList({ list, policy, selected, onSelect }: {
     {list.map((candidate) => <li key={candidate.id}>
       <button type="button" className="candidate-card" aria-pressed={candidate.id === selected} onClick={() => onSelect(candidate.id)}>
         <span className="candidate-title">
-          <strong>{candidate.street}</strong>
-          <span>{Math.round(candidate.distanceMeters).toLocaleString()} m to source line</span>
+          <strong>{candidate.kind === 'METER_SPACE'
+            ? (candidate.meter.blockface || 'Metered space') + ' · ' + candidate.meter.id : candidate.street}</strong>
+          <span>{Math.round(candidate.distanceMeters).toLocaleString()} m to {candidate.kind === 'METER_SPACE' ? 'meter point' : 'source line'}</span>
         </span>
+        {candidate.kind === 'METER_SPACE' ? <MeterStatus status={candidate.occupancy} /> : <span>CDS curb segment</span>}
         <span className="candidate-order">{rankExplanation(candidate.rank, policy)}</span>
         <CandidateTravelSummary routing={candidate.routing} />
         <span className="candidate-legal">Legal eligibility {candidate.legalEligibility}</span>
