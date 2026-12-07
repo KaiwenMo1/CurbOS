@@ -41,7 +41,7 @@ func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	case len(input.Bounds) == 4 && input.InventorySHA256 == "" && len(input.SpaceIDs) == 0 &&
 		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid():
 		result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
-	case len(input.Bounds) == 0 && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) > 0 && len(input.SpaceIDs) <= e.options.Cap &&
+	case len(input.Bounds) == 0 && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) <= e.options.Cap &&
 		input.Destination != nil && input.Destination.valid() && input.Radius >= 1 && input.Radius <= max(e.options.Home.Maximum, e.options.Out.Maximum):
 		for _, id := range input.SpaceIDs {
 			if len(id) == 0 || len(id) > 32 {

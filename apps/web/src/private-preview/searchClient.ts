@@ -135,6 +135,7 @@ export type SearchInput = {
   destination: MapPoint
   journey: TripMode
   rankMode: RankMode
+  vacantOnly?: boolean
   stayMinutes?: number
   origin?: MapPoint
   departureAt?: string

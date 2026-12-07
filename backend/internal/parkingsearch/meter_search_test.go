@@ -44,15 +44,26 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 			{ID: "occupied", Point: occupancy.Point{1, 1.0001}},
 			{ID: "stale", Point: occupancy.Point{1, 1.0002}},
 			{ID: "unseen", Point: occupancy.Point{1, 1.0003}},
+			{ID: "near-occupied", Point: occupancy.Point{2, 2}},
+			{ID: "near-stale", Point: occupancy.Point{2, 2.0001}},
+			{ID: "far-vacant-1", Point: occupancy.Point{2, 2.0012}},
+			{ID: "far-vacant-2", Point: occupancy.Point{2, 2.0013}},
+			{ID: "far-vacant-3", Point: occupancy.Point{2, 2.0014}},
 		},
 	}
 	if err := store.ActivateInventory(ctx, inventory); err != nil {
 		t.Fatal(err)
 	}
-	poll := fmt.Sprintf(`[{"spaceid":"vacant","occupancystate":"VACANT","eventtime":%q},
-		{"spaceid":"occupied","occupancystate":"OCCUPIED","eventtime":%q},
-		{"spaceid":"stale","occupancystate":"VACANT","eventtime":%q}]`,
-		now.Format("2006-01-02T15:04:05"), now.Format("2006-01-02T15:04:05"), now.Add(-time.Hour).Format("2006-01-02T15:04:05"))
+	event := now.Format("2006-01-02T15:04:05")
+	stale := now.Add(-time.Hour).Format("2006-01-02T15:04:05")
+	poll := fmt.Sprintf(`[{"spaceid":"vacant","occupancystate":"VACANT","eventtime":%[1]q},
+		{"spaceid":"occupied","occupancystate":"OCCUPIED","eventtime":%[1]q},
+		{"spaceid":"stale","occupancystate":"VACANT","eventtime":%[2]q},
+		{"spaceid":"near-occupied","occupancystate":"OCCUPIED","eventtime":%[1]q},
+		{"spaceid":"near-stale","occupancystate":"VACANT","eventtime":%[2]q},
+		{"spaceid":"far-vacant-1","occupancystate":"VACANT","eventtime":%[1]q},
+		{"spaceid":"far-vacant-2","occupancystate":"VACANT","eventtime":%[1]q},
+		{"spaceid":"far-vacant-3","occupancystate":"VACANT","eventtime":%[1]q}]`, event, stale)
 	if err := store.ApplyPoll(ctx, inventory, []byte(poll), now); err != nil {
 		t.Fatal(err)
 	}
@@ -139,4 +150,55 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 	}
 	route.InventorySHA256 = strings.Repeat("e", 64)
 	post("/private/meter-route", route, 404, nil)
+
+	t.Run("vacancy search uses fresh reports for radius and result cap", func(t *testing.T) {
+		options := Defaults()
+		options.Target, options.Cap = 2, 2
+		capped, err := Open(ctx, config("curbos_search", "CURBOS_SEARCH_PASSWORD"), sample(), strings.Repeat("a", 64), options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer capped.Close()
+		if err := capped.EnableMeters(300); err != nil {
+			t.Fatal(err)
+		}
+		handler = capped.Handler(fixtureRouting{})
+		trip := Request{Destination: &Point{2, 2}, Journey: "home", DepartureAt: &explicit}
+		var all Result
+		post("/private/search", trip, 200, &all)
+		if len(all.Steps) != 1 || all.Steps[0] != (Step{100, 2}) || len(all.Candidates) != 2 ||
+			all.Candidates[0].Occupancy != "OCCUPIED" || all.Candidates[1].Occupancy != "STALE" {
+			t.Fatalf("all locations should stop at the nearby inventory: %+v", all)
+		}
+
+		trip.VacantOnly = true
+		var vacant Result
+		post("/private/search", trip, 200, &vacant)
+		if len(vacant.Steps) != 2 || vacant.Steps[0] != (Step{100, 0}) || vacant.Steps[1] != (Step{200, 3}) ||
+			vacant.Nearby.MeterSpaces != 5 || vacant.MeterCounts.Vacant != 3 || len(vacant.Candidates) != 2 ||
+			!vacant.Truncated || !vacant.DepartureAt.Equal(explicit) {
+			t.Fatalf("vacancy search should widen and include fresh reports up to its cap: %+v", vacant)
+		}
+		for i, candidate := range vacant.Candidates {
+			if candidate.ID != fmt.Sprintf("meter:far-vacant-%d", i+1) || candidate.Occupancy != "VACANT" ||
+				candidate.LegalEligibility != "UNKNOWN" || candidate.Routing == nil {
+				t.Fatalf("incorrect vacancy candidate: %+v", candidate)
+			}
+		}
+
+		var countsOnly occupancy.View
+		post("/private/meters", map[string]any{"inventorySHA256": pin, "spaceIds": []string{},
+			"destination": trip.Destination, "radiusMeters": 200}, 200, &countsOnly)
+		if countsOnly.Meters == nil || len(countsOnly.Meters) != 0 || countsOnly.Nearby.Vacant != 3 {
+			t.Fatalf("counts-only refresh should preserve radius totals: %+v", countsOnly)
+		}
+
+		trip.Destination = &Point{3, 3}
+		var empty Result
+		post("/private/search", trip, 200, &empty)
+		if empty.Candidates == nil || len(empty.Candidates) != 0 || empty.Truncated ||
+			empty.StopReason != "RADIUS_LIMIT" || empty.Steps[len(empty.Steps)-1] != (Step{600, 0}) {
+			t.Fatalf("vacancy search should return an empty list at the radius limit: %+v", empty)
+		}
+	})
 }

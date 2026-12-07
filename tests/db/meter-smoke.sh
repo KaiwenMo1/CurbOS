@@ -43,3 +43,19 @@ GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA meter_feed TO curbos_meter_writer;
 GRANT UPDATE ON meter_feed.active_inventory,meter_feed.latest,meter_feed.provider_check TO curbos_meter_writer;
 SQL
 (cd backend && go test -race -count=1 -v ./internal/occupancy && go test -race -count=1 -v ./internal/parkingsearch)
+
+# A container and network can be removed while the isolated volume retains the
+# evidence clocks and exact inventory joins. Final cleanup still drops the volume.
+fingerprint() {
+  sql -At -d curbos_private_search <<'SQL'
+SELECT md5((SELECT sha256 FROM meter_feed.active_inventory) ||
+  (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.inventory_sha256, p.sha256)::text FROM meter_feed.poll p) ||
+  (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.inventory_sha256, o.space_id)::text FROM meter_feed.latest o));
+SQL
+}
+before=$(fingerprint)
+[[ "$before" =~ ^[a-f0-9]{32}$ ]]
+"${compose[@]}" down
+"${compose[@]}" up -d --wait --wait-timeout 90 db
+[[ "$(fingerprint)" == "$before" ]]
+printf 'PASS private volume restart retains inventory, poll receipts and observation clocks\n'

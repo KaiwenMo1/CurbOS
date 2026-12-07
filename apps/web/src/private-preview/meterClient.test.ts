@@ -40,4 +40,22 @@ describe('private meter viewport', () => {
     await vi.advanceTimersByTimeAsync(20_000)
     expect(send).toHaveBeenCalledTimes(2)
   })
+
+  it('refreshes radius totals after a search returns no meter candidates', async () => {
+    const view: MeterView = {
+      inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
+      evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T00:00:00Z', freshSeconds: 300,
+      truncated: false, zoomIn: false, meters: [],
+      nearby: { total: 2, vacant: 0, occupied: 0 },
+    }
+    vi.mocked(send).mockResolvedValueOnce({ ...view, nearby: { total: 2, vacant: 1, occupied: 0 } })
+    const { result } = renderHook(() => useSearchedMeters({ view, started: 0, received: 0 },
+      { destination: [-118.25, 34.05], radiusMeters: 600 }))
+    await act(async () => {})
+    expect(send).toHaveBeenCalledWith('/private/meters', expect.any(AbortSignal), {
+      inventorySHA256: view.inventorySHA256, destination: [-118.25, 34.05], radiusMeters: 600, spaceIds: [],
+    })
+    expect(result.current.nearby?.vacant).toBe(1)
+    expect(result.current.meters).toEqual([])
+  })
 })

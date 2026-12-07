@@ -188,7 +188,9 @@ type NearbyCounts struct {
 }
 
 // Nearby uses the same ellipsoidal distances as curb segments. The caller
-// supplies a snapshot from the same transaction.
+// supplies a snapshot from the same transaction. Hits begin with fresh vacant
+// meters, then other meters, each ordered by distance and exact SpaceID. Counts
+// describe the full radius before the hit limit.
 func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point, radius, cap int) ([]NearbyMeter, NearbyCounts, error) {
 	rows, err := tx.Query(ctx, `
 		WITH point AS (SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location),
@@ -227,7 +229,7 @@ func ReadMeters(ctx context.Context, tx pgx.Tx, snapshot Snapshot, ids []string)
 }
 
 // Observe reads a bounded, inventory-pinned selection independently of the map
-// viewport. Refreshing observations does not change the selected search rows.
+// viewport. With no selection, it refreshes the radius counts only.
 func (s Store) Observe(ctx context.Context, freshSeconds int, pin string, ids []string, destination Point, radius int) (View, error) {
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
