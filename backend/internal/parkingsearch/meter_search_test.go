@@ -102,6 +102,8 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 	if first.DepartureAt.Before(now) || !second.DepartureAt.After(first.DepartureAt) || first.StayMinutes != nil ||
 		first.Nearby != (SourceCounts{MeterSpaces: 4}) || first.MeterSnapshot.InventorySHA256 != pin ||
 		first.MeterCounts.Vacant != 1 || first.MeterCounts.Occupied != 1 || first.MeterCounts.ExpiresAt == nil ||
+		first.MeterCounts.Stale != 1 || first.MeterCounts.Missing != 1 ||
+		first.MeterCounts.Reported != (occupancy.StateCounts{Vacant: 2, Occupied: 1}) ||
 		len(first.Candidates) != 4 {
 		t.Fatalf("unexpected meter-only result: %+v", first)
 	}
@@ -176,6 +178,7 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 		post("/private/search", trip, 200, &vacant)
 		if len(vacant.Steps) != 2 || vacant.Steps[0] != (Step{100, 0}) || vacant.Steps[1] != (Step{200, 3}) ||
 			vacant.Nearby.MeterSpaces != 5 || vacant.MeterCounts.Vacant != 3 || len(vacant.Candidates) != 2 ||
+			vacant.MeterCounts.Reported != (occupancy.StateCounts{Vacant: 4, Occupied: 1}) || vacant.MeterCounts.Stale != 1 ||
 			!vacant.Truncated || !vacant.DepartureAt.Equal(explicit) {
 			t.Fatalf("vacancy search should widen and include fresh reports up to its cap: %+v", vacant)
 		}
@@ -189,7 +192,8 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 		var countsOnly occupancy.View
 		post("/private/meters", map[string]any{"inventorySHA256": pin, "spaceIds": []string{},
 			"destination": trip.Destination, "radiusMeters": 200}, 200, &countsOnly)
-		if countsOnly.Meters == nil || len(countsOnly.Meters) != 0 || countsOnly.Nearby.Vacant != 3 {
+		if countsOnly.Meters == nil || len(countsOnly.Meters) != 0 || countsOnly.Nearby.Vacant != 3 ||
+			countsOnly.Nearby.Reported != (occupancy.StateCounts{Vacant: 4, Occupied: 1}) {
 			t.Fatalf("counts-only refresh should preserve radius totals: %+v", countsOnly)
 		}
 

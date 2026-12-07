@@ -21,6 +21,8 @@ describe('meter availability evidence', () => {
     expect(screen.queryByText('Fresh sensor-reported vacancy')).not.toBeInTheDocument()
     rerender(<MeterPanel meter={meter} view={view} lastReported canRoute={false} pending={false} close={() => {}} />)
     expect(screen.getByText('Last report: vacant')).toBeInTheDocument()
+    expect(screen.getByText('Age at last refresh')).toBeInTheDocument()
+    expect(screen.getByText('3 h 30 min')).toBeInTheDocument()
     expect(screen.getByText('Dec 6, 10:00 AM PST').closest('time')).toHaveAttribute('datetime', meter.observedAt)
     expect(screen.getByText('Predicted availability')).toBeInTheDocument()
   })

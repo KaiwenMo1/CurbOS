@@ -5,7 +5,7 @@
 | Area | Recovered limitation |
 | --- | --- |
 | Rights and reviewer records | [PARTIAL] Capture retains provenance and the readiness report can verify technical integrity. Exact distribution rights, attribution and independent, authorized judgments remain outstanding. A valid digest or supplied `APPROVED` reference establishes neither reviewer identity nor permission. |
-| Private regression and legal coverage | [PARTIAL] Synthetic replay is demonstrated. No recorded authorized real archive replay of the merged pipeline, approved geometric boundary, field curb placement, signed legal coverage or source-specific rules review was established. |
+| Private regression and legal coverage | [PARTIAL] Synthetic replay is demonstrated. The authorized small CDS pilot and one LADOT historical profile provide bounded technical evidence. A reviewed geometric boundary, field curb placement, signed legal coverage and source-specific rules review are still open. |
 | Source exceptions | [PARTIAL] Earlier CDS snapshot observations include missing Policy links, repeated vertices, absent side and road/Area evidence, and empty or unsupported Area geometry. Exact-basis replay and disposition of each relevant cohort remain open. |
 | Production operation | [UNKNOWN] Production verifier, reviewer and operator identities, custody, rights revocation/restore, production migration status and operational withdrawal drill are unassessed. |
 
@@ -14,12 +14,15 @@
 ## Engineering limits
 
 - [CONFIRMED] Readiness tests the M1 PostgreSQL baseline. Availability of M2 Discovery reads and the existence of parking evidence are distinct. [Readiness code](../../backend/internal/platform/postgres/readiness.go) · [Discovery read](../../backend/internal/discovery/model.go)
-- [PARTIAL] The positive live synthetic API and positive MapLibre rendering were verified separately. The composed live Chromium-to-Go-to-PostGIS positive feature path is unassessed. Playwright CI uses Chromium. Firefox, WebKit and real provider behavior remain unassessed in the evidence reviewed. [M2 test limits](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions)
+- [PARTIAL] The positive live synthetic API and positive MapLibre rendering were verified separately. PR #25 verified the composed synthetic feature path, and later private tests observed live LADOT ingestion in Chromium. Firefox, WebKit and broader provider reliability remain unassessed. [M2 test limits](../milestones/M2_ACCEPTANCE_REPORT.md#acceptance-evidence-and-exceptions)
 - [CONFIRMED] The browser polls 30 seconds after the previous check, with six-second Discovery operation deadlines. A withdrawn layer can remain until a new check observes the change. There is no measured production removal time. [Discovery timing](../../apps/web/DISCOVERY.md#publication-and-viewport-behavior)
 - [CONFIRMED] Viewport page and vertex budgets can bound a rendered view. Antimeridian-spanning requests are unsupported. Discovery signed cursors are process-local in the synthetic handler. The pinned compose image is documented for Linux amd64. [API contract](../../contracts/openapi/DISCOVERY.md) · [Web limits](../../apps/web/DISCOVERY.md) · [Local DB](../../README.md#local-postgresql-and-postgis)
 - [CONFIRMED] Capture uses bounded in-memory reads and Linux/WSL filesystem semantics, with private owner-controlled roots. Storage owner and PostgreSQL administrator are trusted inside the current verification boundary. [Capture runbook](../../data/cds_capture/README.md) · [Publication trust](../../data/cds_publish/README.md#verify-independently)
 - [CONFIRMED] Existing Vite output warns about large MapLibre chunks. The build completes. No performance SLA, production benchmark, formal complete response-schema suite or accessibility compliance audit was recovered. [Development evidence](DEVELOPMENT_STATUS.md) · [Technical limitations](../milestones/M2_ACCEPTANCE_REPORT.md#engineering-follow-ups-and-operational-limitations)
 - [PARTIAL] Civil support is the bounded synthetic contract. Unsupported holiday conditions, history/reset cases, unresolved binding and invalid pins fail closed. Real source legal interpretations and PR-03 authority are outside that evidence. [Civil code](../../backend/internal/regulations/civil.go) · [M3 matrix](../milestones/M3_TEST_MATRIX.md)
+
+- [CONFIRMED] Meter observations are sparse and have variable age. A known historical state may survive a restart while becoming stale. A missing source row supplies no sensor-health evidence. The viewport may show only the first 500 loaded meters. The search radius and candidate shortlist have independent limits. [Live evidence and current limits](../milestones/M5_AVAILABILITY_FEASIBILITY.md)
+- [UNKNOWN] Actual paid hours, individual device status, physical-to-feed latency and continuous observed windows remain unverified for the Westwood study. Field evidence and authorized provider scope are the next gates. [Current questions](OPEN_QUESTIONS.md)
 
 ## Documentation drift
 

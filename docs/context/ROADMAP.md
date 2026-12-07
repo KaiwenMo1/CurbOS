@@ -9,7 +9,7 @@
 | M2 | [PARTIAL] Evidence foundation, private approval and release engineering accepted in the demonstrated synthetic scope. Real-source acceptance is blocked and real publication remains NO-GO. |
 | M3 | [CONFIRMED] Synthetic engineering accepted through PR #24. The authorized private technical pilot completed. Real legal evaluation remains blocked and public use remains NO-GO. |
 | M4 | [PARTIAL] M4-A through M4-C merged the private map, shared destination search and static routes. M4-D explainable ranking awaits review. |
-| M5 | [PLANNED] Durable inbox/outbox, Redis Streams, source-aware observation handling and isolated simulation. |
+| M5 | [PARTIAL] M5-A direct private meter observations and follow-ups are merged. Durable delivery, Redis Streams, broader inputs and simulation remain later work. |
 | M6 | [PLANNED] WebSocket state notifications with versioning and snapshot reconciliation. |
 | M7 | [PLANNED] Private parking sessions and separately consented community evidence. |
 | M8 | [PLANNED] Production hardening, measured benchmarks and public demo subject to independently approved data and deployment. |
@@ -68,7 +68,7 @@ M4 engineering is complete in the private Discovery scope. [Final reviewed M4 me
 
 ## M5-A direct observation pilot
 
-[PARTIAL] The owner approved an isolated local pilot over official LADOT meter inventory, the live feed and the full retained DTLA CDS corpus. Private per-space observations now use exact identity, source time, explicit freshness and a separate occupancy layer. The next step is review of this bounded slice. Prediction and public serving remain separate. [Measured source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md)
+[PARTIAL] The owner approved an isolated local pilot over official LADOT meter inventory, the live feed and the full retained DTLA CDS corpus. Private per-space observations now use exact identity, source time, explicit freshness and a separate occupancy layer. PRs #29–#31 merged the pilot, diagnostic, persistent workspace and vacancy-aware search. The current draft improves the count presentation. Next, validate the eight Westwood SpaceIDs in the field and obtain authorized schedule and device scope evidence. Keep wider integration, historical prediction and public serving gated. [Measured source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md)
 
 ## D5 field review before real legal integration
 

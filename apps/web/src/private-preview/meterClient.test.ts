@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
 import { send } from './searchClient'
+import { countLoadedMeters } from './meterEvidence'
 
 vi.mock(import('./searchClient'), async (original) => ({ ...await original(), send: vi.fn() }))
 
@@ -11,13 +12,25 @@ afterEach(() => {
 })
 
 describe('private meter viewport', () => {
+  it('splits a stale historical vacancy from unknown and missing reports', () => {
+    const observedAt = '2026-01-01T00:00:00Z'
+    const meter = { id: 'synthetic', point: [-118.25, 34.05] as const }
+    expect(countLoadedMeters([
+      { ...meter, status: 'STALE', observedAt, reported: 'VACANT' },
+      { ...meter, status: 'OCCUPIED', observedAt, reported: 'OCCUPIED' },
+      { ...meter, status: 'UNKNOWN', observedAt, reported: 'UNKNOWN' },
+      { ...meter, status: 'UNKNOWN' },
+    ])).toEqual({ total: 4, vacant: 0, occupied: 1, freshUnknown: 1, stale: 1, missing: 1,
+      reported: { vacant: 1, occupied: 1, unknown: 1 } })
+  })
+
   it.each(['viewport', 'search'])('expires retained %s vacancy when a later refresh is unavailable', async (channel) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const view: MeterView = {
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
       evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T00:00:00Z', freshSeconds: 60,
       truncated: false, zoomIn: false,
-      nearby: { total: 3, vacant: 1, occupied: 0, expiresAt: '2026-01-01T00:00:21Z' },
+      nearby: { total: 3, vacant: 1, occupied: 0, freshUnknown: 0, stale: 0, missing: 2, reported: { vacant: 1, occupied: 0, unknown: 0 }, expiresAt: '2026-01-01T00:00:21Z' },
       meters: [{
         id: 'test-space', point: [-118.25, 34.05], status: 'VACANT', reported: 'VACANT',
         expiresAt: '2026-01-01T00:00:21Z', blockface: '', meterType: '', rateType: '', rateRange: '', timeLimit: '',
@@ -36,6 +49,7 @@ describe('private meter viewport', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
     expect(result.current.meters[0]).toMatchObject({ status: 'STALE', reported: 'VACANT' })
     expect(result.current.nearby).toBeUndefined()
+    expect(result.current.reportedNearby?.reported.vacant).toBe(1)
     unmount()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(send).toHaveBeenCalledTimes(2)
@@ -46,9 +60,9 @@ describe('private meter viewport', () => {
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
       evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T00:00:00Z', freshSeconds: 300,
       truncated: false, zoomIn: false, meters: [],
-      nearby: { total: 2, vacant: 0, occupied: 0 },
+      nearby: { total: 2, vacant: 0, occupied: 0, freshUnknown: 0, stale: 0, missing: 2, reported: { vacant: 0, occupied: 0, unknown: 0 } },
     }
-    vi.mocked(send).mockResolvedValueOnce({ ...view, nearby: { total: 2, vacant: 1, occupied: 0 } })
+    vi.mocked(send).mockResolvedValueOnce({ ...view, nearby: { ...view.nearby!, vacant: 1, missing: 1, reported: { vacant: 1, occupied: 0, unknown: 0 } } })
     const { result } = renderHook(() => useSearchedMeters({ view, started: 0, received: 0 },
       { destination: [-118.25, 34.05], radiusMeters: 600 }))
     await act(async () => {})

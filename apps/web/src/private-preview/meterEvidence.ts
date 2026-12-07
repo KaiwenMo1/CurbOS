@@ -1,0 +1,40 @@
+import type { MeterPoint } from '../MapViewport'
+
+export type MeterCounts = {
+  total: number
+  vacant: number
+  occupied: number
+  freshUnknown: number
+  stale: number
+  missing: number
+  reported: { vacant: number; occupied: number; unknown: number }
+  expiresAt?: string
+}
+
+export function reportedMeterState(meter: Pick<MeterPoint, 'observedAt' | 'reported'>) {
+  if (!meter.observedAt) return 'MISSING'
+  if (meter.reported === 'VACANT' || meter.reported === 'OCCUPIED') return meter.reported
+  return 'UNKNOWN'
+}
+
+export function countLoadedMeters(meters: MeterPoint[]): MeterCounts {
+  const counts: MeterCounts = {
+    total: meters.length, vacant: 0, occupied: 0, freshUnknown: 0, stale: 0, missing: 0,
+    reported: { vacant: 0, occupied: 0, unknown: 0 },
+  }
+  for (const meter of meters) {
+    switch (reportedMeterState(meter)) {
+      case 'MISSING': counts.missing++; continue
+      case 'VACANT': counts.reported.vacant++; break
+      case 'OCCUPIED': counts.reported.occupied++; break
+      case 'UNKNOWN': counts.reported.unknown++; break
+    }
+    switch (meter.status) {
+      case 'VACANT': counts.vacant++; break
+      case 'OCCUPIED': counts.occupied++; break
+      case 'STALE': counts.stale++; break
+      default: counts.freshUnknown++
+    }
+  }
+  return counts
+}

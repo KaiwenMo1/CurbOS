@@ -181,10 +181,14 @@ type NearbyMeter struct {
 }
 
 type NearbyCounts struct {
-	Total     int        `json:"total"`
-	Vacant    int        `json:"vacant"`
-	Occupied  int        `json:"occupied"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	Total        int         `json:"total"`
+	Vacant       int         `json:"vacant"`
+	Occupied     int         `json:"occupied"`
+	FreshUnknown int         `json:"freshUnknown"`
+	Stale        int         `json:"stale"`
+	Missing      int         `json:"missing"`
+	Reported     StateCounts `json:"reported"`
+	ExpiresAt    *time.Time  `json:"expiresAt,omitempty"`
 }
 
 // Nearby uses the same ellipsoidal distances as curb segments. The caller
@@ -195,14 +199,20 @@ func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point
 	rows, err := tx.Query(ctx, `
 		WITH point AS (SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location),
 		matches AS (
-			SELECT s.space_id, public.ST_Distance(s.geom::public.geography,location) AS distance,o.observed_at,
+			SELECT s.space_id, public.ST_Distance(s.geom::public.geography,location) AS distance,o.observed_at,o.state,
 				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
 			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id) CROSS JOIN point
 			WHERE s.inventory_sha256=$3 AND public.ST_DWithin(s.geom::public.geography,location,$4)
 		)
 		SELECT space_id,distance,count(*) OVER(),count(*) FILTER (WHERE fresh='VACANT') OVER(),
 			count(*) FILTER (WHERE fresh='OCCUPIED') OVER(),
-			min(observed_at) FILTER (WHERE fresh IN ('VACANT','OCCUPIED')) OVER() FROM matches
+			count(*) FILTER (WHERE fresh='UNKNOWN') OVER(),
+			count(*) FILTER (WHERE observed_at<=$6) OVER(),
+			count(*) FILTER (WHERE observed_at IS NULL) OVER(),
+			count(*) FILTER (WHERE state='VACANT') OVER(),
+			count(*) FILTER (WHERE state='OCCUPIED') OVER(),
+			count(*) FILTER (WHERE state='UNKNOWN') OVER(),
+			min(observed_at) FILTER (WHERE fresh IS NOT NULL) OVER() FROM matches
 		ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,distance,space_id LIMIT $5`,
 		destination[0], destination[1], snapshot.InventorySHA256, radius, cap,
 		snapshot.AsOf.Add(-time.Duration(snapshot.FreshSeconds)*time.Second))
@@ -213,7 +223,11 @@ func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point
 	var counts NearbyCounts
 	var oldestFresh *time.Time
 	hits := make([]NearbyMeter, 0, cap)
-	_, err = pgx.ForEachRow(rows, []any{&item.ID, &item.Distance, &counts.Total, &counts.Vacant, &counts.Occupied, &oldestFresh}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{
+		&item.ID, &item.Distance, &counts.Total, &counts.Vacant, &counts.Occupied,
+		&counts.FreshUnknown, &counts.Stale, &counts.Missing,
+		&counts.Reported.Vacant, &counts.Reported.Occupied, &counts.Reported.Unknown, &oldestFresh,
+	}, func() error {
 		hits = append(hits, item)
 		return nil
 	})

@@ -2,7 +2,8 @@ import type { MapPoint } from '../MapViewport'
 import type { Bounds, Zone } from '../discovery/client'
 import type { TripMode } from '../TripModePicker'
 import type { qaStates } from './bundle'
-import type { Meter, MeterCounts, MeterSnapshot } from './meterClient'
+import type { MeterCounts } from './meterEvidence'
+import type { Meter, MeterSnapshot } from './meterClient'
 
 type OverviewLine = {
   id: string
