@@ -6,6 +6,8 @@ import { build } from 'vite'
 import { createGeocoder, readJSON } from './private-geocoder.mjs'
 
 const host = '127.0.0.1'
+const buildSHA = /^[0-9a-f]{40}$/.test(process.env.CURBOS_BUILD_SHA ?? '') ? process.env.CURBOS_BUILD_SHA : ''
+const buildLabel = buildSHA && (buildSHA + (process.env.CURBOS_BUILD_DIRTY === '1' ? ' + working tree changes' : ''))
 const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
 const metersEnabled = !!(searchSocket && process.env.CURBOS_METER_FRESH_SECONDS)
 const geocoder = searchSocket ? createGeocoder(process.env.CURBOS_GEOCODER_ORIGIN) : undefined
@@ -45,7 +47,7 @@ files.set('/', { type: 'text/html', content: `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${searchSocket ? 'CurbOS · Find parking nearby' : 'CurbOS · Evidence inspector'}</title>${styles.join('')}</head>
-<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}${archive ? ' data-basemap=""' : ''}${geocoder ? ' data-geocoder=""' : ''}></div><script type="module" src="${entry}"></script></body>
+<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}${archive ? ' data-basemap=""' : ''}${geocoder ? ' data-geocoder=""' : ''}${buildLabel ? ` data-build="${buildLabel}"` : ''}></div><script type="module" src="${entry}"></script></body>
 </html>` })
 
 const headers = {
@@ -96,7 +98,7 @@ const server = createServer(async (request, response) => {
     }
     return
   }
-  const meterRequest = request.url === '/private/meters' || request.url === '/private/meter-route'
+  const meterRequest = request.url === '/private/meters' || request.url === '/private/meter-route' || request.url === '/private/explorer'
   if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' || meterRequest)) {
     const search = request.url !== '/private/corpus'
     if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
@@ -164,5 +166,6 @@ const server = createServer(async (request, response) => {
 let address
 server.listen(0, host, () => {
   address = `${host}:${server.address().port}`
+  console.log('Frontend ready on IPv4 loopback.')
   console.log(`Private preview available at http://${address}`)
 })

@@ -382,3 +382,6 @@
 
 .meter-map-legend--reported span:nth-child(1)::before { background: #996017; }
 .meter-map-legend--reported span:nth-child(2)::before { background: #7948a0; }
+
+.search-build { overflow-wrap: anywhere; }
+.vacancy-explorer { margin-block-end: 1rem; }

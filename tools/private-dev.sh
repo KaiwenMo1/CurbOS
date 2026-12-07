@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+config=${CURBOS_PRIVATE_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/curbos/private-dev.env}
+if [[ ! -f "$config" || -L "$config" || ! -O "$config" || "$(stat -c '%a' "$config")" != 600 ]] ||
+   git -C "$(dirname -- "$config")" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  printf 'Create the owner-only private launcher configuration outside Git. See apps/web/PRIVATE_PREVIEW.md.\n' >&2
+  exit 2
+fi
+set -a
+source "$config"
+set +a
+: "${CURBOS_PRIVATE_WORKSPACE_DIR:?Select your existing persistent workspace}"
+: "${CURBOS_PRIVATE_METER_INVENTORY:?Select your approved inventory}"
+export CURBOS_GEOCODER_ORIGIN="${CURBOS_GEOCODER_ORIGIN:-http://127.0.0.1:2322}"
+exec bash tools/private-search.sh "${CURBOS_PRIVATE_CORPUS:?Select your approved corpus}" "${CURBOS_PRIVATE_CORPUS_SHA256:?Supply its recorded digest}"

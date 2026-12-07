@@ -15,6 +15,7 @@ export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }
   const listId = id + '-places'
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
+  const [attempt, retry] = useState(0)
   const [matches, setMatches] = useState<Matches>()
   const query = value.trim()
   const eligible = enabled && open && !selected && query.length >= 3
@@ -34,7 +35,7 @@ export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }
       })
     }, 210)
     return () => { window.clearTimeout(timer); request.abort() }
-  }, [eligible, query])
+  }, [eligible, query, attempt])
 
   function choose(place: Place) {
     onChoose(place)
@@ -87,7 +88,7 @@ export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }
       onKeyDown={key}
     />
     {listOpen && <ul role="listbox" id={listId} aria-label={label + ' suggestions'}>
-      {choices.map((item, i) => <li key={item.id} id={listId + '-' + i} role="option"
+      {choices.map((item, i) => <li key={item.kind + ':' + item.id} id={listId + '-' + i} role="option"
         aria-selected={active === i} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(item)}>
         <span>{item.name}</span>
         <small>{item.kind}{item.label.startsWith(item.name + ', ') ? ' · ' + item.label.slice(item.name.length + 2) :
@@ -95,8 +96,14 @@ export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }
       </li>)}
     </ul>}
     {eligible && !listOpen && <small className="place-feedback" role="status">
-      {current?.unavailable ? 'Local place search unavailable. Pick a point on the map.' :
+      {current?.unavailable ? 'Local place search unavailable. Pick a point on the map or retry.' :
         current ? 'No local matches. Try a different address or pick on the map.' : 'Searching the local map…'}
     </small>}
+    {enabled && !selected && matches?.query === query && matches.unavailable && <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+      setMatches(undefined)
+      setOpen(true)
+      retry((n) => n + 1)
+      field.current?.focus()
+    }}>Retry address search</button>}
   </div>
 }

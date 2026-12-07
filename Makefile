@@ -1,7 +1,10 @@
 PYTHON ?= python3
 RUFF ?= ruff
 
-.PHONY: meter-test bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test rules-test api-test e2e-test cds-unit cds-lint cds-test
+.PHONY: private-dev meter-test bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test rules-test api-test e2e-test cds-unit cds-lint cds-test
+
+private-dev:
+	bash tools/private-dev.sh
 
 bootstrap:
 	npm --prefix apps/web ci
