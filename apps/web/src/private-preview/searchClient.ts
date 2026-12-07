@@ -19,6 +19,7 @@ export type Summary = {
   reportSHA256: string
   snapshotSHA256: string
   artifacts: { role: string; id: string; sha256: string; sourceAsOf: string; reference: string }[]
+  routingGraphId?: string
   bounds: Bounds | null
   overview: OverviewLine[]
   scopedCount: number
@@ -44,6 +45,7 @@ export type Candidate = OverviewLine & {
   vehicleFit: 'UNKNOWN'
   occupancy: 'UNKNOWN'
   predictedArrivalAvailability: 'UNKNOWN'
+  routing?: CandidateRouting
 }
 
 export type SearchResult = {
@@ -55,6 +57,7 @@ export type SearchResult = {
   stayMinutes?: number
   steps: { radiusMeters: number; matchCount: number }[]
   candidates: Candidate[]
+  routingGraphId?: string
 }
 
 async function send<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
@@ -73,6 +76,59 @@ export function loadSummary(signal: AbortSignal) {
   return send<Summary>('/private/corpus', signal)
 }
 
-export function findCandidates(destination: MapPoint, journey: TripMode, stayMinutes: number | undefined, signal: AbortSignal) {
-  return send<SearchResult>('/private/search', signal, { destination, journey, stayMinutes })
+export type Place = {
+  id: string
+  name: string
+  label: string
+  point: MapPoint
+  kind: 'Address' | 'Street' | 'Place'
+  approximate: boolean
+}
+
+export function suggestPlaces(query: string, signal: AbortSignal) {
+  return send<Place[]>('/private/places', signal, { query })
+}
+
+export type SearchInput = {
+  destination: MapPoint
+  journey: TripMode
+  stayMinutes?: number
+  origin?: MapPoint
+  departureAt?: string
+}
+
+type Snap = { point: MapPoint; meters: number }
+
+export type RoutingLeg = {
+  status: 'STATIC_ESTIMATE' | 'UNKNOWN'
+  reason?: string
+  from?: Snap
+  to?: Snap
+  seconds?: number
+  meters?: number
+  geometry?: MapPoint[]
+}
+
+export type CandidateRouting = {
+  anchor: MapPoint
+  curbAccess: 'UNVERIFIED'
+  driving: RoutingLeg
+  walking: RoutingLeg
+  estimatedParkingAt?: string
+  estimatedParkingEnd?: string
+}
+
+export type CandidatePath = {
+  candidateId: string
+  snapshotSHA256: string
+  routingGraphId: string
+  routing: CandidateRouting
+}
+
+export function findCandidates(input: SearchInput, signal: AbortSignal) {
+  return send<SearchResult>('/private/search', signal, input)
+}
+
+export function loadCandidatePath(input: SearchInput, selection: Pick<CandidatePath, 'candidateId' | 'snapshotSHA256' | 'routingGraphId'>, signal: AbortSignal) {
+  return send<CandidatePath>('/private/route', signal, { ...input, ...selection })
 }

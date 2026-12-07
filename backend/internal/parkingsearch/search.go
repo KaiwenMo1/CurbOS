@@ -35,9 +35,11 @@ func (o Options) valid() bool {
 }
 
 type Request struct {
-	Destination *Point `json:"destination"`
-	Journey     string `json:"journey"`
-	StayMinutes *int   `json:"stayMinutes,omitempty"`
+	Destination *Point     `json:"destination"`
+	Journey     string     `json:"journey"`
+	StayMinutes *int       `json:"stayMinutes,omitempty"`
+	Origin      *Point     `json:"origin,omitempty"`
+	DepartureAt *time.Time `json:"departureAt,omitempty"`
 }
 
 type OverviewLine struct {
@@ -50,6 +52,7 @@ type Summary struct {
 	Provenance
 	SnapshotSHA256 string         `json:"snapshotSHA256"`
 	Bounds         *[4]float64    `json:"bounds"`
+	RoutingGraphID string         `json:"routingGraphId,omitempty"`
 	Overview       []OverviewLine `json:"overview"`
 	ScopedCount    int            `json:"scopedCount"`
 	Searchable     int            `json:"searchableCount"`
@@ -63,24 +66,27 @@ type Step struct {
 
 type Candidate struct {
 	Zone
-	DistanceMeters               float64 `json:"distanceMeters"`
-	Group                        string  `json:"group"`
-	LegalEligibility             string  `json:"legalEligibility"`
-	Cost                         string  `json:"cost"`
-	VehicleFit                   string  `json:"vehicleFit"`
-	Occupancy                    string  `json:"occupancy"`
-	PredictedArrivalAvailability string  `json:"predictedArrivalAvailability"`
+	Routing                      *CandidateRouting `json:"routing,omitempty"`
+	DistanceMeters               float64           `json:"distanceMeters"`
+	Group                        string            `json:"group"`
+	LegalEligibility             string            `json:"legalEligibility"`
+	Cost                         string            `json:"cost"`
+	VehicleFit                   string            `json:"vehicleFit"`
+	Occupancy                    string            `json:"occupancy"`
+	PredictedArrivalAvailability string            `json:"predictedArrivalAvailability"`
 }
 
 type Result struct {
-	SnapshotSHA256 string      `json:"snapshotSHA256"`
-	Steps          []Step      `json:"steps"`
-	StopReason     string      `json:"stopReason"`
-	Target         int         `json:"targetCount"`
-	Cap            int         `json:"resultCap"`
-	Truncated      bool        `json:"truncated"`
-	StayMinutes    *int        `json:"stayMinutes,omitempty"`
-	Candidates     []Candidate `json:"candidates"`
+	SnapshotSHA256 string        `json:"snapshotSHA256"`
+	Steps          []Step        `json:"steps"`
+	StopReason     string        `json:"stopReason"`
+	Target         int           `json:"targetCount"`
+	Cap            int           `json:"resultCap"`
+	Truncated      bool          `json:"truncated"`
+	StayMinutes    *int          `json:"stayMinutes,omitempty"`
+	Candidates     []Candidate   `json:"candidates"`
+	RoutingGraphID string        `json:"routingGraphId,omitempty"`
+	BatchTimings   *BatchTimings `json:"batchTimings,omitempty"`
 }
 
 type Engine struct {
@@ -206,7 +212,8 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	} else if req.Journey != "home" {
 		return Result{}, ErrRequest
 	}
-	if req.Destination == nil || !req.Destination.valid() ||
+	if req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
+		(req.DepartureAt != nil && (req.DepartureAt.IsZero() || req.DepartureAt.Year() < 1 || req.DepartureAt.Year() >= 9999)) ||
 		(req.StayMinutes != nil && (*req.StayMinutes < 1 || *req.StayMinutes > 10080)) {
 		return Result{}, ErrRequest
 	}

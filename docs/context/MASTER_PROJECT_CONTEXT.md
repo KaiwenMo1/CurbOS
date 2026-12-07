@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-06. **Code baseline** `ae5250c69d44d13b999ad1aec30c1099a0d654bc`, the PR #25 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-06. **Code baseline** `af793fa907beb90f6f470c9243bd9028e29bbcb0`, the PR #26 merge. This index describes that runtime baseline and links current work. Recheck Git and the latest decision records when starting a new session.
 
 ## Start here
 
@@ -33,7 +33,7 @@
 ## Continue from here
 
 1. [CONFIRMED] Read [AGENTS.md](../../AGENTS.md), check status and fetch current main when permitted. Review the current source and named milestone gates before assuming an earlier session's progress.
-2. [PLANNED] Review M4-B private destination search against the separate serving boundary. M4-A merged the local map preview. The Historic Core pilot completed owner-authorized private capture, geometry QA, dataset-wide profiling and source visualization. Independent curb placement and legal evidence remain pending. Source use, private ingestion, private legal evaluation and public authorization are separate gates. [Roadmap](ROADMAP.md) · [Open decisions](OPEN_QUESTIONS.md)
+2. [PLANNED] Review M4-C local routing against the separate private serving boundary. M4-A and M4-B merged the local map and shared destination search. The Historic Core pilot completed owner-authorized private capture, geometry QA, dataset-wide profiling and source visualization. Independent curb placement and legal evidence remain pending. Source use, private ingestion, private legal evaluation and public authorization are separate gates. [Roadmap](ROADMAP.md) · [Open decisions](OPEN_QUESTIONS.md)
 3. [CONFIRMED] Keep real-source acquisition/replay, independently verified rights and evidence, public release and legal assertions behind their own approvals. Record exact checks, baseline and what remains unassessed. [Known limitations](KNOWN_ISSUES.md)
 4. [CONFIRMED] Choose a session handover. [Codex execution](handovers/CODEX_HANDOVER.md) · [ChatGPT product and design](handovers/CHATGPT_HANDOVER.md)
 

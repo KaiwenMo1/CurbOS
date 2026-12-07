@@ -6,12 +6,18 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/KaiwenMo1/CurbOS/backend/internal/routing"
 )
 
-func (e *Engine) Handler() http.Handler {
+func (e *Engine) Handler(router routing.Router) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /private/corpus", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, e.summary)
+		summary := e.summary
+		if router != nil {
+			summary.RoutingGraphID = router.GraphID()
+		}
+		writeJSON(w, http.StatusOK, summary)
 	})
 	mux.HandleFunc("POST /private/search", func(w http.ResponseWriter, r *http.Request) {
 		var input Request
@@ -28,11 +34,50 @@ func (e *Engine) Handler() http.Handler {
 		case err != nil:
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "SEARCH_UNAVAILABLE"})
 		default:
-			w.Header().Set("Server-Timing", fmt.Sprintf("search;dur=%.3f", float64(time.Since(started))/float64(time.Millisecond)))
+			timing := elapsed("search", started)
+			if router != nil {
+				began := time.Now()
+				enrich(r.Context(), router, input, &out)
+				timing += ", " + elapsed("routing", began)
+			}
+			w.Header().Set("Server-Timing", timing)
 			writeJSON(w, http.StatusOK, out)
 		}
 	})
+	mux.HandleFunc("POST /private/route", func(w http.ResponseWriter, r *http.Request) {
+		var input routeRequest
+		if r.Header.Get("Content-Type") != "application/json" ||
+			decodeJSON(http.MaxBytesReader(w, r.Body, 768), &input) != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_REQUEST"})
+			return
+		}
+		if router == nil || input.RoutingGraphID != router.GraphID() || input.SnapshotSHA256 != e.summary.SnapshotSHA256 {
+			writeJSON(w, http.StatusConflict, map[string]string{"code": "ROUTING_SNAPSHOT_MISMATCH"})
+			return
+		}
+		out, err := e.Search(r.Context(), input.Request)
+		if err != nil {
+			if errors.Is(err, ErrRequest) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_REQUEST"})
+			} else {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "SEARCH_UNAVAILABLE"})
+			}
+			return
+		}
+		for _, candidate := range out.Candidates {
+			if candidate.ID == input.CandidateID {
+				writeJSON(w, http.StatusOK, routeDetails{candidate.ID, out.SnapshotSHA256, router.GraphID(),
+					selectedPaths(r.Context(), router, input.Request, candidate)})
+				return
+			}
+		}
+		writeJSON(w, http.StatusNotFound, map[string]string{"code": "CANDIDATE_UNAVAILABLE"})
+	})
 	return mux
+}
+
+func elapsed(name string, start time.Time) string {
+	return fmt.Sprintf("%s;dur=%.3f", name, float64(time.Since(start))/float64(time.Millisecond))
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

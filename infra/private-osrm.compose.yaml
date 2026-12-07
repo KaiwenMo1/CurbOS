@@ -1,0 +1,26 @@
+services:
+  osrm-car:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
+    command: [osrm-routed, --algorithm, mld, --threads, "2", --max-table-size, "17", /graphs/car/area.osrm]
+    ports: ["127.0.0.1:0:5000"]
+    volumes: ["${CURBOS_OSRM_GRAPHS_DIR:?Set the verified private graph directory}:/graphs:ro"]
+    networks: [routing]
+    user: "${CURBOS_OSRM_UID:?Set the graph owner UID}:${CURBOS_OSRM_GID:?Set the graph owner GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: {driver: none}
+  osrm-foot:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0@sha256:729461bcc9ae9e6aafa92c0f93db9b060a32e85d5e72092c01ae4a4a9f1eb564
+    command: [osrm-routed, --algorithm, mld, --threads, "2", --max-table-size, "17", /graphs/foot/area.osrm]
+    ports: ["127.0.0.1:0:5000"]
+    volumes: ["${CURBOS_OSRM_GRAPHS_DIR:?Set the verified private graph directory}:/graphs:ro"]
+    networks: [routing]
+    user: "${CURBOS_OSRM_UID:?Set the graph owner UID}:${CURBOS_OSRM_GID:?Set the graph owner GID}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging: {driver: none}
+networks:
+  routing:
+    driver: bridge

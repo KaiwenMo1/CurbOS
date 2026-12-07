@@ -1,10 +1,18 @@
 import { createServer, request as proxyRequest } from 'node:http'
+import { open } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
+import { createGeocoder, readJSON } from './private-geocoder.mjs'
 
 const host = '127.0.0.1'
 const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
+const geocoder = searchSocket ? createGeocoder(process.env.CURBOS_GEOCODER_ORIGIN) : undefined
+const archive = searchSocket && process.env.CURBOS_PRIVATE_BASEMAP ? await open(process.env.CURBOS_PRIVATE_BASEMAP, 'r') : undefined
+const archiveInfo = await archive?.stat()
+if (archiveInfo && (!archiveInfo.isFile() || archiveInfo.size < 127 || archiveInfo.size > 128 * 1024 * 1024)) {
+  throw new Error('Invalid private basemap archive.')
+}
 const root = fileURLToPath(new URL('..', import.meta.url))
 const output = await build({
   root,
@@ -35,30 +43,60 @@ if (!entry) throw new Error('Private preview entry was not built.')
 files.set('/', { type: 'text/html', content: `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CurbOS Private Curb Evidence</title>${styles.join('')}</head>
-<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}></div><script type="module" src="${entry}"></script></body>
+<title>${searchSocket ? 'CurbOS · Find parking nearby' : 'CurbOS · Evidence inspector'}</title>${styles.join('')}</head>
+<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}${archive ? ' data-basemap=""' : ''}${geocoder ? ' data-geocoder=""' : ''}></div><script type="module" src="${entry}"></script></body>
 </html>` })
 
 const headers = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src ${searchSocket ? "'self'" : "'none'"}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
   'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'geolocation=()',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 }
-const server = createServer((request, response) => {
+function privatePost(request) {
+  return request.method === 'POST' &&
+    request.headers['x-curbos-private-search'] === '1' &&
+    request.headers.origin === `http://${address}` &&
+    request.headers['content-type'] === 'application/json' &&
+    /^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') &&
+    Number(request.headers['content-length']) <= 768
+}
+
+const server = createServer(async (request, response) => {
   if (request.headers.host !== address) {
     response.writeHead(421, headers).end()
     return
   }
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search')) {
-    const search = request.url === '/private/search'
-    if (request.method !== (search ? 'POST' : 'GET') ||
-        request.headers['x-curbos-private-search'] !== '1' ||
-        (search && (request.headers.origin !== `http://${address}` ||
-          request.headers['content-type'] !== 'application/json' ||
-          !/^[1-9]\d{0,2}$/.test(request.headers['content-length'] ?? '') ||
-          Number(request.headers['content-length']) > 512))) {
+  if (geocoder && request.url === '/private/places') {
+    if (!privatePost(request)) { response.writeHead(403, headers).end(); return }
+    let query
+    try {
+      const json = await readJSON(request, 768)
+      if (typeof json?.query !== 'string') throw new Error('Missing place query.')
+      query = json.query.trim()
+      if (query.length < 3 || query.length > 120 ||
+        [...query].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) throw new Error('Invalid place query.')
+    } catch {
+      response.writeHead(400, headers).end()
+      return
+    }
+    const controller = new AbortController()
+    response.on('close', () => controller.abort())
+    try {
+      const matches = await geocoder.suggest(query, controller.signal)
+      if (!controller.signal.aborted) {
+        response.writeHead(200, { ...headers, 'Content-Type': 'application/json' }).end(JSON.stringify(matches))
+      }
+    } catch {
+      if (!controller.signal.aborted) response.writeHead(503, headers).end()
+    }
+    return
+  }
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route')) {
+    const search = request.url !== '/private/corpus'
+    if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
       response.writeHead(403, headers).end()
       return
     }
@@ -82,6 +120,30 @@ const server = createServer((request, response) => {
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { ...headers, Allow: 'GET, HEAD' }).end()
+    return
+  }
+  if (archive && request.url === '/private/basemap.pmtiles') {
+    const size = archiveInfo.size
+    const range = /^bytes=(\d{1,9})-(\d{1,9})$/.exec(request.headers.range ?? '')
+    const start = Number(range?.[1])
+    const end = Math.min(Number(range?.[2]), size - 1)
+    const etag = `"${size}-${archiveInfo.mtimeMs}"`
+    const tileHeaders = { ...headers, 'Accept-Ranges': 'bytes', ETag: etag, 'Content-Type': 'application/octet-stream' }
+    if (request.method === 'HEAD') { response.writeHead(200, { ...tileHeaders, 'Content-Length': size }).end(); return }
+    if (!range || start >= size || end < start || end - start >= 2 * 1024 * 1024) {
+      response.writeHead(416, { ...tileHeaders, 'Content-Range': `bytes */${size}` }).end()
+      return
+    }
+    const content = Buffer.alloc(end - start + 1)
+    try {
+      const { bytesRead } = await archive.read(content, 0, content.length, start)
+      if (bytesRead !== content.length) throw new Error('Incomplete tile range.')
+      response.writeHead(206, { ...tileHeaders, 'Content-Range': `bytes ${start}-${end}/${size}`,
+        'Content-Length': content.length }).end(content)
+    } catch {
+      if (!response.headersSent) response.writeHead(503, headers).end()
+      else response.destroy()
+    }
     return
   }
   const file = files.get(request.url)

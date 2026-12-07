@@ -78,7 +78,7 @@ func TestPrivateCorpusPinAndDuplicateIDs(t *testing.T) {
 }
 
 func TestRequestRejectsInvalidInput(t *testing.T) {
-	app := (&Engine{options: Defaults()}).Handler()
+	app := (&Engine{options: Defaults()}).Handler(nil)
 	for _, body := range []string{
 		`{"journey":"home"}`,
 		`{"destination":[0],"journey":"home"}`,

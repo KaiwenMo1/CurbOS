@@ -13,13 +13,39 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 # Build the private command independently of the operational API.
 umask 077
-scratch=$(mktemp -d /tmp/curbos-search.XXXXXXXX)
 project="curbos-private-search-$(openssl rand -hex 8)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 export CURBOS_SEARCH_PASSWORD="$(openssl rand -hex 24)"
 export CURBOS_DB_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 unset COMPOSE_ENV_FILES PGSERVICE PGSERVICEFILE PGOPTIONS
 compose=(docker compose -f compose.yaml --project-name "$project")
+if [[ -n "${CURBOS_PRIVATE_MAP_DIR:-}" ]]; then
+  map_dir=$(realpath -e -- "$CURBOS_PRIVATE_MAP_DIR")
+  [[ -O "$map_dir" && "$(stat -c '%a' "$map_dir")" == 700 && ! -L "$map_dir/basemap.pmtiles" ]]
+  if git -C "$map_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Keep the local map outside Git.\n' >&2
+    exit 1
+  fi
+  read -r map_sha map_file < "$map_dir/BASEMAP_SHA256SUMS"
+  [[ "$map_sha" =~ ^[a-f0-9]{64}$ && "$map_file" == basemap.pmtiles ]]
+  (cd "$map_dir" && printf '%s  basemap.pmtiles\n' "$map_sha" | sha256sum --quiet --strict -c)
+  export CURBOS_PRIVATE_BASEMAP="$map_dir/basemap.pmtiles"
+fi
+if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
+  graph_dir=$(realpath -e -- "$CURBOS_OSRM_GRAPHS_DIR")
+  [[ -O "$graph_dir" && "$(stat -c '%a' "$graph_dir")" == 700 ]]
+  if git -C "$graph_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    printf 'Keep the local OSRM graphs outside Git.\n' >&2
+    exit 1
+  fi
+  (cd "$graph_dir" && sha256sum --quiet --strict -c SHA256SUMS)
+  export CURBOS_OSRM_GRAPH_ID=$(<"$graph_dir/graph.id")
+  [[ "$CURBOS_OSRM_GRAPH_ID" =~ ^[a-f0-9]{64}$ ]]
+  export CURBOS_OSRM_GRAPHS_DIR="$graph_dir"
+  export CURBOS_OSRM_UID="$(id -u)" CURBOS_OSRM_GID="$(id -g)"
+  compose+=(-f infra/private-osrm.compose.yaml)
+fi
+scratch=$(mktemp -d /tmp/curbos-search.XXXXXXXX)
 backend_pid=
 frontend_pid=
 started=
@@ -43,6 +69,22 @@ started=1
 endpoint=$("${compose[@]}" port db 5432)
 [[ "$endpoint" =~ ^127[.]0[.]0[.]1:([0-9]+)$ ]]
 export CURBOS_SEARCH_PORT="${BASH_REMATCH[1]}"
+if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
+  routing_origin() {
+    local endpoint
+    endpoint=$("${compose[@]}" port "$1" 5000)
+    [[ "$endpoint" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]] || return 1
+    printf 'http://%s' "$endpoint"
+  }
+  if "${compose[@]}" up -d --wait --wait-timeout 60 osrm-car osrm-foot >&2 &&
+    CURBOS_OSRM_CAR_ORIGIN=$(routing_origin osrm-car) &&
+    CURBOS_OSRM_FOOT_ORIGIN=$(routing_origin osrm-foot); then
+    export CURBOS_OSRM_CAR_ORIGIN CURBOS_OSRM_FOOT_ORIGIN
+  else
+    unset CURBOS_OSRM_GRAPH_ID CURBOS_OSRM_CAR_ORIGIN CURBOS_OSRM_FOOT_ORIGIN
+    printf 'Local routing unavailable. Geographic search is available.\n' >&2
+  fi
+fi
 # The newly generated project owns this database and volume. The runtime
 # login can stage temporary rows only. Existing private and operational
 # databases are never used by this launcher.
@@ -68,6 +110,7 @@ for _ in {1..150}; do
   sleep 0.1
 done
 test -S "$scratch/api.sock"
-CURBOS_PRIVATE_SEARCH_SOCKET="$scratch/api.sock" env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_SEARCH_PORT node apps/web/tools/private-preview.mjs &
+CURBOS_PRIVATE_SEARCH_SOCKET="$scratch/api.sock" env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_SEARCH_PORT \
+  -u CURBOS_OSRM_CAR_ORIGIN -u CURBOS_OSRM_FOOT_ORIGIN node apps/web/tools/private-preview.mjs &
 frontend_pid=$!
 wait -n "$frontend_pid" "$backend_pid"
