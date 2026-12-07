@@ -1,6 +1,6 @@
 # Development status
 
-**Reconciled 2026-12-06** on the M4-C branch from main `af793fa907beb90f6f470c9243bd9028e29bbcb0` after PR #26 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/af793fa907beb90f6f470c9243bd9028e29bbcb0)
+**Reconciled 2026-12-06** on the M4-D branch from main `6faf168efb3003eca663048cb120e4ff60435723` after PR #27 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/6faf168efb3003eca663048cb120e4ff60435723)
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -37,17 +37,19 @@
 
 ## M4-A private source evidence map
 
-[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-D remains planned. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
+[CONFIRMED] Merged PR #25 added the loopback launcher. It renders a bounded GeoJSON bundle in the shared React/MapLibre canvas and evidence detail view. The owner approved the seven selected source Zones in an isolated local browser and the derived screenshots in the private pilot workspace. Local `make e2e-test` passed synthetic preview controls, request isolation and the composed M2 T19 path through the disposable PostgreSQL fixture, Go HTTP, Vite and Chromium. The production entry, ordinary API and publication gates retain their existing scope. M4-D is in review. [Preview runbook](../../apps/web/PRIVATE_PREVIEW.md) · [M4 sequence](ROADMAP.md#next-m4-engineering-slice)
 
 ## M4-B shared private destination search
 
 [CONFIRMED] PR #26 merged private destination search. The owner extended local engineering use to the checksum-verified Historic Core source Area. The export checks reciprocal Area membership and retained QA. A temporary, indexed PostGIS corpus supports one shared adaptive query for both journeys. Private browser tests and the real pilot observed the radius, counts and repeatable ordering. The local measurements remain in the private workspace. Legal evidence, public serving, OSRM and ranking retain separate gates. [Runbook](../../apps/web/PRIVATE_PREVIEW.md#private-destination-search) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
 
-## M4-C local routing
+## M4-C local routing and map UX
 
-[PARTIAL] The review branch enriches the same private search using pinned local car and foot OSRM graphs. The private pilot checked both profile matrices, compared selected routes with their matrix estimates, tested an out-of-graph origin and captured desktop and mobile Chromium. Routing keeps static ETAs, candidate snap evidence and estimated stays separate from legal eligibility and physical access. Measurements and screenshots are retained in the authorized private workspace. `make check`, `make db-test`, `make api-test`, `make e2e-test`, `make cds-lint`, `make cds-test`, `make rules-test` and Goose validation passed locally. Next action is independent M4-C review. [Routing runbook](../../apps/web/PRIVATE_PREVIEW.md#add-local-routing) · [Next slice](ROADMAP.md#next-m4-engineering-slice)
+[CONFIRMED] PR #27 merged the basemap, autocomplete, and local car and foot routing. Both hosted jobs passed on reviewed head `66f5cc5072ea78a07397b99e4fbe406ae5f2c4ae`. The earlier local E2E suite passed. The final local E2E repeat was interrupted by Docker Desktop. The graph and geocoder cover a bounded downtown crop, routing uses static weights, and a changed OSRM port requires a workspace relaunch. Geocoder pack and process identity rely on the operator, with no equivalent of the per-response OSRM graph/profile check. [Reviewed CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47740040474) · [Private planner setup](../../apps/web/PRIVATE_PREVIEW.md#downtown-basemap-and-address-search)
 
-[PARTIAL] The M4-C scope correction adds local street, building and POI context and shared destination and origin autocomplete from the same OSM crop. The planner keeps manual coordinates and detailed evidence behind disclosures. Desktop and mobile Chromium exercised real address and POI suggestions, private PostGIS search, selected local routes and loopback-only browser requests. Screenshots and browser evidence remain in the authorized workspace. [Private setup](../../apps/web/PRIVATE_PREVIEW.md#downtown-basemap-and-address-search)
+## M4-D private ranking
+
+[PARTIAL] The draft adds four sort modes over the existing bounded results, with configurable drive/walk time weights, incomplete-metric handling and stable ties within each evidence group. The private pilot compared four modes at three real landmarks and verified selected route consistency, unknown legal status, and loopback-only requests in desktop and touch Chromium. Exact measurements, screenshots and four proposed D5 survey blocks remain in the authorized private workspace. Next action is independent M4-D review, then scoped D5 field and authority review before private real legal evaluation. [Ranking runbook](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments) · [D5 sequencing](ROADMAP.md#d5-field-review-before-real-legal-integration)
 
 ## Historical recovery checks
 

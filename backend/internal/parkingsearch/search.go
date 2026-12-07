@@ -18,20 +18,23 @@ type Radius struct {
 }
 
 type Options struct {
-	Home, Out Radius
-	Factor    int
-	Target    int
-	Cap       int
+	Home, Out                 Radius
+	HomeDrivePct, OutDrivePct int
+	Factor                    int
+	Target                    int
+	Cap                       int
 }
 
 func Defaults() Options {
-	return Options{Home: Radius{100, 600}, Out: Radius{200, 1000}, Factor: 2, Target: 20, Cap: 50}
+	return Options{Home: Radius{100, 600}, Out: Radius{200, 1000}, HomeDrivePct: 30, OutDrivePct: 50,
+		Factor: 2, Target: 20, Cap: 50}
 }
 
 func (o Options) valid() bool {
 	validRadius := func(r Radius) bool { return r.Initial >= 1 && r.Maximum >= r.Initial && r.Maximum <= 10_000 }
 	return validRadius(o.Home) && validRadius(o.Out) && o.Factor >= 2 && o.Factor <= 8 &&
-		o.Target >= 1 && o.Target <= 100 && o.Cap >= 1 && o.Cap <= 100
+		o.Target >= 1 && o.Target <= 100 && o.Cap >= 1 && o.Cap <= 100 &&
+		o.HomeDrivePct >= 1 && o.HomeDrivePct <= 99 && o.OutDrivePct >= 1 && o.OutDrivePct <= 99
 }
 
 type Request struct {
@@ -40,6 +43,7 @@ type Request struct {
 	StayMinutes *int       `json:"stayMinutes,omitempty"`
 	Origin      *Point     `json:"origin,omitempty"`
 	DepartureAt *time.Time `json:"departureAt,omitempty"`
+	RankMode    RankMode   `json:"rankMode,omitempty"`
 }
 
 type OverviewLine struct {
@@ -66,6 +70,7 @@ type Step struct {
 
 type Candidate struct {
 	Zone
+	Rank                         CandidateRank     `json:"rank"`
 	Routing                      *CandidateRouting `json:"routing,omitempty"`
 	DistanceMeters               float64           `json:"distanceMeters"`
 	Group                        string            `json:"group"`
@@ -77,6 +82,7 @@ type Candidate struct {
 }
 
 type Result struct {
+	Ranking        RankPolicy    `json:"ranking"`
 	SnapshotSHA256 string        `json:"snapshotSHA256"`
 	Steps          []Step        `json:"steps"`
 	StopReason     string        `json:"stopReason"`
@@ -193,7 +199,7 @@ func rollback(tx pgx.Tx) {
 
 func (e *Engine) Close() { e.pool.Close() }
 
-var ErrRequest = errors.New("invalid destination, journey or stay")
+var ErrRequest = errors.New("invalid destination, journey, stay or ranking mode")
 
 const radiusSQL = `
 WITH point AS (
@@ -212,7 +218,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	} else if req.Journey != "home" {
 		return Result{}, ErrRequest
 	}
-	if req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
+	if !req.RankMode.valid() || req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
 		(req.DepartureAt != nil && (req.DepartureAt.IsZero() || req.DepartureAt.Year() < 1 || req.DepartureAt.Year() >= 9999)) ||
 		(req.StayMinutes != nil && (*req.StayMinutes < 1 || *req.StayMinutes > 10080)) {
 		return Result{}, ErrRequest
@@ -241,9 +247,9 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			if !ok {
 				return errCorpus
 			}
-			group := "POTENTIAL_DISCOVERY"
+			group := potentialDiscovery
 			if zone.QA == "REVIEW_REQUIRED" {
-				group = "INCOMPLETE_DISCOVERY"
+				group = incompleteDiscovery
 			}
 			candidates = append(candidates, Candidate{Zone: zone, DistanceMeters: distance, Group: group,
 				LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN", Occupancy: "UNKNOWN",

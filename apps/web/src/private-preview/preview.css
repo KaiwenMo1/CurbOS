@@ -254,3 +254,34 @@
 .route-details { display: grid; gap: 0.5rem; border-block: 1px solid var(--line); padding-block: 0.7rem; }
 .route-details dl { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.5fr); gap: 0.4rem; font-size: 0.9rem; }
 .route-details dd { margin: 0; overflow-wrap: anywhere; }
+
+.rank-choice { display: grid; gap: 0.3rem; font-size: 0.85rem; font-weight: 650; }
+.rank-choice select {
+  inline-size: 100%;
+  min-block-size: 2.45rem;
+  padding: 0.45rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+.rank-choice select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.candidate-group { display: grid; gap: 0.45rem; }
+.candidate-group h4 { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.search-candidates { margin: 0; padding: 0.2rem; }
+.search-candidates .candidate-card {
+  display: grid;
+  gap: 0.4rem;
+  line-height: 1.35;
+}
+.search-candidates .candidate-card[aria-pressed="true"] {
+  background: light-dark(#e7edf0, #293b48);
+  border-color: light-dark(#526573, #7d96a6);
+}
+.candidate-title, .candidate-travel { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
+.candidate-title { align-items: baseline; justify-content: space-between; }
+.candidate-title strong { white-space: normal; }
+.candidate-title span, .candidate-order, .candidate-travel, .candidate-legal { font-size: 0.84rem; }
+.candidate-order, .candidate-stay, .candidate-legal { color: var(--muted); }
+.candidate-stay { flex-basis: 100%; }

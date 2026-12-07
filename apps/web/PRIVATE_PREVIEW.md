@@ -110,3 +110,28 @@ CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
 ```
 
 The workspace reports local autocomplete failure and keeps point picking and manual coordinates available. Omit `CURBOS_GEOCODER_ORIGIN` to disable address search and `CURBOS_PRIVATE_MAP_DIR` to use the source-line fallback. Ctrl+C in each terminal stops its process. Browser geolocation was evaluated and remains disabled. Loopback is eligible for browser permission prompts, but OS positioning providers can use their own networks, and this pilot cannot verify that flow as local-only. Both users' locations can be entered by address, coordinates or map point.
+
+## Compare nearby curb segments
+
+Choose **Rank candidates** in the private planner. A changed sort reruns the same bounded search and clears the previous selection. After choosing a result, the planner draws the pinned routes and shows the selected candidate's evidence. Search and ranking cover the retrieved candidates within the configured radius and result cap. The cards show their geographic distance to the source line, static route metrics, and estimated curb arrival and parking end when the inputs support them.
+
+| Sort | Ordering within each evidence group |
+| --- | --- |
+| Balanced | Lower weighted minutes first. Going Home defaults to 30% driving and 70% walking. Going Out defaults to 50% each. Apply the weights to the driving and walking durations in minutes. |
+| Shortest walk | Shorter route distance on the walking profile first. |
+| Fastest drive | Shorter duration on the driving profile first. |
+| Nearest geographically | Shorter PostGIS distance from destination to original source line first. This works without OSRM. |
+
+With no origin, Balanced and Fastest drive use walking duration and indicate the change. Shortest walk and Nearest geographically keep their stated criteria. Missing metrics needed by the selected criterion leave a candidate in **Incomplete ranking** within its original evidence group. Scored ties and the incomplete list use Zone ID order. All real results retain unknown legal eligibility. The default weights are provisional product choices.
+
+Use the same loopback launch commands above. An operator can tune Balanced by appending `-home-drive-weight` and `-out-drive-weight` values from 1 to 99 after the corpus and SHA-256. Walking gets the remaining percentage.
+
+```bash
+CURBOS_PRIVATE_MAP_DIR="$PRIVATE_MAP_DIR" \
+CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
+CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_OSRM_GRAPHS" \
+  bash tools/private-search.sh "$CURBOS_PRIVATE_CORPUS" "$CURBOS_PRIVATE_CORPUS_SHA256" \
+  -home-drive-weight 30 -out-drive-weight 50
+```
+
+With a limited graph or geocoder extent, some route or address results will be unavailable. Static routing has no live traffic. OSRM restarts that change the assigned port require a workspace relaunch. The operator selects the loopback geocoder and prepares its pack from the checksummed crop. The adapter checks the local origin and response, while the OSRM path additionally verifies the graph and profile identities on responses.
