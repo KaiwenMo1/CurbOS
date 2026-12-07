@@ -20,6 +20,20 @@ type Sample struct {
 	observations map[string]Observation
 }
 
+// SpaceReport describes the provider row in this sample, or its absence.
+type SpaceReport struct {
+	ObservedAt time.Time `json:"observedAt"`
+	State      string    `json:"state"`
+}
+
+func (s Sample) SpaceReport(id string) *SpaceReport {
+	row, ok := s.observations[id]
+	if !ok {
+		return nil
+	}
+	return &SpaceReport{ObservedAt: row.Time, State: row.State}
+}
+
 func CaptureSample(ctx context.Context, client *http.Client, token string) (Sample, error) {
 	raw, _, err := fetch(ctx, client, token)
 	if err != nil {

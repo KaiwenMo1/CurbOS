@@ -57,12 +57,13 @@ export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, 
     <dl>
       <dt>Observed</dt><dd>{timestamp(meter.observedAt)}</dd>
       <dt>Freshness limit</dt><dd>{Math.round(view.freshSeconds / 60 * 10) / 10} min</dd>
-      <dt>Inventory rate</dt><dd>{[meter.rateType, meter.rateRange].filter(Boolean).join(' · ') || 'Unknown'}</dd>
-      <dt>Inventory time limit</dt><dd>{meter.timeLimit || 'Unknown'}</dd>
+      <dt>Source-reported rate</dt><dd>{[meter.rateType, meter.rateRange].filter(Boolean).join(' · ') || 'Unknown'}</dd>
+      <dt>Source-reported time limit</dt><dd>{meter.timeLimit || 'Unknown'}</dd>
+      <dt>Charging hours</dt><dd>Unknown charging schedule</dd>
       <dt>Legal eligibility</dt><dd>UNKNOWN</dd>
       <dt>Predicted availability</dt><dd>Unavailable</dd>
     </dl>
-    <p>Sensor observations describe this SpaceID. Check posted rules and availability on arrival.</p>
+    <p>Check posted charging hours, parking rules and availability on arrival.</p>
     {details ? <RouteDetails estimate={details} path={routing} waiting={canRoute && pending}
       failed={canRoute && !pending && !routing} anchorLabel="Source-reported meter point" /> :
       canRoute ? <p role="status">{pending ? 'Loading selected meter routes…' : 'Meter routes unavailable.'}</p> :

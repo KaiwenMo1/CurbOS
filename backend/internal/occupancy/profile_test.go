@@ -27,6 +27,17 @@ func TestProfileDisambiguatesCoverageFreshnessAndTransitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if row := current.SpaceReport("a"); row == nil || row.State != "OCCUPIED" || !row.ObservedAt.Equal(at.Add(10*time.Second)) {
+		t.Fatalf("tracked report lost provider event evidence: %+v", row)
+	}
+	if row := old.SpaceReport("c"); row == nil || row.State != "UNKNOWN" {
+		t.Fatalf("reported unknown must remain distinct from an absent row: %+v", row)
+	}
+	for _, id := range []string{"no-evidence", "duplicate", "future"} {
+		if row := current.SpaceReport(id); row != nil {
+			t.Fatalf("unexpected report for %s: %+v", id, row)
+		}
+	}
 	inventory := Inventory{Rows: 5, Spaces: []Space{
 		{ID: "a", Point: Point{-118.447978, 34.0619965}},
 		{ID: "b", Point: Point{-118.448, 34.062}},

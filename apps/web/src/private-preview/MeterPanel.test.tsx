@@ -7,7 +7,7 @@ describe('meter availability evidence', () => {
   it('shows stale vacancy with its observation time in the historical view', () => {
     const meter: Meter = {
       id: 'synthetic-1', point: [-118.447, 34.062], status: 'STALE', reported: 'VACANT',
-      observedAt: '2026-12-06T18:00:00Z', blockface: 'Synthetic', meterType: '', rateType: '', rateRange: '', timeLimit: '',
+      observedAt: '2026-12-06T18:00:00Z', blockface: 'Synthetic', meterType: '', rateType: 'TOD', rateRange: '$1.00 - $3.00', timeLimit: '2HR',
     }
     const view: MeterSnapshot = {
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-12-06T12:00:00Z',
@@ -15,6 +15,9 @@ describe('meter availability evidence', () => {
     }
     const { rerender } = render(<MeterPanel meter={meter} view={view} lastReported={false} canRoute={false} pending={false} close={() => {}} />)
     expect(screen.getByText('Stale observation')).toBeInTheDocument()
+    expect(screen.getByText('TOD · $1.00 - $3.00')).toBeInTheDocument()
+    expect(screen.getByText('2HR')).toBeInTheDocument()
+    expect(screen.getByText('Unknown charging schedule')).toBeInTheDocument()
     expect(screen.queryByText('Fresh sensor-reported vacancy')).not.toBeInTheDocument()
     rerender(<MeterPanel meter={meter} view={view} lastReported canRoute={false} pending={false} close={() => {}} />)
     expect(screen.getByText('Last report: vacant')).toBeInTheDocument()
