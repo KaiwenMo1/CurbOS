@@ -98,6 +98,17 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     const id = event.features?.[0]?.id
     if (typeof id === 'string') meters?.onSelect(id)
   })
+  const expandMeterCluster = useEffectEvent((event: MapLayerMouseEvent) => {
+    if (destination?.picking) return
+    const map = mapRef.current
+    const feature = event.features?.[0]
+    const id = feature?.properties.cluster_id
+    if (!map || typeof id !== 'number' || feature?.geometry.type !== 'Point') return
+    const [lng, lat] = feature.geometry.coordinates
+    void map.getSource<GeoJSONSource>(meterLayer)?.getClusterExpansionZoom(id).then((zoom) => {
+      if (mapRef.current === map) map.easeTo({ center: [lng, lat], zoom, duration: 200 })
+    }).catch(() => { /* Cluster can disappear on refresh. */ })
+  })
   const showMeters = meters !== undefined
   const meterPoints = meters?.points
   const lastReported = meters?.lastReported
@@ -133,15 +144,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       },
     })
     const onClick = (event: MapLayerMouseEvent) => selectMeter(event)
-    const onCluster = (event: MapLayerMouseEvent) => {
-      const feature = event.features?.[0]
-      const id = feature?.properties.cluster_id
-      if (typeof id !== 'number' || feature?.geometry.type !== 'Point') return
-      const [lng, lat] = feature.geometry.coordinates
-      void map.getSource<GeoJSONSource>(meterLayer)?.getClusterExpansionZoom(id).then((zoom) => {
-        if (mapRef.current === map) map.easeTo({ center: [lng, lat], zoom, duration: 200 })
-      }).catch(() => { /* Cluster can disappear on refresh. */ })
-    }
+    const onCluster = (event: MapLayerMouseEvent) => expandMeterCluster(event)
     map.on('click', meterLayer, onClick)
     if (clusterMeters) map.on('click', clusters, onCluster)
     return () => {
