@@ -177,6 +177,22 @@ func TestPrivateMeterIntegration(t *testing.T) {
 			t.Fatalf("radius totals: %+v", got)
 		}
 	})
+	t.Run("regional explorer returns fresh reports and independent totals", func(t *testing.T) {
+		out, err := read.Explore(ctx, 300)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.InventorySHA256 != inventory.Digest || out.Nearby == nil || out.Nearby.Total != 6 ||
+			out.Nearby.Vacant != 1 || out.Nearby.Occupied != 1 || out.Nearby.Missing != 2 ||
+			len(out.Meters) != 1 || out.Meters[0].ID != "v" || out.Meters[0].Status != "VACANT" {
+			t.Fatalf("regional explorer: %+v", out)
+		}
+		expired, err := read.Explore(ctx, 60)
+		if err != nil || expired.Nearby == nil || expired.Nearby.Vacant != 0 || len(expired.Meters) != 0 ||
+			expired.Nearby.Reported.Vacant != out.Nearby.Reported.Vacant {
+			t.Fatalf("expiry should retain historical totals: %+v, %v", expired, err)
+		}
+	})
 	t.Run("provider checks distinguish identical replies from sensor freshness and outages", func(t *testing.T) {
 		check := func(status string, checked, next, expectedSuccess time.Time) {
 			t.Helper()

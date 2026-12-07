@@ -37,7 +37,10 @@ export function createGeocoder(origin) {
           typeof label !== 'string' || !label.trim() || label.length > 300) continue
         const kind = layer === 'address' ? 'Address' : layer === 'street' ? 'Street' : 'Place'
         const approximate = layer === 'street' || accuracy !== 'rooftop'
-        results.set(id, { id, name, label, point, kind, approximate })
+        // One OSM object can provide both the address and a POI. Keep the
+        // provider's highest-ranked result for each kind.
+        const key = kind + ':' + id
+        if (!results.has(key)) results.set(key, { id, name, label, point, kind, approximate })
       }
       return [...results.values()]
     },

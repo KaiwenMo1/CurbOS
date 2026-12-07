@@ -19,6 +19,22 @@ func (e *Engine) EnableMeters(freshSeconds int) error {
 	return nil
 }
 
+func (e *Engine) meterExplorer(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Content-Type") != "application/json" ||
+		decodeJSON(http.MaxBytesReader(w, r.Body, 128), &struct{}{}) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_METER_VIEW"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	out, err := (occupancy.Store{Pool: e.pool}).Explore(ctx, e.meterFreshSeconds)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "METER_VIEW_UNAVAILABLE"})
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Bounds          []float64 `json:"bounds"`

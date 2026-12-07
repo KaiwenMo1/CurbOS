@@ -9,14 +9,14 @@ import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
 import { countLoadedMeters, type MeterCounts } from './meterEvidence'
 import { MeterPanel, ProviderStatus } from './MeterPanel'
-import { useMeterRoute, useMeterViewport, useSearchedMeters, type MeterReceipt } from './meterClient'
+import { useMeterExplorer, useMeterRoute, useMeterViewport, useSearchedMeters, type Meter, type MeterReceipt } from './meterClient'
 import { departureInstants, localTime } from './losAngelesTime'
 import { Preview } from './Preview'
 import { RouteDetails } from './RouteDetails'
 import { RankedCandidates, RankingContext } from './RankedCandidates'
 import { findCandidates, loadCandidatePath, loadSummary, rankModes, type Candidate, type CurbCandidate, type CandidatePath, type RankMode, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
-type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean }
+type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string }
 
 export function SearchWorkspace(capabilities: Capabilities) {
   const [inspection, inspect] = useState(false)
@@ -26,7 +26,7 @@ export function SearchWorkspace(capabilities: Capabilities) {
   </> : <DestinationSearch {...capabilities} inspect={() => inspect(true)} />
 }
 
-function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilities & { inspect(): void }) {
+function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capabilities & { inspect(): void }) {
   const [summary, setSummary] = useState<Summary>()
   const [failed, setFailed] = useState(false)
   const [journey, setJourney] = useState<TripMode>('home')
@@ -59,10 +59,14 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const [meterLayer, setMeterLayer] = useState<'occupancy' | 'reported' | 'legal'>('occupancy')
   const [selectedMeterId, setSelectedMeter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [explorerSession, setExplorerSession] = useState<number>()
+  const nextExplorerSession = useRef(0)
+  const [explorerFocus, setExplorerFocus] = useState<MapPoint>()
   const metersEnabled = Boolean(summary?.meterFeed)
   const showMeters = metersEnabled && meterLayer !== 'legal'
   const lastReported = meterLayer === 'reported'
   const meterViewport = useMeterViewport(showMeters, meterBounds)
+  const explorer = useMeterExplorer(metersEnabled ? explorerSession : undefined)
   const last = result?.steps.at(-1)
   const searched = useSearchedMeters(initialMeters, last && submitted ? {
     destination: submitted.destination, radiusMeters: last.radiusMeters,
@@ -80,13 +84,22 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
         if (!searched.changed) points.set(id, latest)
       }
     }
+    if (!meterViewport.view || meterViewport.view.inventorySHA256 === explorer.view?.inventorySHA256) {
+      for (const meter of explorer.meters) {
+        if (!points.has(meter.id) || (explorer.view && meterViewport.view &&
+          Date.parse(explorer.view.asOf) > Date.parse(meterViewport.view.asOf))) points.set(meter.id, meter)
+      }
+    }
     return { byID, points: [...points.values()] }
-  }, [meterViewport.meters, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin])
+  }, [meterViewport.meters, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin, explorer.meters, explorer.view])
   const selectedSearchMeter = meterStates.byID.get(selectedMeterId)
   const selectedMeterCandidate = result?.candidates.find((candidate) => candidate.kind === 'METER_SPACE' && candidate.meter.id === selectedMeterId)
   const viewportMeter = meterViewport.meters.find(({ id }) => id === selectedMeterId)
-  const selectedMeter = selectedSearchMeter ?? viewportMeter
-  const selectedMeterView = selectedMeter === viewportMeter ? meterViewport.view : searched.view ?? searchMeterPin
+  const explorerMeter = explorer.meters.find(({ id }) => id === selectedMeterId)
+  const selectedMeter = explorerFocus ? meterStates.points.find(({ id }) => id === selectedMeterId) :
+    selectedSearchMeter ?? viewportMeter ?? explorerMeter
+  const selectedMeterView = selectedMeter === viewportMeter ? meterViewport.view :
+    selectedMeter === explorerMeter ? explorer.view : searched.view ?? searchMeterPin
   const meterRoute = useMeterRoute(searched.changed && selectedSearchMeter ? undefined : selectedMeter,
     selectedMeterView, submitted, result?.routingGraphId)
   const activeRoute = selectedMeter ? meterRoute?.routing : path?.routing
@@ -168,6 +181,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     pendingPath.current?.abort()
     setPath(undefined)
     setPathFailed(false)
+    setExplorerFocus(undefined)
     setSubmitted(undefined)
     setWaiting(false)
     setResult(undefined)
@@ -270,7 +284,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   function chooseMeter(id: string) {
     chooseCandidate('')
     setSelectedMeter(id)
+    setExplorerFocus(undefined)
     if (id) setSheetOpen(true)
+  }
+
+  function chooseVacancy(meter: Meter) {
+    setMeterLayer('occupancy')
+    chooseMeter(meter.id)
+    setExplorerFocus([...meter.point])
+    document.getElementById('trip-map')?.scrollIntoView({ block: 'nearest' })
   }
 
   function chooseResult(id: string) {
@@ -288,6 +310,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
       <div>
         <p className="preview-context">CurbOS</p>
         <h1>Find parking nearby</h1>
+        {build && <small className="search-build">Build <code>{build}</code></small>}
       </div>
       <button type="button" className="search-secondary" onClick={inspect}>Evidence inspector</button>
     </header>
@@ -304,8 +327,14 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           {mapBounds && (!mapEnabled || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, onBounds: metersEnabled ? setMeterBounds : undefined,
                 onSelect: (id) => { if (result && !showMeters) chooseCandidate(id) } }}
-              meters={showMeters ? { points: meterStates.points, lastReported, selected: selectedMeterId, onSelect: chooseMeter } : undefined}
-              touchPan={metersEnabled} selectedId={selected} basemap={basemap} destination={{ point: destination, origin, focus, resultBounds, picking: !!picking,
+              meters={showMeters ? { points: meterStates.points, lastReported, selected: selectedMeterId,
+                onSelect: (id) => {
+                  const vacancy = explorer.meters.find((meter) => meter.id === id && meter.status === 'VACANT')
+                  if (vacancy) chooseVacancy(vacancy)
+                  else chooseMeter(id)
+                } } : undefined}
+              touchPan={metersEnabled} selectedId={selected} basemap={basemap} destination={{ point: destination, origin,
+                focus: explorerFocus ?? focus, resultBounds: explorerFocus ? undefined : resultBounds, picking: !!picking,
                 onPick: (point) => { if (picking) setPoint(picking, point, 'Map point selected') },
                 drivePath: activeRoute?.driving.geometry, walkPath: activeRoute?.walking.geometry }} /> :
             <p className="preview-empty" role="status">{mapBounds ? 'Loading the local basemap…' : 'Choose a destination to see available source coverage.'}</p>}
@@ -327,7 +356,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
             {meterViewport.view && !meterViewport.view.zoomIn && <MeterStatistics label="Loaded map viewport"
               counts={viewportCounts} lastReported={lastReported} />}
             {lastReported && <p className="search-map-caption">Historical reports only. Select a meter for its observation time and age.</p>}
-            <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />
+            <ProviderStatus provider={(meterViewport.view ?? searched.view ?? explorer.view)?.provider} />
           </>}
           {(mapEnabled || geocoderEnabled || summary.routingGraphId) && <p className="route-legend">
             {summary.routingGraphId && <><span className="route-legend-drive">Driving</span>
@@ -340,6 +369,32 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           {metersEnabled && <button type="button" className="mobile-sheet-toggle" aria-expanded={sheetOpen}
             onClick={() => setSheetOpen((open) => !open)}>{sheetOpen ? 'Show map' : 'Plan trip and see results'}</button>}
         <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
+          {metersEnabled && <section className="vacancy-explorer" aria-label="Regional live occupancy">
+            <button type="button" className="search-secondary" aria-expanded={explorerSession !== undefined}
+              onClick={() => setExplorerSession(explorerSession === undefined ? ++nextExplorerSession.current : undefined)}>
+              Live Availability Explorer
+            </button>
+            {explorerSession !== undefined && <>
+            <p>Central Los Angeles · Fresh LADOT sensor reports</p>
+            {explorer.nearby ? <p role="status">{explorer.nearby.vacant} fresh vacant · {explorer.nearby.occupied} fresh occupied</p> :
+              <p role="status">{explorer.failed ? 'Live totals unavailable.' : 'Waiting for fresh regional totals…'}</p>}
+            {explorer.reportedNearby && <p>{explorer.reportedNearby.total - explorer.reportedNearby.missing} of {explorer.reportedNearby.total} inventory spaces have a last report.</p>}
+            <ProviderStatus provider={explorer.view?.provider} />
+            {explorer.view?.provider?.lastSuccessAt && <p>Last successful check {localTime(explorer.view.provider.lastSuccessAt)}.</p>}
+            {explorer.failed && <p role="status">Explorer refresh unavailable. Retained reports expire on schedule.</p>}
+            <ul className="search-candidates" aria-label="Fresh vacancy reports">
+              {explorer.meters.filter(({ status }) => status === 'VACANT').map((meter) =>
+                <li key={meter.id}><button type="button" className="candidate-card"
+                  aria-pressed={selectedMeterId === meter.id} onClick={() => chooseVacancy(meter)}>
+                  <strong>{meter.blockface || 'Metered space'} · {meter.id}</strong>
+                  {meter.observedAt && <time dateTime={meter.observedAt}>Observed {localTime(meter.observedAt)}</time>}
+                </button></li>)}
+            </ul>
+            {explorer.nearby?.vacant === 0 && <p>No fresh vacancy reports in this region.</p>}
+            {explorer.view?.truncated && <p>Showing up to 30 of the newest reports.</p>}
+            <p>Sensor reports can age out. Legal eligibility and arrival availability are unknown.</p>
+            </>}
+          </section>}
           {selectedMeter && selectedMeterView && <MeterPanel meter={selectedMeter} view={selectedMeterView}
             routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={lastReported}
             pending={!meterRoute} canRoute={Boolean(submitted && result?.routingGraphId) && !searched.changed} close={() => chooseMeter('')} />}

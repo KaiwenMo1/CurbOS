@@ -104,10 +104,11 @@ scratch=$(mktemp -d /tmp/curbos-search.XXXXXXXX)
 backend_pid=
 frontend_pid=
 meter_pid=
+geocoder_pid=
 started=
 cleanup() {
   trap '' INT TERM
-  for pid in "$frontend_pid" "$backend_pid" "$meter_pid"; do
+  for pid in "$frontend_pid" "$backend_pid" "$meter_pid" "$geocoder_pid"; do
     if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" || true; fi
   done
   if [[ "$started" == 1 ]]; then
@@ -125,6 +126,52 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+export CURBOS_BUILD_SHA=$(git rev-parse HEAD)
+export CURBOS_BUILD_DIRTY=
+if [[ -n "$(git status --porcelain)" ]]; then CURBOS_BUILD_DIRTY=1; fi
+printf 'CurbOS build %s%s\n' "$CURBOS_BUILD_SHA" "${CURBOS_BUILD_DIRTY:+ + working tree changes}"
+
+probe_geocoder() {
+  node --input-type=module -e '
+    import { createGeocoder } from "./apps/web/tools/private-geocoder.mjs"
+    try {
+      const geocoder = createGeocoder(process.env.CURBOS_GEOCODER_ORIGIN)
+      await geocoder.suggest("Grand Central Market", AbortSignal.timeout(1600))
+    } catch {
+      process.exitCode = 1
+    }
+  '
+}
+if [[ -n "${CURBOS_GEOCODER_ORIGIN:-}" ]]; then
+  if [[ ! "$CURBOS_GEOCODER_ORIGIN" =~ ^http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})$ || "${BASH_REMATCH[1]}" -gt 65535 ]]; then
+    printf 'Geocoding requires an IPv4 loopback origin.\n' >&2
+    exit 2
+  fi
+  if probe_geocoder; then
+    printf 'Geocoder ready (existing loopback service).\n'
+  else
+    if [[ -x "${CURBOS_PRIVATE_GEOCODER:-}" &&
+          -n "${map_dir:-}" && -d "$map_dir/geocoder" ]]; then
+      env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_METER_WRITER_PASSWORD \
+        -u CURBOS_LADOT_APP_TOKEN RUST_LOG=off "$CURBOS_PRIVATE_GEOCODER" serve --pack "$map_dir/geocoder" \
+        --bind "${CURBOS_GEOCODER_ORIGIN#http://}" --lookup-timeout-ms 700 --max-concurrent-lookups 4 >&2 &
+      geocoder_pid=$!
+      for _ in {1..8}; do
+        if probe_geocoder; then break; fi
+        kill -0 "$geocoder_pid" 2>/dev/null || break
+        sleep 0.25
+      done
+    fi
+    if probe_geocoder; then
+      printf 'Geocoder ready (launcher process).\n'
+    else
+      printf 'Geocoder unavailable. Address searches can be retried. Map coordinates remain usable.\n' >&2
+    fi
+  fi
+else
+  printf 'Geocoder not configured. Use the map or coordinates.\n'
+fi
+
 (cd backend && go build -trimpath -o "$scratch/private-search" ./cmd/private-search)
 
 if [[ -n "$meter_dir" ]]; then
@@ -135,6 +182,7 @@ started=1
 endpoint=$("${compose[@]}" port db 5432)
 [[ "$endpoint" =~ ^127[.]0[.]0[.]1:([0-9]+)$ ]]
 export CURBOS_SEARCH_PORT="${BASH_REMATCH[1]}"
+printf 'Database ready on IPv4 loopback.\n'
 if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
   routing_origin() {
     local endpoint
@@ -142,14 +190,40 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
     [[ "$endpoint" =~ ^127[.]0[.]0[.]1:[0-9]+$ ]] || return 1
     printf 'http://%s' "$endpoint"
   }
-  if "${compose[@]}" up -d --wait --wait-timeout 60 osrm-car osrm-foot >&2 &&
-    CURBOS_OSRM_CAR_ORIGIN=$(routing_origin osrm-car) &&
-    CURBOS_OSRM_FOOT_ORIGIN=$(routing_origin osrm-foot); then
+  probe_routing() {
+    local mode=$1 origin
+    origin=$(routing_origin "osrm-$mode") || return 1
+    for _ in {1..4}; do
+      if curl --silent --max-time 2 "$origin/nearest/v1/$mode/-118.25,34.05?number=1" |
+        node -e 'try { const r=JSON.parse(require("fs").readFileSync(0,"utf8"))
+          process.exit(r.data_version === process.argv[1] && ["Ok","NoSegment"].includes(r.code) ? 0 : 1)
+        } catch { process.exit(1) }' "$CURBOS_OSRM_GRAPH_ID-$mode"; then
+        printf '%s' "$origin"
+        return 0
+      fi
+      sleep 0.4
+    done
+    return 1
+  }
+  "${compose[@]}" up -d --wait --wait-timeout 60 osrm-car osrm-foot >&2 || true
+  if CURBOS_OSRM_CAR_ORIGIN=$(probe_routing car); then
+    printf 'OSRM car ready.\n'
+  else
+    printf 'OSRM car unavailable.\n'
+  fi
+  if CURBOS_OSRM_FOOT_ORIGIN=$(probe_routing foot); then
+    printf 'OSRM foot ready.\n'
+  else
+    printf 'OSRM foot unavailable.\n'
+  fi
+  if [[ -n "$CURBOS_OSRM_CAR_ORIGIN" && -n "$CURBOS_OSRM_FOOT_ORIGIN" ]]; then
     export CURBOS_OSRM_CAR_ORIGIN CURBOS_OSRM_FOOT_ORIGIN
   else
     unset CURBOS_OSRM_GRAPH_ID CURBOS_OSRM_CAR_ORIGIN CURBOS_OSRM_FOOT_ORIGIN
-    printf 'Local routing unavailable. Geographic search is available.\n' >&2
+    printf 'Paired routing unavailable. Geographic search is available.\n' >&2
   fi
+else
+  printf 'OSRM car and foot not configured.\n'
 fi
 # The isolated private project owns this database and volume. The runtime
 # login can stage temporary rows only. The ordinary operational database is
@@ -198,6 +272,9 @@ SQL
     -inventory-dir "$meter_dir" -inventory-sha256 "$CURBOS_PRIVATE_METER_SHA256" \
     -poll-interval "${CURBOS_PRIVATE_METER_POLL_INTERVAL:-60s}" &
   meter_pid=$!
+  printf 'LADOT worker started. Waiting for first provider check.\n'
+else
+  printf 'LADOT worker not configured.\n'
 fi
 env -u POSTGRES_PASSWORD -u CURBOS_METER_WRITER_PASSWORD -u CURBOS_LADOT_APP_TOKEN \
 "$scratch/private-search" -corpus "$corpus" -snapshot "$digest" -socket "$scratch/api.sock" "$@" &
@@ -208,6 +285,8 @@ for _ in {1..150}; do
   sleep 0.1
 done
 test -S "$scratch/api.sock"
+curl --fail --silent --show-error --max-time 3 --unix-socket "$scratch/api.sock" -o /dev/null http://127.0.0.1/private/corpus
+printf 'Go search API ready.\n'
 CURBOS_PRIVATE_SEARCH_SOCKET="$scratch/api.sock" env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_SEARCH_PORT \
   -u CURBOS_METER_WRITER_PASSWORD -u CURBOS_LADOT_APP_TOKEN -u CURBOS_OSRM_CAR_ORIGIN -u CURBOS_OSRM_FOOT_ORIGIN node apps/web/tools/private-preview.mjs &
 frontend_pid=$!

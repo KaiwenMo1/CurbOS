@@ -87,7 +87,12 @@ const places = createServer((request, response) => {
     geometry: { type: 'Point', coordinates: origin ? [0.001, 0.0005] : [0, 0] },
     properties: { id: origin ? 'osm:node:11' : 'osm:node:12', name, label: name + ', Synthetic City',
       layer: 'address', accuracy: 'rooftop', source: { dataset: 'osm' } },
-  }] }))
+  }, ...(!origin ? [{
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [0, 0] },
+    properties: { id: 'osm:node:12', name: 'Synthetic Bookstore', label: 'Synthetic Bookstore, Synthetic City',
+      layer: 'poi', accuracy: 'rooftop', source: { dataset: 'osm' } },
+  }] : [])] }))
 })
 await new Promise((resolve) => places.listen(0, '127.0.0.1', resolve))
 const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
@@ -95,7 +100,7 @@ const launcher = spawn('bash', ['tools/private-search.sh', input, digest], {
     ...process.env, CURBOS_OSRM_GRAPHS_DIR: '', CURBOS_OSRM_GRAPH_ID: graph,
     CURBOS_OSRM_CAR_ORIGIN: car.origin, CURBOS_OSRM_FOOT_ORIGIN: foot.origin,
     CURBOS_PRIVATE_METER_INVENTORY: '', CURBOS_PRIVATE_METER_SHA256: '', CURBOS_PRIVATE_WORKSPACE_DIR: '',
-    CURBOS_PRIVATE_MAP_DIR: '', CURBOS_PRIVATE_BASEMAP: '', CURBOS_GEOCODER_ORIGIN: `http://127.0.0.1:${places.address().port}`,
+    CURBOS_PRIVATE_MAP_DIR: '', CURBOS_PRIVATE_BASEMAP: '', CURBOS_PRIVATE_GEOCODER: '', CURBOS_GEOCODER_ORIGIN: `http://127.0.0.1:${places.address().port}`,
   },
 })
 const lines = createInterface({ input: launcher.stdout })
@@ -133,6 +138,10 @@ try {
     method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
   })
   assert.equal(disabledMeter.status, 404)
+  const disabledExplorer = await fetch(`${origin}/private/explorer`, {
+    method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
+  })
+  assert.equal(disabledExplorer.status, 404)
   const invalidRanking = await fetch(`${origin}/private/search`, {
     method: 'POST', body: JSON.stringify({ destination: [0, 0], journey: 'home', rankMode: 'UNSUPPORTED' }), headers: {
       'content-type': 'application/json', 'x-curbos-private-search': '1', origin,
@@ -145,7 +154,8 @@ try {
     },
   })
   assert.equal(rejectedPlace.status, 403)
-  assert.deepEqual(placeQueries, [])
+  assert.deepEqual(placeQueries, ['Grand Central Market'])
+  placeQueries.length = 0
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } })
   const origins = new Set()
@@ -163,6 +173,7 @@ try {
   await page.getByText('Source coverage and provenance', { exact: true }).click()
   const destination = page.getByRole('combobox', { name: 'Destination', exact: true })
   await destination.fill('1 Syn')
+  await page.getByRole('option', { name: /Synthetic Bookstore/ }).waitFor()
   await page.getByRole('option', { name: /1 Synthetic Street/ }).waitFor()
   await destination.press('ArrowDown')
   await destination.press('Enter')

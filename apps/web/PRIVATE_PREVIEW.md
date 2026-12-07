@@ -163,25 +163,31 @@ bash tools/private-osrm-prepare.sh "$APPROVED_LA_PBF" "$APPROVED_LA_PBF_SHA256" 
 bash tools/private-map-prepare.sh "$PRIVATE_ROOT/la-central-graphs" "$PRIVATE_GEOCODER" "$PRIVATE_ROOT/la-central-map"
 ```
 
-### Launch
+### Daily launch
 
-Use `/mnt/d/wsl-projects/curbos` on current main for normal development in this WSL workspace. The sibling `curbos-availability` is for branch review. Run `npm --prefix apps/web ci` from the primary checkout when setting it up. Start the local geocoder in one terminal and the workspace in another. For the existing verified inventory, set `PRIVATE_METER_DIR` to its containing directory. The SHA-256 variables are the reviewed values from preparation.
-
-```bash
-RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_ROOT/la-central-map/geocoder" \
-  --bind 127.0.0.1:2322 --lookup-timeout-ms 700 --max-concurrent-lookups 4
-```
+From the primary checkout on current main, use:
 
 ```bash
 cd /mnt/d/wsl-projects/curbos
-CURBOS_PRIVATE_WORKSPACE_DIR="$PRIVATE_ROOT/daily-meter-workspace" \
-CURBOS_PRIVATE_MAP_DIR="$PRIVATE_ROOT/la-central-map" \
-CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
-CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_ROOT/la-central-graphs" \
-CURBOS_PRIVATE_METER_INVENTORY="$PRIVATE_METER_DIR" \
-CURBOS_PRIVATE_METER_SHA256="$PRIVATE_METER_SHA256" \
-  bash tools/private-search.sh "$PRIVATE_ROOT/dtla-full.json" "$PRIVATE_CORPUS_SHA256"
+make private-dev
 ```
+
+Run `make bootstrap` once with the pinned Node/npm toolchain if frontend dependencies are absent. Open the fresh loopback URL printed by the command. The terminal and page display the checkout's full build commit, with an annotation when the working tree has edits. The sibling review worktree is for draft testing with a separate workspace.
+
+The launcher reads a trusted, owner-only shell file at `${XDG_CONFIG_HOME:-$HOME/.config}/curbos/private-dev.env`. The current owner workspace is already configured. A new operator can create the directory outside Git and save this template with permissions `0600`, replacing the paths and digests with the recorded values for approved assets. `CURBOS_PRIVATE_CONFIG` selects an alternate owner-only file for isolated tests.
+
+```bash
+CURBOS_PRIVATE_CORPUS="/path/to/approved/dtla-full.json"
+CURBOS_PRIVATE_CORPUS_SHA256="<recorded corpus sha256>"
+CURBOS_PRIVATE_WORKSPACE_DIR="/path/to/existing/daily-meter-workspace"
+CURBOS_PRIVATE_MAP_DIR="/path/to/approved/la-central-map"
+CURBOS_OSRM_GRAPHS_DIR="/path/to/approved/la-central-graphs"
+CURBOS_PRIVATE_METER_INVENTORY="/path/to/approved/ladot-inventory"
+CURBOS_PRIVATE_METER_SHA256="<recorded inventory sha256>"
+CURBOS_PRIVATE_GEOCODER="/path/to/pinned/open-geocode"
+```
+
+The launcher verifies the local autocomplete endpoint on port 2322 and starts the pinned geocoder from the configured map pack when a compatible service is unavailable. It leaves an existing service running. Address matches are limited to the local pack and keep their address, street, POI and approximate labels. The input stays editable and provides a retry when the local service is temporarily unavailable. Coordinate and map selection remain available. The launcher checks the database, OSRM car and foot, geocoder, Go search API, frontend, and the worker's first recorded LADOT check. A ready service can have limited data coverage. OSRM downtime leaves geographic search available. Ctrl+C stops launcher-owned processes and containers and keeps the configured private database volume.
 
 Open the exact printed IPv4 loopback URL. The server worker polls the fixed LADOT HTTPS endpoint no more often than once per minute. The pilot freshness threshold defaults to 300 seconds. Set `CURBOS_PRIVATE_METER_FRESH_SECONDS` to 60–900 or `CURBOS_PRIVATE_METER_POLL_INTERVAL` to a Go duration from `60s` to `15m` before launch. The poller backs off on failures and honors `Retry-After`. If needed, provide `CURBOS_LADOT_APP_TOKEN` with a secure local environment mechanism. Browser requests reach only the loopback application. The server sends no user destination, coordinates or private CDS records to LADOT.
 
@@ -191,7 +197,9 @@ Destination search applies the same adaptive radius to the authorized LADOT mete
 
 **All parking locations** includes stale, unknown and occupied locations. **Recently reported vacant** runs a meter-only search for fresh vacancy evidence. The radius grows until it finds the configured target of fresh reports or reaches the journey limit. Fresh meter candidates can use the full routing cap while the nearby meter and curb counts still describe the final radius. Switching modes restarts the search using the pinned trip time. Refreshes keep map and list badges aligned, expire old evidence and update the full-radius totals. A new search can pick up vacancies outside the pinned shortlist. The viewport loads meter points independently, and the source-line overview displays at most 200 lines.
 
-Stop the workspace with Ctrl+C. The default disposable mode removes its private database and volume. The daily launch above reuses an owner-only workspace outside Git with the same inventory pin.
+**Live Availability Explorer** opens without a destination. It reads the active inventory within the approved Central LA map extent, counts fresh vacancy and occupied reports and historical coverage over the whole region, and lists up to the 30 newest fresh vacancy reports. Choose a result to center the map and see the exact source timestamp. Routes use the existing trip and graph when available. The panel refreshes from local PostgreSQL while open, alongside the existing viewport and search views. Only the worker polls LADOT.
+
+Stop the workspace with Ctrl+C. The default disposable mode removes its private database and volume. The daily launcher reuses the configured owner-only workspace and inventory pin.
 
 The launcher creates that directory with mode 0700 if it is absent and its parent exists. The directory holds a local Compose identity and owner-only credentials. Keep it together with the corresponding Docker volume, and run one launcher per workspace. Persistent mode keeps the private volume while stopping the containers. It preserves earlier poll receipts, observations, and exact source and import timestamps. Every launch resets the active inventory pointer and provider check. The worker validates and activates the requested pin, and a new check establishes provider status. Freshness continues to use the source event clock. Existing disposable sessions and raw files without a database receipt cannot seed the persistent workspace. To start clean, choose a new workspace directory or omit the variable for a disposable run. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
 

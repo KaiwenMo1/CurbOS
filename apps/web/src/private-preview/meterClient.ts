@@ -60,7 +60,11 @@ export function useSearchedMeters(initial: MeterReceipt | undefined, area?: Sear
   return useMeterView(key, initial)
 }
 
-function useMeterView(key?: string, initial?: MeterReceipt) {
+export function useMeterExplorer(session: number | undefined) {
+  return useMeterView(session === undefined ? undefined : String(session), undefined, '/private/explorer')
+}
+
+function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/meters') {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState<string>()
   const [invalidated, setInvalidated] = useState<{ key: string; started: number }>()
@@ -68,14 +72,14 @@ function useMeterView(key?: string, initial?: MeterReceipt) {
 
   useEffect(() => {
     if (!key) return
-    const input: unknown = JSON.parse(key)
+    const input: unknown = path === '/private/explorer' ? {} : JSON.parse(key)
     const request = new AbortController()
     let timer: number
     async function refresh() {
       if (request.signal.aborted) return
       const started = performance.now()
       try {
-        const view = await send<MeterView>('/private/meters', request.signal, input)
+        const view = await send<MeterView>(path, request.signal, input)
         if (!request.signal.aborted) {
           setLoaded({ key: key!, view, started, received: performance.now() })
           setFailed(undefined)
@@ -92,7 +96,7 @@ function useMeterView(key?: string, initial?: MeterReceipt) {
     }
     void refresh()
     return () => { request.abort(); window.clearTimeout(timer) }
-  }, [key])
+  }, [key, path])
 
   const matching = key && loaded?.key === key ? loaded : undefined
   const current = matching && (!initial || matching.started >= initial.started) ? matching : initial

@@ -69,3 +69,6 @@ When a new decision is accepted, record its date, owner/approval reference, the 
 [CONFIRMED] PR #31 merged opt-in isolated persistence, same-evidence-clock restart, sanitized poll diagnostics and vacancy-aware radius expansion. The five-minute threshold is a provisional recent-evidence policy. Observation expiry never promotes a historical report to fresh, grants legal eligibility, or predicts arrival availability. [Merged PR #31](https://github.com/KaiwenMo1/CurbOS/pull/31)
 
 [CONFIRMED] The owner authorized the availability presentation follow-up. Fresh and last-reported counts use the selected view and explicit scope. Candidate and viewport caps carry their own labels. The view uses the existing search freshness, legal evidence and source authorization policies. [Private workspace runbook](../../apps/web/PRIVATE_PREVIEW.md#live-ladot-meter-occupancy)
+
+
+[CONFIRMED] Product reliability follow-up uses one local command with an existing private asset configuration and PostgreSQL workspace. The launcher owns its processes, reports service readiness and identifies the build. Regional live exploration shares the existing projection, source clock and bounded local browser path. Discovery, field verification, production permissions and future prediction remain separate gates. [Launch and explorer](../../apps/web/PRIVATE_PREVIEW.md#daily-launch)

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
+import { useMeterExplorer, useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
 import { send } from './searchClient'
 import { countLoadedMeters } from './meterEvidence'
 
@@ -24,7 +24,7 @@ describe('private meter viewport', () => {
       reported: { vacant: 1, occupied: 1, unknown: 1 } })
   })
 
-  it.each(['viewport', 'search'])('expires retained %s vacancy when a later refresh is unavailable', async (channel) => {
+  it.each(['viewport', 'search', 'explorer'])('expires retained %s vacancy when a later refresh is unavailable', async (channel) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const view: MeterView = {
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
@@ -39,7 +39,8 @@ describe('private meter viewport', () => {
     vi.mocked(send).mockResolvedValueOnce(view).mockRejectedValue(new Error('refresh unavailable'))
     const { result, unmount } = renderHook(channel === 'viewport'
       ? () => useMeterViewport(true, [-118.26, 34.04, -118.24, 34.06])
-      : () => useSearchedMeters({ view, started: 0, received: 0 }, { destination: [-118.25, 34.05], radiusMeters: 100 }))
+      : channel === 'explorer' ? () => useMeterExplorer(1)
+        : () => useSearchedMeters({ view, started: 0, received: 0 }, { destination: [-118.25, 34.05], radiusMeters: 100 }))
     await act(async () => {})
     expect(result.current.meters[0]?.status).toBe('VACANT')
     expect(result.current.nearby?.vacant).toBe(1)

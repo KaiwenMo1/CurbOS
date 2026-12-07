@@ -77,6 +77,7 @@ func run(ctx context.Context, dir, sha string, interval time.Duration) error {
 	defer client.CloseIdleConnections()
 	token := os.Getenv("CURBOS_LADOT_APP_TOKEN")
 	failures := 0
+	lastStatus := ""
 	for ctx.Err() == nil {
 		poll, done := context.WithTimeout(ctx, 20*time.Second)
 		retry, err := store.Poll(poll, client, inventory, archive, token)
@@ -102,6 +103,9 @@ func run(ctx context.Context, dir, sha string, interval time.Duration) error {
 		finish()
 		if checkErr != nil && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, "could not record LADOT provider check")
+		} else if checkErr == nil && status != lastStatus {
+			fmt.Printf("LADOT provider %s at %s\n", status, checked.Format(time.RFC3339))
+			lastStatus = status
 		}
 		timer := time.NewTimer(delay)
 		select {

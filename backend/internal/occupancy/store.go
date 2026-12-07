@@ -191,19 +191,7 @@ type NearbyCounts struct {
 	ExpiresAt    *time.Time  `json:"expiresAt,omitempty"`
 }
 
-// Nearby uses the same ellipsoidal distances as curb segments. The caller
-// supplies a snapshot from the same transaction. Hits begin with fresh vacant
-// meters, then other meters, each ordered by distance and exact SpaceID. Counts
-// describe the full radius before the hit limit.
-func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point, radius, cap int) ([]NearbyMeter, NearbyCounts, error) {
-	rows, err := tx.Query(ctx, `
-		WITH point AS (SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location),
-		matches AS (
-			SELECT s.space_id, public.ST_Distance(s.geom::public.geography,location) AS distance,o.observed_at,o.state,
-				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
-			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id) CROSS JOIN point
-			WHERE s.inventory_sha256=$3 AND public.ST_DWithin(s.geom::public.geography,location,$4)
-		)
+const nearbyTotals = `
 		SELECT space_id,distance,count(*) OVER(),count(*) FILTER (WHERE fresh='VACANT') OVER(),
 			count(*) FILTER (WHERE fresh='OCCUPIED') OVER(),
 			count(*) FILTER (WHERE fresh='UNKNOWN') OVER(),
@@ -212,18 +200,35 @@ func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point
 			count(*) FILTER (WHERE state='VACANT') OVER(),
 			count(*) FILTER (WHERE state='OCCUPIED') OVER(),
 			count(*) FILTER (WHERE state='UNKNOWN') OVER(),
-			min(observed_at) FILTER (WHERE fresh IS NOT NULL) OVER() FROM matches
-		ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,distance,space_id LIMIT $5`,
-		destination[0], destination[1], snapshot.InventorySHA256, radius, cap,
-		snapshot.AsOf.Add(-time.Duration(snapshot.FreshSeconds)*time.Second))
+			min(observed_at) FILTER (WHERE fresh IS NOT NULL) OVER() FROM matches`
+
+// Nearby uses the same ellipsoidal distances as curb segments and prefers
+// fresh vacancies. Its counts describe the full radius before the hit limit.
+func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point, radius, cap int) ([]NearbyMeter, NearbyCounts, error) {
+	rows, err := tx.Query(ctx, `
+		WITH point AS (SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location),
+		matches AS (
+			SELECT s.space_id, public.ST_Distance(s.geom::public.geography,location) AS distance,o.observed_at,o.state,
+				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
+			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id) CROSS JOIN point
+			WHERE s.inventory_sha256=$3 AND public.ST_DWithin(s.geom::public.geography,location,$4)
+		)`+nearbyTotals+` ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,distance,space_id LIMIT $5`, destination[0], destination[1], snapshot.InventorySHA256, radius, cap, snapshot.freshCutoff())
 	if err != nil {
 		return nil, NearbyCounts{}, err
 	}
+	return readNearby(rows, snapshot, cap)
+}
+
+func (snapshot Snapshot) freshCutoff() time.Time {
+	return snapshot.AsOf.Add(-time.Duration(snapshot.FreshSeconds) * time.Second)
+}
+
+func readNearby(rows pgx.Rows, snapshot Snapshot, cap int) ([]NearbyMeter, NearbyCounts, error) {
 	var item NearbyMeter
 	var counts NearbyCounts
 	var oldestFresh *time.Time
 	hits := make([]NearbyMeter, 0, cap)
-	_, err = pgx.ForEachRow(rows, []any{
+	_, err := pgx.ForEachRow(rows, []any{
 		&item.ID, &item.Distance, &counts.Total, &counts.Vacant, &counts.Occupied,
 		&counts.FreshUnknown, &counts.Stale, &counts.Missing,
 		&counts.Reported.Vacant, &counts.Reported.Occupied, &counts.Reported.Unknown, &oldestFresh,
@@ -236,6 +241,57 @@ func Nearby(ctx context.Context, tx pgx.Tx, snapshot Snapshot, destination Point
 		counts.ExpiresAt = &expires
 	}
 	return hits, counts, err
+}
+
+// Explore uses the approved central LA basemap extent and the active
+// inventory. It returns at most 30 fresh candidates in newest-first order.
+func (s Store) Explore(ctx context.Context, freshSeconds int) (View, error) {
+	const cap = 30
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return View{}, err
+	}
+	defer tx.Rollback(ctx)
+	out := View{Meters: []Meter{}}
+	out.Snapshot, err = ReadSnapshot(ctx, tx, freshSeconds)
+	if err != nil {
+		return out, err
+	}
+	rows, err := tx.Query(ctx, `
+		WITH matches AS (
+			SELECT s.space_id,0::double precision AS distance,o.observed_at,o.state,
+				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
+			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
+			WHERE s.inventory_sha256=$3 AND s.geom && public.ST_MakeEnvelope($1,$2,$4,$7,4326)
+		)`+nearbyTotals+` ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,observed_at DESC NULLS LAST,space_id LIMIT $5`,
+		-118.475, 34.011, out.InventorySHA256, -118.202, cap, out.freshCutoff(), 34.126)
+	if err != nil {
+		return out, err
+	}
+	hits, counts, err := readNearby(rows, out.Snapshot, cap)
+	if err != nil {
+		return out, err
+	}
+	out.Nearby = &counts
+	ids := make([]string, min(len(hits), counts.Vacant))
+	for i := range ids {
+		ids[i] = hits[i].ID
+	}
+	if len(ids) > 0 {
+		meters, err := ReadMeters(ctx, tx, out.Snapshot, ids)
+		if err != nil {
+			return out, err
+		}
+		byID := make(map[string]Meter, len(meters))
+		for _, m := range meters {
+			byID[m.ID] = m
+		}
+		for _, id := range ids {
+			out.Meters = append(out.Meters, byID[id])
+		}
+	}
+	out.Truncated = counts.Vacant > cap
+	return out, tx.Commit(ctx)
 }
 
 func ReadMeters(ctx context.Context, tx pgx.Tx, snapshot Snapshot, ids []string) ([]Meter, error) {
