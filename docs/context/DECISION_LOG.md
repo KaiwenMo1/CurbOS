@@ -52,6 +52,8 @@ The [2026-11-21 Master Pack](history/M3_MASTER_PACK_v1.0_2026-11-21.md) is the o
 
 [CONFIRMED] The M5-A product acceptance review called for both authorized resource types in one adaptive search, separate source counts, **Leave now**, **Any duration**, and an optional recent-vacancy filter. The private implementation shares the shortlist while retaining exact source identities and independent map refresh. Los Angeles civil inputs resolve to UTC and the result pins the time for routing. Sensor observations remain separate from arrival availability and verified legal claims. [Draft PR #29](https://github.com/KaiwenMo1/CurbOS/pull/29) · [ADR-005, ADR-006 and ADR-009–011](../architecture/DECISION_REGISTER.md)
 
+[CONFIRMED] The availability follow-up keeps the pilot freshness threshold provisional, exposes historical meter reports in a separate map layer, and describes provider reachability independently of sensor activity. Historical and modeled evidence remain separate from legal eligibility and fresh observation under ADR-006, ADR-010 and ADR-024. The worktree is independent of PR #29. [Availability feasibility](../milestones/M5_AVAILABILITY_FEASIBILITY.md)
+
 ## Recorded implementation choices and inferences
 
 - [INFERRED] React hooks suffice for the current small workspace. The absence of a TanStack Query dependency and presence of dedicated local hooks establishes today's design, with no recovered decision to amend ADR-019. [Web package](../../apps/web/package.json) · [Discovery hook](../../apps/web/src/discovery/useDiscovery.ts)

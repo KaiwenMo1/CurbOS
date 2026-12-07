@@ -128,6 +128,34 @@ func TestPrivateMeterIntegration(t *testing.T) {
 		}
 	}
 	expect(300, map[string]string{"v": "VACANT", "o": "OCCUPIED", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
+	t.Run("provider checks distinguish identical replies from sensor freshness and outages", func(t *testing.T) {
+		check := func(status string, checked, next, expectedSuccess time.Time) {
+			t.Helper()
+			if err := s.RecordProviderCheck(ctx, inventory.Digest, status, checked, next); err != nil {
+				t.Fatal(err)
+			}
+			got, err := read.View(ctx, viewport, 60, "", "")
+			expected := status
+			if next.Before(at.Add(-30 * time.Second)) {
+				expected = "CHECK_DELAYED"
+			}
+			if err != nil || got.Provider.Status != expected || got.Provider.LastSuccessAt == nil ||
+				!got.Provider.LastSuccessAt.Equal(expectedSuccess) {
+				t.Fatalf("provider check: %+v, %v", got.Provider, err)
+			}
+			for _, meter := range got.Meters {
+				if meter.ID == "v" && (meter.Status != "STALE" || meter.Reported != "VACANT") {
+					t.Fatalf("provider check changed observation: %+v", meter)
+				}
+			}
+		}
+		check(Reachable, at.Add(-100*time.Second), at.Add(-50*time.Second), at.Add(-100*time.Second))
+		check(Reachable, at.Add(-30*time.Second), at.Add(30*time.Second), at.Add(-30*time.Second))
+		check(ProviderUnavailable, at, at.Add(time.Minute), at.Add(-30*time.Second))
+		if err := read.RecordProviderCheck(ctx, inventory.Digest, Reachable, at, at.Add(time.Minute)); err == nil {
+			t.Fatal("search role can change the provider health signal")
+		}
+	})
 	// Freshness is checked when reading, so a stalled feed cannot keep old colors.
 	expect(60, map[string]string{"v": "STALE", "o": "OCCUPIED", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
 	poll(ev("o", at, "VACANT"))

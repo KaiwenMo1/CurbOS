@@ -192,3 +192,18 @@ Destination search applies the same adaptive radius to the authorized LADOT mete
 Stop the workspace with Ctrl+C to remove its disposable database and routing containers. New sessions start with an empty latest-state projection. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
 
 `make meter-test` uses a disposable private database and no live API. It exercises pinning, mixed and meter-only radius search, departure defaults, selected routes, deduplication, out-of-order handling, conflicting reports, freshness and privileges. `make e2e-test` keeps the ordinary production-shaped browser path and private search regression coverage.
+
+### Availability coverage diagnostic
+
+Use the same private pinned LADOT inventory with the standalone Go profiler. It reuses the occupancy worker's bounded HTTP adapter and parser. It needs no database and writes JSON Lines containing aggregate counts and digests. Keep the inventory and results outside Git.
+
+```bash
+cd backend
+go run ./cmd/private-meter-profile \
+  -inventory-dir "$PRIVATE_METER_DIR" -inventory-sha256 "$PRIVATE_METER_SHA256" \
+  -count 2 -interval 1m
+```
+
+Use repeatable `-snapshot "RFC3339=PATH"` arguments in retrieval order to replay preserved live-feed responses without network requests. Age bins are disjoint. Counts of recent events and comparable state changes describe observed activity. Candidate circles approximate geographic distance and are independent of route caps. The diagnostic aborts on failed or throttled requests. Socrata publishes shared tokenless throttling and optional app tokens, with no verified fixed tokenless allowance for this pilot. [Socrata token and throttling policy](https://dev.socrata.com/docs/app-tokens.html)
+
+**Fresh occupancy** applies the existing threshold. **Last reported occupancy** uses amber for historically vacant and purple for historically occupied, and meter details show the original observation time. The last-reported layer leaves vacancy-only search governed by freshness. A missing exact observation gives no sensor coverage for that sample. The provider status is the private worker's latest HTTP and import check, which can succeed with an unchanged response. Predictions are unavailable in this preview. [Feasibility and measurements](../../docs/milestones/M5_AVAILABILITY_FEASIBILITY.md)

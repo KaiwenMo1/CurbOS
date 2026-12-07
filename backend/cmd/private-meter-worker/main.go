@@ -81,13 +81,29 @@ func run(ctx context.Context, dir, sha string, interval time.Duration) error {
 		poll, done := context.WithTimeout(ctx, 20*time.Second)
 		retry, err := store.Poll(poll, client, inventory, archive, token)
 		done()
-		if err != nil && ctx.Err() == nil {
+		if ctx.Err() != nil {
+			break
+		}
+		status := occupancy.Reachable
+		if err != nil {
+			status = occupancy.ImportUnavailable
+			if errors.Is(err, occupancy.ErrProviderUnavailable) {
+				status = occupancy.ProviderUnavailable
+			}
 			failures++
 			fmt.Fprintln(os.Stderr, err)
 		} else {
 			failures = 0
 		}
-		timer := time.NewTimer(occupancy.Backoff(interval, failures, retry))
+		delay := occupancy.Backoff(interval, failures, retry)
+		checked := time.Now().UTC()
+		health, finish := context.WithTimeout(ctx, 2*time.Second)
+		checkErr := store.RecordProviderCheck(health, inventory.Digest, status, checked, checked.Add(delay))
+		finish()
+		if checkErr != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "could not record LADOT provider check")
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

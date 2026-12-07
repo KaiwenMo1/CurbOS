@@ -7,7 +7,7 @@ import { SourceEvidenceDetails } from '../discovery/SourceEvidenceDetails'
 import { qaStates } from './bundle'
 import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
-import { MeterPanel } from './MeterPanel'
+import { MeterPanel, ProviderStatus } from './MeterPanel'
 import { useMeterRoute, useMeterViewport, useSearchedMeters, type MeterReceipt } from './meterClient'
 import { departureInstants, localTime } from './losAngelesTime'
 import { Preview } from './Preview'
@@ -55,12 +55,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   const [meterBounds, setMeterBounds] = useState<Bounds | null>(null)
-  const [meterLayer, setMeterLayer] = useState<'occupancy' | 'legal'>('occupancy')
+  const [meterLayer, setMeterLayer] = useState<'occupancy' | 'reported' | 'legal'>('occupancy')
   const [selectedMeterId, setSelectedMeter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const metersEnabled = Boolean(summary?.meterFeed)
-  const showOccupancy = metersEnabled && meterLayer === 'occupancy'
-  const meterViewport = useMeterViewport(showOccupancy, meterBounds)
+  const showMeters = metersEnabled && meterLayer !== 'legal'
+  const lastReported = meterLayer === 'reported'
+  const meterViewport = useMeterViewport(showMeters, meterBounds)
   const last = result?.steps.at(-1)
   const searched = useSearchedMeters(initialMeters, last && submitted ? {
     destination: submitted.destination, radiusMeters: last.radiusMeters,
@@ -130,9 +131,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
   const curbs = useMemo(() => result?.candidates.filter((candidate) => candidate.kind === 'CURB_SEGMENT'), [result])
   const features = useMemo(() => (curbs ?? summary?.overview ?? [])
-    .filter(({ id }) => !showOccupancy || id === selected).map(({ id, geometry, qa }) => ({
+    .filter(({ id }) => !showMeters || id === selected).map(({ id, geometry, qa }) => ({
     type: 'Feature' as const, id, geometry, color: result && qa === 'REVIEW_REQUIRED' ? '#946621' : '#526573',
-  })), [curbs, result, summary, showOccupancy, selected])
+  })), [curbs, result, summary, showMeters, selected])
   const fittedMeterRoute = selectedSearchMeter ? meterRoute?.routing : undefined
   const resultBounds = useMemo<Bounds | undefined>(() => {
     if (!destination || !result?.candidates.length) return undefined
@@ -268,7 +269,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   function chooseResult(id: string) {
     const candidate = result?.candidates.find((row) => row.id === id)
     if (candidate?.kind === 'METER_SPACE') {
-      setMeterLayer('occupancy')
+      if (!showMeters) setMeterLayer('occupancy')
       chooseMeter(candidate.meter.id)
     } else {
       chooseCandidate(id)
@@ -289,30 +290,37 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
       <div className="preview-workspace search-workspace">
         <div className="preview-map search-map" id="trip-map">
           {metersEnabled && <div className="map-layer-picker" aria-label="Map layer">
-            <button type="button" aria-pressed={showOccupancy} onClick={() => setMeterLayer('occupancy')}>Meter occupancy</button>
-            <button type="button" aria-pressed={!showOccupancy} onClick={() => { setSelectedMeter(''); setMeterLayer('legal') }}>Legal eligibility</button>
+            <button type="button" aria-pressed={meterLayer === 'occupancy'} onClick={() => setMeterLayer('occupancy')}>Fresh occupancy</button>
+            <button type="button" aria-pressed={lastReported} onClick={() => setMeterLayer('reported')}>Last reported occupancy</button>
+            <button type="button" aria-pressed={!showMeters} onClick={() => { setSelectedMeter(''); setMeterLayer('legal') }}>Legal eligibility</button>
           </div>}
           {mapBounds && (!mapEnabled || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, onBounds: metersEnabled ? setMeterBounds : undefined,
-                onSelect: (id) => { if (result && !showOccupancy) chooseCandidate(id) } }}
-              meters={showOccupancy ? { points: meterStates.points, selected: selectedMeterId, onSelect: chooseMeter } : undefined}
+                onSelect: (id) => { if (result && !showMeters) chooseCandidate(id) } }}
+              meters={showMeters ? { points: meterStates.points, lastReported, selected: selectedMeterId, onSelect: chooseMeter } : undefined}
               touchPan={metersEnabled} selectedId={selected} basemap={basemap} destination={{ point: destination, origin, focus, resultBounds, picking: !!picking,
                 onPick: (point) => { if (picking) setPoint(picking, point, 'Map point selected') },
                 drivePath: activeRoute?.driving.geometry, walkPath: activeRoute?.walking.geometry }} /> :
             <p className="preview-empty" role="status">{mapBounds ? 'Loading the local basemap…' : 'Choose a destination to see available source coverage.'}</p>}
           <p className="search-map-caption" role="status">
             {picking ? 'Click the map to set your ' + picking + '.' :
-              showOccupancy ? meterViewport.failed ? 'Meter refresh unavailable. Retained observations expire on schedule.' :
+              showMeters ? meterViewport.failed ? 'Meter refresh unavailable. Retained observations expire on schedule.' :
                 meterViewport.view?.zoomIn ? 'Zoom in to load meter points.' :
                 meterViewport.view?.truncated ? 'Showing 500 nearby meter points. Zoom in to see more.' :
-                meterViewport.view ? meterViewport.meters.length + ' source-reported meter points in view.' : 'Loading meter points…' :
+                meterViewport.view ? meterViewport.meters.length + ' LADOT meter points · ' +
+                  meterViewport.meters.filter(({ observedAt }) => observedAt).length + ' with a sensor report in view.' : 'Loading meter points…' :
                 metersEnabled ? 'Legal eligibility is UNKNOWN. No independently verified legal coverage.' :
                   !basemap ? 'Street basemap unavailable. Source lines are shown on their own.' :
                     result ? 'Map lines show the returned curb segments.' : 'Select a destination to see nearby curb segments.'}
           </p>
-          {showOccupancy && <div className="meter-map-legend">
-            <span>Fresh vacant</span><span>Fresh occupied</span><span>Stale or unknown</span>
-          </div>}
+          {showMeters && <>
+            <div className={'meter-map-legend' + (lastReported ? ' meter-map-legend--reported' : '')}>
+              {lastReported ? <><span>Last report: vacant</span><span>Last report: occupied</span><span>Missing or unknown</span></> :
+                <><span>Fresh vacant</span><span>Fresh occupied</span><span>Stale, missing or unknown</span></>}
+            </div>
+            {lastReported && <p className="search-map-caption">Historical reports only. Select a meter for its observation time.</p>}
+            <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />
+          </>}
           {(mapEnabled || geocoderEnabled || summary.routingGraphId) && <p className="route-legend">
             {summary.routingGraphId && <><span className="route-legend-drive">Driving</span>
               <span className="route-legend-walk">Walking</span></>}
@@ -325,9 +333,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
             onClick={() => setSheetOpen((open) => !open)}>{sheetOpen ? 'Show map' : 'Plan trip and see results'}</button>}
         <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
           {selectedMeter && selectedMeterView && <MeterPanel meter={selectedMeter} view={selectedMeterView}
-            routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing}
+            routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={lastReported}
             pending={!meterRoute} canRoute={Boolean(submitted && result?.routingGraphId) && !searched.changed} close={() => chooseMeter('')} />}
-          {showOccupancy && !!meterViewport.meters.length && <details className="meter-picker">
+          {showMeters && !!meterViewport.meters.length && <details className="meter-picker">
             <summary>Select a meter by SpaceID</summary>
             <select aria-label="Visible parking spaces" value={selectedMeterId} onChange={(event) => chooseMeter(event.target.value)}>
               <option value="">Choose a space</option>
@@ -408,9 +416,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
             {searchMeterPin ? <>
               {searched.nearby ? <p role="status">{searched.nearby.vacant} fresh vacant · {searched.nearby.occupied} fresh occupied · {searched.nearby.total - searched.nearby.vacant - searched.nearby.occupied} unknown or stale nearby.</p> :
                 <p role="status">{vacant} fresh vacant · {occupied} fresh occupied · {meters.length - vacant - occupied} unknown or stale among {meters.length} shortlisted meter spaces. Nearby totals are awaiting refresh.</p>}
-              {searched.nearby?.vacant === 0 ? <p>No fresh vacancy reported within this radius.</p> :
+              {searched.nearby?.vacant === 0 ? <p>No fresh vacancy evidence in this radius. Other spaces may still be available.</p> :
                 !vacant && <p>No fresh vacancies in the shortlist. Search again to refresh nearby candidates.</p>}
-              <p>Fresh for {searchMeterPin.freshSeconds / 60} min after observation. Coverage varies by space. Sensor reports describe observed occupancy, and availability at arrival is unknown.</p>
+              <p>Freshness window {searchMeterPin.freshSeconds / 60} min. Sensor coverage varies by space. Arrival prediction unavailable.</p>
               {searched.changed ? <p role="status">Meter inventory changed. Search again to refresh results.</p> :
                 searched.failed && <p role="status">Meter refresh unavailable. Observations expire on schedule.</p>}
             </> : <p>Meter inventory is loading. Search again to include it.</p>}
