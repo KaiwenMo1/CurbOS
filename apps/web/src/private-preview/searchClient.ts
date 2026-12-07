@@ -19,6 +19,7 @@ export type Summary = {
   areaId?: string
   datasetWide?: boolean
   meterFeed?: boolean
+  meterBrowseBounds?: Bounds
   batchId: string
   reportSHA256: string
   snapshotSHA256: string

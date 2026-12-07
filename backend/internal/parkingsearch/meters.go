@@ -42,6 +42,7 @@ func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 		SpaceIDs        []string  `json:"spaceIds"`
 		Destination     *Point    `json:"destination"`
 		Radius          int       `json:"radiusMeters"`
+		Display         string    `json:"display"`
 	}
 	if r.Header.Get("Content-Type") != "application/json" ||
 		decodeJSON(http.MaxBytesReader(w, r.Body, 4096), &input) != nil {
@@ -55,9 +56,14 @@ func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case len(input.Bounds) == 4 && input.InventorySHA256 == "" && len(input.SpaceIDs) == 0 &&
-		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid():
-		result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
-	case len(input.Bounds) == 0 && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) <= e.options.Cap &&
+		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid() &&
+		(input.Display == "" || input.Display == "fresh" || input.Display == "recent"):
+		if input.Display == "" {
+			result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
+		} else {
+			result, err = store.Browse(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, input.Display == "recent")
+		}
+	case len(input.Bounds) == 0 && input.Display == "" && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) <= e.options.Cap &&
 		input.Destination != nil && input.Destination.valid() && input.Radius >= 1 && input.Radius <= max(e.options.Home.Maximum, e.options.Out.Maximum):
 		for _, id := range input.SpaceIDs {
 			if len(id) == 0 || len(id) > 32 {

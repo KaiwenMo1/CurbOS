@@ -9,19 +9,6 @@ function travelDistance(meters: number) {
   return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`
 }
 
-export function CandidateTravelSummary({ routing }: { routing?: CandidateRouting }) {
-  const drive = routing?.driving
-  const walk = routing?.walking
-  return <span className="candidate-travel">
-    <span>Drive <strong>{travelEstimate(drive) ?? 'UNKNOWN'}</strong></span>
-    <span>Walk <strong>{travelEstimate(walk) ?? 'UNKNOWN'}</strong></span>
-    {(routing?.estimatedParkingAt || routing?.estimatedParkingEnd) && <span className="candidate-stay">
-      {routing.estimatedParkingAt && <>{drive?.reason === 'ORIGIN_REQUIRED' ? 'Intended arrival' : 'Estimated arrival'} {time(routing.estimatedParkingAt)}</>}
-      {routing.estimatedParkingEnd && <> · End {time(routing.estimatedParkingEnd)}</>}
-    </span>}
-  </span>
-}
-
 function travelEstimate(leg?: RoutingLeg) {
   if (leg?.seconds === undefined || leg.meters === undefined) return undefined
   return travelDuration(leg.seconds) + ' · ' + travelDistance(leg.meters)

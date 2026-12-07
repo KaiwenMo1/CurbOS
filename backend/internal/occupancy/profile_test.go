@@ -63,6 +63,10 @@ func TestProfileDisambiguatesCoverageFreshnessAndTransitions(t *testing.T) {
 	if center.Inventory != 5 || center.Reported != 3 || center.Fresh.Occupied != 1 {
 		t.Fatalf("unexpected candidate-circle coverage: %+v", center)
 	}
+	if got.JoinedVacant["westwood"] != [5]int{1, 1, 1, 1, 1} ||
+		got.JoinedVacant["citywide"] != [5]int{1, 1, 1, 1, 1} || got.JoinedVacant["downtown"] != [5]int{} {
+		t.Fatalf("unexpected joined age counts: %+v", got.JoinedVacant)
+	}
 	if _, err := ProfileSample(inventory, old, &current); err == nil {
 		t.Fatal("reversed retrieval order accepted")
 	}

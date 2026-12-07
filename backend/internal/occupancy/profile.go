@@ -129,6 +129,7 @@ type Profile struct {
 	Feed             Coverage            `json:"entireFeed"`
 	Neighborhoods    map[string]Coverage `json:"neighborhoods"`
 	CandidateCircles map[string]Coverage `json:"candidateCircles"`
+	JoinedVacant     map[string][5]int   `json:"joinedVacantUnder5_10_15_30_60Minutes"`
 }
 
 var bins = [...]struct {
@@ -219,7 +220,8 @@ func ProfileSample(inventory Inventory, current Sample, previous *Sample) (Profi
 	out := Profile{Source: LiveURI, At: current.At, LosAngeles: current.At.In(zone).Format(time.RFC3339),
 		ResponseSHA256: current.SHA256, InventorySHA256: inventory.Digest, InventoryRows: inventory.Rows,
 		Rows: current.Rows, RejectedRows: current.RejectedRows, DuplicateIDs: current.DuplicateIDs,
-		Feed: newCoverage(previous, current), Neighborhoods: map[string]Coverage{}, CandidateCircles: map[string]Coverage{}}
+		Feed: newCoverage(previous, current), Neighborhoods: map[string]Coverage{}, CandidateCircles: map[string]Coverage{},
+		JoinedVacant: map[string][5]int{"citywide": {}, "centralLA": {}, "westwood": {}, "downtown": {}, "hollywood": {}}}
 	out.Feed.Inventory = len(inventory.Spaces)
 	for id, row := range current.observations {
 		if out.NewestEvent == nil || row.Time.After(*out.NewestEvent) {
@@ -229,8 +231,14 @@ func ProfileSample(inventory Inventory, current Sample, previous *Sample) (Profi
 		recordCoverage(&out.Feed, id, current, previous)
 	}
 	for _, meter := range inventory.Spaces {
-		if _, ok := current.observations[meter.ID]; ok {
+		if row, ok := current.observations[meter.ID]; ok {
 			out.Joined++
+			if row.State == "VACANT" {
+				out.recordVacancy("citywide", current.At.Sub(row.Time))
+				if withinBounds(meter.Point, RegionalBrowseBounds()) {
+					out.recordVacancy("centralLA", current.At.Sub(row.Time))
+				}
+			}
 		}
 	}
 	out.WithoutJoin = out.Feed.Reported - out.Joined
@@ -249,10 +257,12 @@ func ProfileSample(inventory Inventory, current Sample, previous *Sample) (Profi
 			circles[i] = newCoverage(previous, current)
 		}
 		for _, meter := range inventory.Spaces {
-			x, y := meter.Point[0], meter.Point[1]
-			if x >= region.bounds[0] && x <= region.bounds[2] && y >= region.bounds[1] && y <= region.bounds[3] {
+			if withinBounds(meter.Point, region.bounds) {
 				neighborhood.Inventory++
 				recordCoverage(&neighborhood, meter.ID, current, previous)
+				if row := current.observations[meter.ID]; row.State == "VACANT" {
+					out.recordVacancy(region.name, current.At.Sub(row.Time))
+				}
 			}
 			distance := profileDistance(meter.Point, region.center)
 			for i, radius := range [...]float64{100, 200, 400, 600} {
@@ -268,4 +278,22 @@ func ProfileSample(inventory Inventory, current Sample, previous *Sample) (Profi
 		}
 	}
 	return out, nil
+}
+
+func withinBounds(point Point, bounds Bounds) bool {
+	return point[0] >= bounds[0] && point[0] <= bounds[2] &&
+		point[1] >= bounds[1] && point[1] <= bounds[3]
+}
+
+func (p Profile) recordVacancy(region string, age time.Duration) {
+	if age < 0 {
+		return
+	}
+	counts := p.JoinedVacant[region]
+	for i, minutes := range [...]time.Duration{5, 10, 15, 30, 60} {
+		if age < minutes*time.Minute {
+			counts[i]++
+		}
+	}
+	p.JoinedVacant[region] = counts
 }

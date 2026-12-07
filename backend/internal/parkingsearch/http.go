@@ -1,6 +1,8 @@
 package parkingsearch
 
 import (
+	"github.com/KaiwenMo1/CurbOS/backend/internal/occupancy"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,10 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 	mux.HandleFunc("GET /private/corpus", func(w http.ResponseWriter, _ *http.Request) {
 		summary := e.summary
 		summary.MeterFeed = e.meterFreshSeconds > 0
+		if summary.MeterFeed {
+			bounds := occupancy.RegionalBrowseBounds()
+			summary.MeterBrowseBounds = &bounds
+		}
 		if router != nil {
 			summary.RoutingGraphID = router.GraphID()
 		}

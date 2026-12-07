@@ -38,3 +38,13 @@ export function countLoadedMeters(meters: MeterPoint[]): MeterCounts {
   }
   return counts
 }
+
+export function observationAge(observedAt: string | undefined, asOf: string) {
+  if (!observedAt) return undefined
+  const minutes = Math.floor((Date.parse(asOf) - Date.parse(observedAt)) / 60_000)
+  if (!Number.isFinite(minutes) || minutes < 0) return undefined
+  if (minutes === 0) return '<1 min'
+  if (minutes < 60) return minutes + ' min'
+  const hours = Math.floor(minutes / 60)
+  return hours < 24 ? hours + ' h ' + (minutes % 60) + ' min' : Math.floor(hours / 24) + ' d ' + (hours % 24) + ' h'
+}

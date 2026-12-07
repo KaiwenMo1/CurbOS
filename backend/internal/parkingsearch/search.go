@@ -55,7 +55,8 @@ type OverviewLine struct {
 }
 
 type Summary struct {
-	MeterFeed bool `json:"meterFeed,omitempty"`
+	MeterFeed         bool              `json:"meterFeed,omitempty"`
+	MeterBrowseBounds *occupancy.Bounds `json:"meterBrowseBounds,omitempty"`
 	Provenance
 	SnapshotSHA256 string         `json:"snapshotSHA256"`
 	Bounds         *[4]float64    `json:"bounds"`

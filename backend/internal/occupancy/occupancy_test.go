@@ -193,6 +193,23 @@ func TestPrivateMeterIntegration(t *testing.T) {
 			t.Fatalf("expiry should retain historical totals: %+v, %v", expired, err)
 		}
 	})
+	t.Run("regional viewport separates fresh and older reports", func(t *testing.T) {
+		world := Bounds{-180, -85, 180, 85}
+		fresh, err := read.Browse(ctx, world, 300, false)
+		if err != nil || fresh.Nearby == nil || fresh.Nearby.Total != 6 ||
+			len(fresh.Meters) != 1 || fresh.Meters[0].ID != "v" || fresh.Meters[0].Status != "VACANT" {
+			t.Fatalf("fresh browse: %+v, %v", fresh, err)
+		}
+		recent, err := read.Browse(ctx, viewport, 300, true)
+		if err != nil || recent.Nearby == nil || recent.Nearby.Total != 5 ||
+			len(recent.Meters) != 1 || recent.Meters[0].ID != "s" || recent.Meters[0].Status != "STALE" {
+			t.Fatalf("older browse: %+v, %v", recent, err)
+		}
+		other, err := read.Browse(ctx, Bounds{0, 0, 1, 1}, 300, false)
+		if err != nil || other.Nearby == nil || other.Nearby.Total != 0 || len(other.Meters) != 0 {
+			t.Fatalf("outside region: %+v, %v", other, err)
+		}
+	})
 	t.Run("provider checks distinguish identical replies from sensor freshness and outages", func(t *testing.T) {
 		check := func(status string, checked, next, expectedSuccess time.Time) {
 			t.Helper()

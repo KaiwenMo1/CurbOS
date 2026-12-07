@@ -161,6 +161,10 @@ type View struct {
 
 const viewLimit = 500
 
+func RegionalBrowseBounds() Bounds {
+	return Bounds{-118.475, 34.011, -118.202, 34.126}
+}
+
 func ReadSnapshot(ctx context.Context, tx pgx.Tx, freshSeconds int) (Snapshot, error) {
 	out := Snapshot{FreshSeconds: freshSeconds}
 	err := tx.QueryRow(ctx, `SELECT p.sha256,i.evidence_kind,i.source_as_of,transaction_timestamp(),
@@ -257,6 +261,7 @@ func (s Store) Explore(ctx context.Context, freshSeconds int) (View, error) {
 	if err != nil {
 		return out, err
 	}
+	region := RegionalBrowseBounds()
 	rows, err := tx.Query(ctx, `
 		WITH matches AS (
 			SELECT s.space_id,0::double precision AS distance,o.observed_at,o.state,
@@ -264,7 +269,7 @@ func (s Store) Explore(ctx context.Context, freshSeconds int) (View, error) {
 			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
 			WHERE s.inventory_sha256=$3 AND s.geom && public.ST_MakeEnvelope($1,$2,$4,$7,4326)
 		)`+nearbyTotals+` ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,observed_at DESC NULLS LAST,space_id LIMIT $5`,
-		-118.475, 34.011, out.InventorySHA256, -118.202, cap, out.freshCutoff(), 34.126)
+		region[0], region[1], out.InventorySHA256, region[2], cap, out.freshCutoff(), region[3])
 	if err != nil {
 		return out, err
 	}
@@ -350,6 +355,58 @@ func (s Store) View(ctx context.Context, b Bounds, freshSeconds int, selected, p
 		out.Meters, err = meterRows(ctx, tx, out.Snapshot, `s.geom && public.ST_MakeEnvelope($2,$3,$4,$5,4326)
 		      ORDER BY s.geom <-> public.ST_SetSRID(public.ST_MakePoint(($2+$4)/2,($3+$5)/2),4326),s.space_id LIMIT $6`,
 			b[0], b[1], b[2], b[3], viewLimit+1)
+	}
+	if err != nil {
+		return out, err
+	}
+	out.Truncated = len(out.Meters) > viewLimit
+	out.Meters = out.Meters[:min(viewLimit, len(out.Meters))]
+	return out, tx.Commit(ctx)
+}
+
+// Browse returns a viewport subset of the approved region, with reports ahead
+// of the display cap. It never needs to load the surrounding meter inventory.
+func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, recent bool) (View, error) {
+	out := View{Meters: []Meter{}, Nearby: &NearbyCounts{}}
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback(ctx)
+	out.Snapshot, err = ReadSnapshot(ctx, tx, freshSeconds)
+	if err != nil {
+		return out, err
+	}
+	browseRegion := RegionalBrowseBounds()
+	b = Bounds{max(b[0], browseRegion[0]), max(b[1], browseRegion[1]), min(b[2], browseRegion[2]), min(b[3], browseRegion[3])}
+	if !b.Valid() {
+		return out, tx.Commit(ctx)
+	}
+	const envelope = `s.geom && public.ST_MakeEnvelope($2,$3,$4,$5,4326)`
+	cutoff := out.freshCutoff()
+	rows, err := tx.Query(ctx, `WITH matches AS (
+		SELECT s.space_id,0::double precision AS distance,o.observed_at,o.state,
+			CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
+		FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
+		WHERE s.inventory_sha256=$1 AND `+envelope+`)`+nearbyTotals+` LIMIT 1`,
+		out.InventorySHA256, b[0], b[1], b[2], b[3], cutoff)
+	if err != nil {
+		return out, err
+	}
+	_, counts, err := readNearby(rows, out.Snapshot, 1)
+	if err != nil {
+		return out, err
+	}
+	out.Nearby = &counts
+	if recent {
+		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
+			AND o.observed_at<=$6 AND o.observed_at>$7 AND o.state IN ('VACANT','OCCUPIED')
+			ORDER BY o.observed_at DESC,s.space_id LIMIT $8`,
+			b[0], b[1], b[2], b[3], cutoff, out.AsOf.Add(-time.Hour), viewLimit+1)
+	} else {
+		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
+			AND o.observed_at>$6 AND o.state='VACANT' ORDER BY o.observed_at DESC,s.space_id LIMIT $7`,
+			b[0], b[1], b[2], b[3], cutoff, viewLimit+1)
 	}
 	if err != nil {
 		return out, err

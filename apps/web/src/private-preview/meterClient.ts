@@ -48,8 +48,8 @@ export type MeterReceipt = { view: MeterView; started: number; received: number 
 type Loaded = MeterReceipt & { key: string }
 const emptyMeters: Meter[] = []
 
-export function useMeterViewport(enabled: boolean, bounds: Bounds | null) {
-  return useMeterView(enabled && bounds ? JSON.stringify({ bounds }) : undefined)
+export function useMeterViewport(enabled: boolean, bounds: Bounds | null, display?: 'fresh' | 'recent') {
+  return useMeterView(enabled && bounds ? JSON.stringify({ bounds, display }) : undefined, undefined, display)
 }
 
 export function useSearchedMeters(initial: MeterReceipt | undefined, area?: SearchArea) {
@@ -60,11 +60,7 @@ export function useSearchedMeters(initial: MeterReceipt | undefined, area?: Sear
   return useMeterView(key, initial)
 }
 
-export function useMeterExplorer(session: number | undefined) {
-  return useMeterView(session === undefined ? undefined : String(session), undefined, '/private/explorer')
-}
-
-function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/meters') {
+function useMeterView(key?: string, initial?: MeterReceipt, display?: 'fresh' | 'recent') {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState<string>()
   const [invalidated, setInvalidated] = useState<{ key: string; started: number }>()
@@ -72,14 +68,14 @@ function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/met
 
   useEffect(() => {
     if (!key) return
-    const input: unknown = path === '/private/explorer' ? {} : JSON.parse(key)
+    const input: unknown = JSON.parse(key)
     const request = new AbortController()
     let timer: number
     async function refresh() {
       if (request.signal.aborted) return
       const started = performance.now()
       try {
-        const view = await send<MeterView>(path, request.signal, input)
+        const view = await send<MeterView>('/private/meters', request.signal, input)
         if (!request.signal.aborted) {
           setLoaded({ key: key!, view, started, received: performance.now() })
           setFailed(undefined)
@@ -96,7 +92,7 @@ function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/met
     }
     void refresh()
     return () => { request.abort(); window.clearTimeout(timer) }
-  }, [key, path])
+  }, [key])
 
   const matching = key && loaded?.key === key ? loaded : undefined
   const current = matching && (!initial || matching.started >= initial.started) ? matching : initial
@@ -111,14 +107,17 @@ function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/met
         ingestedAt: undefined, expiresAt: undefined }
       return meter.status !== 'STALE' && meter.expiresAt && Date.parse(meter.expiresAt) <= clock
         ? { ...meter, status: 'STALE' } : meter
-    })
-    const nextExpiry = meters.reduce((first, meter) =>
-      meter.status !== 'STALE' && meter.expiresAt ? Math.min(first, Date.parse(meter.expiresAt)) : first, Infinity)
+    }).filter((meter) => display !== 'recent' || (meter.observedAt && Date.parse(meter.observedAt) + 3_600_000 > clock))
+    const nextExpiry = meters.reduce((first, meter) => {
+      if (display === 'recent' && meter.observedAt) return Math.min(first, Date.parse(meter.observedAt) + 3_600_000)
+      return meter.status !== 'STALE' && meter.expiresAt ? Math.min(first, Date.parse(meter.expiresAt)) : first
+    }, Infinity)
     const counts = current.view.nearby
     const countsExpiry = counts?.expiresAt ? Date.parse(counts.expiresAt) : Infinity
     const nearby = !changed && countsExpiry > clock ? counts : undefined
-    return { meters, nearby, reportedNearby: changed ? undefined : counts, nextExpiry: nearby ? Math.min(nextExpiry, countsExpiry) : nextExpiry }
-  }, [current, changed, tick])
+    return { meters, nearby, asOf: new Date(clock).toISOString(), reportedNearby: changed ? undefined : counts,
+      nextExpiry: nearby ? Math.min(nextExpiry, countsExpiry) : nextExpiry }
+  }, [current, changed, tick, display])
 
   useEffect(() => {
     if (!current || !expired || !Number.isFinite(expired.nextExpiry)) return
@@ -127,7 +126,8 @@ function useMeterView(key?: string, initial?: MeterReceipt, path = '/private/met
     return () => window.clearTimeout(timer)
   }, [current, expired])
 
-  return { view: current?.view, meters: expired?.meters ?? emptyMeters, nearby: expired?.nearby, reportedNearby: expired?.reportedNearby, failed: failed === key && !!key, changed }
+  return { view: current?.view, asOf: expired?.asOf, meters: expired?.meters ?? emptyMeters,
+    nearby: expired?.nearby, reportedNearby: expired?.reportedNearby, failed: failed === key && !!key, changed }
 }
 
 export function useMeterRoute(meter: Meter | undefined, view: MeterSnapshot | undefined, input?: SearchInput, graph?: string) {
