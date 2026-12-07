@@ -123,6 +123,12 @@ try {
     },
   })
   assert.equal(probe.status, 403)
+  const invalidRanking = await fetch(`${origin}/private/search`, {
+    method: 'POST', body: JSON.stringify({ destination: [0, 0], journey: 'home', rankMode: 'UNSUPPORTED' }), headers: {
+      'content-type': 'application/json', 'x-curbos-private-search': '1', origin,
+    },
+  })
+  assert.equal(invalidRanking.status, 400)
   const rejectedPlace = await fetch(`${origin}/private/places`, {
     method: 'POST', body: '{"query":"A private fixture query"}', headers: {
       'content-type': 'application/json', 'x-curbos-private-search': '1', origin: 'https://synthetic.invalid',
@@ -134,9 +140,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } })
   const origins = new Set()
   const payloads = []
+  const pathPayloads = []
   page.on('request', (request) => {
     origins.add(new URL(request.url()).origin)
     if (request.url().endsWith('/private/search')) payloads.push(request.postDataJSON())
+    if (request.url().endsWith('/private/route')) pathPayloads.push(request.postDataJSON())
   })
   await page.goto(origin)
   await page.getByRole('heading', { name: 'Find parking nearby' }).waitFor()
@@ -162,6 +170,9 @@ try {
   await results.getByRole('heading', { name: 'Potential Discovery', exact: true }).waitFor()
   await results.getByRole('heading', { name: /Unverified Discovery/ }).waitFor()
   assert.equal(await results.getByRole('button', { name: /Synthetic Street/ }).count(), 2)
+  await results.getByText(/30% drive, 70% walk/).waitFor()
+  assert.equal(await results.getByText(/#1 in group/).count(), 2)
+  assert.equal(await results.getByText('Legal eligibility UNKNOWN', { exact: true }).count(), 2)
   assert.equal(renderedPaths, 0)
   await results.getByRole('button', { name: /Synthetic Street/ }).first().click()
   const legs = page.getByRole('region', { name: 'Routing details' })
@@ -169,6 +180,8 @@ try {
   await legs.getByText('2026-12-06 17:01:30 UTC', { exact: true }).waitFor()
   await legs.getByText(/Driving route drawn.*Walking route drawn/).waitFor()
   assert.equal(renderedPaths, 2)
+  assert.equal(pathPayloads[0].candidateId, uid(1))
+  assert.equal(pathPayloads[0].rankMode, 'BALANCED')
   const detail = page.getByRole('region', { name: 'Source segment details' })
   await page.getByText('Source segment details', { exact: true }).click()
   await detail.getByText(uid(9), { exact: true }).waitFor()
@@ -190,16 +203,50 @@ try {
   })
   await results.getByRole('button', { name: /Synthetic Street/ }).last().click()
   await pathStarted
-  await page.getByRole('radio', { name: 'Going Out' }).check()
-  routingAvailable = false
+  const ranking = page.getByLabel('Rank candidates')
+  await ranking.selectOption('SHORTEST_WALK')
   releaseOldPath()
   await page.unroute('**/private/route')
+  await results.getByText(/Ranked by walking distance/).waitFor()
   assert.equal(await detail.count(), 0)
   assert.equal(await legs.count(), 0)
+  await results.getByRole('button', { name: /Synthetic Street/ }).first().click()
+  await legs.getByText(/Driving route drawn.*Walking route drawn/).waitFor()
+  assert.equal(pathPayloads.at(-1).candidateId, uid(1))
+  assert.equal(pathPayloads.at(-1).rankMode, 'SHORTEST_WALK')
+  let searchIntercepted
+  const searchStarted = new Promise((resolve) => { searchIntercepted = resolve })
+  let releaseOldSearch
+  const searchGate = new Promise((resolve) => { releaseOldSearch = resolve })
+  await page.route('**/private/search', async (route) => {
+    searchIntercepted()
+    await searchGate
+    await route.continue().catch(() => {})
+  })
+  await ranking.selectOption('FASTEST_DRIVE')
+  await searchStarted
+  await page.getByRole('radio', { name: 'Going Out' }).check()
+  routingAvailable = false
+  releaseOldSearch()
+  await page.unroute('**/private/search')
+  assert.equal(await results.count(), 0)
   await page.getByRole('button', { name: 'Search this destination' }).click()
   await results.getByText('2 shown · 2 within 1,000 m', { exact: true }).waitFor()
-  await results.getByText('Drive UNKNOWN · Walk UNKNOWN').first().waitFor()
+  assert.equal(await results.getByRole('heading', { name: 'Incomplete ranking' }).count(), 2)
+  assert.equal(await results.getByText('Unranked · Missing driving minutes').count(), 2)
   assert.equal(await legs.count(), 0)
+  await ranking.selectOption('NEAREST_GEOGRAPHICALLY')
+  await results.getByText(/Ranked by geographic distance/).waitFor()
+  assert.equal(await results.getByText(/#1 in group/).count(), 2)
+  assert.equal(await results.getByRole('heading', { name: 'Incomplete ranking' }).count(), 0)
+  await from.fill('')
+  await ranking.selectOption('BALANCED')
+  routingAvailable = true
+  await page.getByRole('button', { name: 'Search this destination' }).click()
+  await results.getByText(/No origin\. Ranked by walking time/).waitFor()
+  assert.equal(payloads.at(-1).origin, undefined)
+  assert.equal(await results.getByText(/#1 in group/).count(), 2)
+  assert.equal(await results.getByText(/Arrive/).count(), 0)
   await page.getByRole('button', { name: 'Pick on map' }).click()
   await page.locator('.map-canvas:not([inert]) canvas').click()
   assert.equal(await destination.inputValue(), 'Map point selected')
@@ -207,10 +254,13 @@ try {
   assert.notEqual(await page.getByLabel('Longitude', { exact: true }).inputValue(), '')
   await page.getByRole('button', { name: 'Evidence inspector' }).click()
   await page.getByRole('heading', { name: 'No evidence loaded' }).waitFor()
-  assert.deepEqual(payloads.map((request) => request.journey), ['home', 'out'])
+  assert.deepEqual(payloads.map((request) => [request.journey, request.rankMode]), [
+    ['home', 'BALANCED'], ['home', 'SHORTEST_WALK'], ['home', 'FASTEST_DRIVE'],
+    ['out', 'FASTEST_DRIVE'], ['out', 'NEAREST_GEOGRAPHICALLY'], ['out', 'BALANCED'],
+  ])
   assert(payloads.every((request) => request.stayMinutes === 60 && request.departureAt === '2026-12-06T16:00:00.000Z'))
   assert.deepEqual([...origins], [origin])
-  console.log('PASS private local autocomplete, PostGIS search, map picking, both journey bounds, selected routing, UTC stay, stale response and outage isolation')
+  console.log('PASS private autocomplete, bounded search, evidence ranking, stale-response isolation, selected routes and routing outage')
 } finally {
   await browser?.close()
   lines.close()

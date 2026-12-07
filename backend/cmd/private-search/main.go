@@ -33,6 +33,8 @@ func main() {
 	flag.IntVar(&options.Factor, "factor", options.Factor, "adaptive radius expansion factor")
 	flag.IntVar(&options.Target, "target", options.Target, "candidate count to stop expansion")
 	flag.IntVar(&options.Cap, "cap", options.Cap, "maximum returned candidates")
+	flag.IntVar(&options.HomeDrivePct, "home-drive-weight", options.HomeDrivePct, "Going Home Balanced driving weight (percent, 1–99)")
+	flag.IntVar(&options.OutDrivePct, "out-drive-weight", options.OutDrivePct, "Going Out Balanced driving weight (percent, 1–99)")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

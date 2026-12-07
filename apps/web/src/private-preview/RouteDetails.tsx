@@ -8,11 +8,22 @@ function travelDistance(meters: number) {
   return meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${Math.round(meters)} m`
 }
 
-export function CandidateTravelSummary({ routing }: { routing: CandidateRouting }) {
-  return <small>
-    Drive {routing.driving.seconds === undefined ? 'UNKNOWN' : travelDuration(routing.driving.seconds)}
-    {' · '}Walk {routing.walking.meters === undefined ? 'UNKNOWN' : travelDistance(routing.walking.meters)}
-  </small>
+export function CandidateTravelSummary({ routing }: { routing?: CandidateRouting }) {
+  const drive = routing?.driving
+  const walk = routing?.walking
+  return <span className="candidate-travel">
+    <span>Drive <strong>{travelEstimate(drive) ?? 'UNKNOWN'}</strong></span>
+    <span>Walk <strong>{travelEstimate(walk) ?? 'UNKNOWN'}</strong></span>
+    {(routing?.estimatedParkingAt || routing?.estimatedParkingEnd) && <span className="candidate-stay">
+      {routing.estimatedParkingAt && <>Arrive {time(routing.estimatedParkingAt)}</>}
+      {routing.estimatedParkingEnd && <> · End {time(routing.estimatedParkingEnd)}</>}
+    </span>}
+  </span>
+}
+
+function travelEstimate(leg?: RoutingLeg) {
+  if (leg?.seconds === undefined || leg.meters === undefined) return undefined
+  return travelDuration(leg.seconds) + ' · ' + travelDistance(leg.meters)
 }
 
 function explanation(reason?: string) {
@@ -36,9 +47,7 @@ function point(p: readonly [number, number]) {
 function LegDetail({ leg, drive }: { leg: RoutingLeg; drive: boolean }) {
   return <>
     <dt>{drive ? 'Driving' : 'Walking'}</dt>
-    <dd>{leg.seconds !== undefined && leg.meters !== undefined
-      ? `${travelDuration(leg.seconds)} · ${travelDistance(leg.meters)}`
-      : `UNKNOWN. ${explanation(leg.reason)}`}</dd>
+    <dd>{travelEstimate(leg) ?? `UNKNOWN. ${explanation(leg.reason)}`}</dd>
   </>
 }
 

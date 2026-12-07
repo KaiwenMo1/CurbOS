@@ -46,6 +46,8 @@ The [2026-11-21 Master Pack](history/M3_MASTER_PACK_v1.0_2026-11-21.md) is the o
 
 [CONFIRMED] The owner corrected M4-C scope to include real streets and destination and origin autocomplete before review. The private implementation reuses the OSM crop through local PMTiles and one replaceable autocomplete adapter. Browser and geocoding requests stay local. Browser geolocation remains disabled pending a separately reviewed location-privacy design. [Private basemap and address search](../../apps/web/PRIVATE_PREVIEW.md#downtown-basemap-and-address-search)
 
+[CONFIRMED] The owner approved four explainable orderings within private Discovery evidence groups. Balanced uses provisional journey-specific driving/walking time weights. A missing origin uses walking time for modes that need driving. A missing required estimate leaves the candidate in incomplete ranking. Adoption of real legal evidence requires D5 review. [M4-D ranking contract](../../apps/web/PRIVATE_PREVIEW.md#compare-nearby-curb-segments) · [ADR-009–011 and ADR-026](../architecture/DECISION_REGISTER.md)
+
 ## Recorded implementation choices and inferences
 
 - [INFERRED] React hooks suffice for the current small workspace. The absence of a TanStack Query dependency and presence of dedicated local hooks establishes today's design, with no recovered decision to amend ADR-019. [Web package](../../apps/web/package.json) · [Discovery hook](../../apps/web/src/discovery/useDiscovery.ts)

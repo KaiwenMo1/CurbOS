@@ -8,8 +8,9 @@ import { qaStates } from './bundle'
 import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
 import { Preview } from './Preview'
-import { CandidateTravelSummary, RouteDetails } from './RouteDetails'
-import { findCandidates, loadCandidatePath, loadSummary, type Candidate, type CandidatePath, type SearchInput, type SearchResult, type Summary } from './searchClient'
+import { RouteDetails } from './RouteDetails'
+import { RankedCandidates, RankingContext } from './RankedCandidates'
+import { findCandidates, loadCandidatePath, loadSummary, rankModes, type Candidate, type CandidatePath, type RankMode, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
 type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean }
 
@@ -25,6 +26,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const [summary, setSummary] = useState<Summary>()
   const [failed, setFailed] = useState(false)
   const [journey, setJourney] = useState<TripMode>('home')
+  const [rankMode, setRankMode] = useState<RankMode>('BALANCED')
   const [longitude, setLongitude] = useState('')
   const [latitude, setLatitude] = useState('')
   const [stay, setStay] = useState('')
@@ -87,7 +89,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   const destination = useMemo(() => coordinates(longitude, latitude), [longitude, latitude])
   const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
   const features = useMemo(() => (result?.candidates ?? summary?.overview ?? []).map(({ id, geometry, qa }) => ({
-    type: 'Feature' as const, id, geometry, color: result ? qaStates[qa].color : '#6a8679',
+    type: 'Feature' as const, id, geometry, color: result && qa === 'REVIEW_REQUIRED' ? '#946621' : '#526573',
   })), [result, summary])
   const resultBounds = useMemo<Bounds | undefined>(() => {
     if (!destination || !result?.candidates.length) return undefined
@@ -147,7 +149,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     if (next) document.getElementById('trip-map')?.scrollIntoView({ block: 'nearest' })
   }
 
-  async function search(event: FormEvent<HTMLFormElement>) {
+  function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     resetResults()
     const minutes = stay === '' ? undefined : Number(stay)
@@ -159,16 +161,26 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
         'Choose an origin or clear it, and check the UTC departure and planned stay.')
       return
     }
+    void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes,
+      departureAt: departureMS === undefined ? undefined : new Date(departureMS).toISOString() })
+  }
+
+  function changeRanking(mode: RankMode) {
+    setRankMode(mode)
+    resetResults()
+    if (submitted) void fetchResults({ ...submitted, rankMode: mode })
+  }
+
+  async function fetchResults(query: SearchInput) {
     const controller = new AbortController()
     pending.current = controller
     setPicking(null)
     setWaiting(true)
     try {
-      const query = { destination, journey, origin, stayMinutes: minutes,
-        departureAt: departureMS === undefined ? undefined : new Date(departureMS).toISOString() }
       const found = await findCandidates(query, controller.signal)
       if (controller.signal.aborted) return
       if (found.snapshotSHA256 !== summary?.snapshotSHA256) throw new Error('The snapshot changed. Reload the search.')
+      if (found.ranking.mode !== query.rankMode) throw new Error('Ranking did not match the selected mode.')
       setSubmitted(query)
       setResult(found)
     } catch (error) {
@@ -210,7 +222,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           <p className="search-attribution">{summary.attribution}</p>
         </div>
         <section className="discovery-panel preview-details search-controls" aria-label="Destination search">
-          <form onSubmit={(event) => void search(event)}>
+          <form onSubmit={search}>
             <TripModePicker mode={journey} onChange={(mode) => { resetResults(); setJourney(mode) }} showDescription={false} />
             <div className="place-row">
               <PlaceInput label="Destination" value={destinationName} selected={!!destination} enabled={geocoderEnabled}
@@ -237,6 +249,11 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
                     onChange={(event) => { resetResults(); setDeparture(event.target.value) }} />
                 </label>}
             </div>
+            <label className="rank-choice">Rank candidates
+              <select value={rankMode} disabled={waiting} onChange={(event) => changeRanking(event.target.value as RankMode)}>
+                {Object.entries(rankModes).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+              </select>
+            </label>
             <button type="submit" className="search-submit" disabled={waiting}>{waiting ? 'Searching…' : 'Search this destination'}</button>
             <details className="search-advanced">
               <summary>Enter coordinates manually</summary>
@@ -259,13 +276,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
         {last && result && <section className="search-results" aria-label="Search results">
           <h2>Nearby curb segments</h2>
           <p role="status">{result.candidates.length} shown · {last.matchCount} within {last.radiusMeters.toLocaleString()} m</p>
-          <p>Legal eligibility is unknown. Check posted restrictions on arrival.</p>
+          <RankingContext policy={result.ranking} />
+          <p>Ranking covers only the retrieved curb segments. Legal eligibility is unknown.</p>
           {result.candidates.length === 0 && <p>No search candidates within the configured radius.</p>}
           {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
             waiting={!path && !pathFailed} failed={pathFailed} />}
           {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} />}
-          <CandidateGroup title="Potential Discovery" list={result.candidates.filter((c) => c.group === 'POTENTIAL_DISCOVERY')} selected={selected} onSelect={chooseCandidate} />
-          <CandidateGroup title="Unverified Discovery · Incomplete evidence" list={result.candidates.filter((c) => c.group === 'INCOMPLETE_DISCOVERY')} selected={selected} onSelect={chooseCandidate} />
+          <RankedCandidates candidates={result.candidates} policy={result.ranking} selected={selected} onSelect={chooseCandidate} />
           <details className="search-steps"><summary>Search radius details</summary>
             <p>{result.stopReason === 'CANDIDATE_TARGET' ? 'Candidate target reached.' : 'Maximum search radius reached.'}
               {result.truncated ? ' Showing the nearest ' + result.resultCap + '.' : ''}</p>
@@ -295,28 +312,6 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
       </footer>
     </>}
   </main>
-}
-
-function CandidateGroup({ title, list, selected, onSelect }: {
-  title: string
-  list: Candidate[]
-  selected: string
-  onSelect(id: string): void
-}) {
-  if (list.length === 0) return null
-  return <>
-    <h3>{title}</h3>
-    <ul className="search-candidates">
-      {list.map((candidate) => <li key={candidate.id}>
-        <button type="button" aria-pressed={candidate.id === selected} onClick={() => onSelect(candidate.id)}>
-          <span>{candidate.street}
-            {candidate.routing && <CandidateTravelSummary routing={candidate.routing} />}
-          </span>
-          <strong>{Math.round(candidate.distanceMeters).toLocaleString()} m</strong>
-        </button>
-      </li>)}
-    </ul>
-  </>
 }
 
 function CandidateDetails({ candidate, source }: { candidate: Candidate; source: Summary }) {

@@ -40,7 +40,9 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 				enrich(r.Context(), router, input, &out)
 				timing += ", " + elapsed("routing", began)
 			}
-			w.Header().Set("Server-Timing", timing)
+			beginRanking := time.Now()
+			rankCandidates(rankPolicy(input, e.options), &out)
+			w.Header().Set("Server-Timing", timing+", "+elapsed("ranking", beginRanking))
 			writeJSON(w, http.StatusOK, out)
 		}
 	})

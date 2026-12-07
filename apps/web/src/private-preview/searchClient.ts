@@ -27,7 +27,31 @@ export type Summary = {
   excludedCount: number
 }
 
+export const rankModes = {
+  BALANCED: 'Balanced',
+  SHORTEST_WALK: 'Shortest walk',
+  FASTEST_DRIVE: 'Fastest drive',
+  NEAREST_GEOGRAPHICALLY: 'Nearest geographically',
+} as const
+
+export type RankMode = keyof typeof rankModes
+type RankCriterion = 'WEIGHTED_MINUTES' | 'WALK_MINUTES' | 'WALK_METERS' | 'DRIVE_MINUTES' | 'GEOGRAPHY_METERS'
+
+export type RankPolicy = {
+  mode: RankMode
+  criterion: RankCriterion
+  drivePct?: number
+  walkPct?: number
+}
+
+export type CandidateRank = {
+  position?: number
+  value?: number
+  missing?: RankCriterion[]
+}
+
 export type Candidate = OverviewLine & {
+  rank: CandidateRank
   street: string
   side: string
   roadReference: string | null
@@ -49,6 +73,7 @@ export type Candidate = OverviewLine & {
 }
 
 export type SearchResult = {
+  ranking: RankPolicy
   snapshotSHA256: string
   stopReason: 'CANDIDATE_TARGET' | 'RADIUS_LIMIT'
   targetCount: number
@@ -92,6 +117,7 @@ export function suggestPlaces(query: string, signal: AbortSignal) {
 export type SearchInput = {
   destination: MapPoint
   journey: TripMode
+  rankMode: RankMode
   stayMinutes?: number
   origin?: MapPoint
   departureAt?: string
