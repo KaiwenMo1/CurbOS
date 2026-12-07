@@ -166,6 +166,17 @@ func TestPrivateMeterIntegration(t *testing.T) {
 		}
 	}
 	expect(300, map[string]string{"v": "VACANT", "o": "OCCUPIED", "s": "STALE", "n": "NO_COVERAGE", "u": "UNKNOWN"})
+	t.Run("radius totals include fresh unknown and spaces outside the limit", func(t *testing.T) {
+		out, err := read.Observe(ctx, 300, inventory.Digest, []string{"v"}, Point{-118.252, 34.04}, 500)
+		if err != nil || out.Nearby == nil || len(out.Meters) != 1 {
+			t.Fatalf("radius totals: %+v, %v", out, err)
+		}
+		got := out.Nearby
+		if got.Total != 5 || got.Vacant != 1 || got.Occupied != 1 || got.FreshUnknown != 1 ||
+			got.Stale != 1 || got.Missing != 1 || got.Reported != (StateCounts{Vacant: 2, Occupied: 1, Unknown: 1}) {
+			t.Fatalf("radius totals: %+v", got)
+		}
+	})
 	t.Run("provider checks distinguish identical replies from sensor freshness and outages", func(t *testing.T) {
 		check := func(status string, checked, next, expectedSuccess time.Time) {
 			t.Helper()

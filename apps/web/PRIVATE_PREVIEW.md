@@ -165,7 +165,7 @@ bash tools/private-map-prepare.sh "$PRIVATE_ROOT/la-central-graphs" "$PRIVATE_GE
 
 ### Launch
 
-Start the local geocoder in one terminal and the workspace in another. For the existing verified inventory, set `PRIVATE_METER_DIR` to its containing directory. The SHA-256 variables are the reviewed values from preparation.
+Use `/mnt/d/wsl-projects/curbos` on current main for normal development in this WSL workspace. The sibling `curbos-availability` is for branch review. Run `npm --prefix apps/web ci` from the primary checkout when setting it up. Start the local geocoder in one terminal and the workspace in another. For the existing verified inventory, set `PRIVATE_METER_DIR` to its containing directory. The SHA-256 variables are the reviewed values from preparation.
 
 ```bash
 RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_ROOT/la-central-map/geocoder" \
@@ -173,6 +173,8 @@ RUST_LOG=off "$PRIVATE_GEOCODER" serve --pack "$PRIVATE_ROOT/la-central-map/geoc
 ```
 
 ```bash
+cd /mnt/d/wsl-projects/curbos
+CURBOS_PRIVATE_WORKSPACE_DIR="$PRIVATE_ROOT/daily-meter-workspace" \
 CURBOS_PRIVATE_MAP_DIR="$PRIVATE_ROOT/la-central-map" \
 CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2322 \
 CURBOS_OSRM_GRAPHS_DIR="$PRIVATE_ROOT/la-central-graphs" \
@@ -189,11 +191,7 @@ Destination search applies the same adaptive radius to the authorized LADOT mete
 
 **All parking locations** includes stale, unknown and occupied locations. **Recently reported vacant** runs a meter-only search for fresh vacancy evidence. The radius grows until it finds the configured target of fresh reports or reaches the journey limit. Fresh meter candidates can use the full routing cap while the nearby meter and curb counts still describe the final radius. Switching modes restarts the search using the pinned trip time. Refreshes keep map and list badges aligned, expire old evidence and update the full-radius totals. A new search can pick up vacancies outside the pinned shortlist. The viewport loads meter points independently, and the source-line overview displays at most 200 lines.
 
-Stop the workspace with Ctrl+C. The default disposable mode removes its private database and volume. For a daily workspace, set an owner-only directory outside Git before launch and reuse it with the same inventory pin.
-
-```bash
-export CURBOS_PRIVATE_WORKSPACE_DIR="$PRIVATE_ROOT/daily-meter-workspace"
-```
+Stop the workspace with Ctrl+C. The default disposable mode removes its private database and volume. The daily launch above reuses an owner-only workspace outside Git with the same inventory pin.
 
 The launcher creates that directory with mode 0700 if it is absent and its parent exists. The directory holds a local Compose identity and owner-only credentials. Keep it together with the corresponding Docker volume, and run one launcher per workspace. Persistent mode keeps the private volume while stopping the containers. It preserves earlier poll receipts, observations, and exact source and import timestamps. Every launch resets the active inventory pointer and provider check. The worker validates and activates the requested pin, and a new check establishes provider status. Freshness continues to use the source event clock. Existing disposable sessions and raw files without a database receipt cannot seed the persistent workspace. To start clean, choose a new workspace directory or omit the variable for a disposable run. Raw HTTP responses are deduplicated by SHA-256, stored owner-only under the private inventory directory, and retained across sessions. At the sampled size of roughly 300 KB, a different response every minute would use up to roughly 440 MB per day. The pilot has no retention scheduler or continuous-service guarantee. Reserve space for the intended run, keep the evidence with the private receipt, and stop the worker if storage or provider conditions change. To roll back the slice locally, omit both meter configuration variables and use the ordinary private search launch. Ordinary Goose migrations and public routes are separate.
 
@@ -212,4 +210,4 @@ go run ./cmd/private-meter-profile \
 
 Use repeatable `-snapshot "RFC3339=PATH"` arguments in retrieval order to replay preserved live-feed responses without network requests. Add up to 64 distinct `-track-space SPACE_ID` flags to compare the same exact inventory IDs across runs. The optional `trackedSpaces` object records the original event time and state for each ID or JSON `null` if the sample has no usable unique observation. Keep tracked outputs private. Age bins are disjoint. Counts of recent events and comparable state changes describe observed activity. Candidate circles approximate geographic distance and are independent of route caps. Successful profiles include the newest usable source event time. The diagnostic aborts on failed or throttled requests. The worker reports sanitized DNS, TCP, TLS, HTTP timeouts/status, response validation or database import errors. Its direct connection uses a three-second dial and ten-second HTTP budget. Socrata publishes shared tokenless throttling and optional app tokens, with no verified fixed tokenless allowance for this pilot. [Socrata token and throttling policy](https://dev.socrata.com/docs/app-tokens.html)
 
-**Fresh occupancy** applies the existing threshold. **Last reported occupancy** uses amber for historically vacant and purple for historically occupied, and meter details show the original observation time. The last-reported layer leaves vacancy-only search governed by freshness. A missing exact observation gives no sensor coverage for that sample. The provider status is the private worker's latest HTTP and import check, which can succeed with an unchanged response. Predictions are unavailable in this preview. Meter details show the source-reported rate and time limit separately from charging hours. The public inventory provides no operating windows, so the charging schedule is unknown. [Feasibility and measurements](../../docs/milestones/M5_AVAILABILITY_FEASIBILITY.md)
+**Fresh occupancy** uses the existing threshold. **Last reported occupancy** uses amber for historically vacant and purple for historically occupied. Both modes show separate search-radius and loaded-viewport counts. Radius counts are computed before candidate caps. Viewport counts are limited to loaded points. Select a meter to see the original source timestamp and age at last refresh. The last-reported layer leaves vacancy-only search governed by freshness. A missing exact observation gives no sensor coverage for that sample. The provider status is the private worker's latest HTTP and import check, which can succeed with an unchanged response. Predictions are unavailable in this preview. Meter details show the source-reported rate and time limit separately from charging hours. The public inventory provides no operating windows, so the charging schedule is unknown. [Feasibility and measurements](../../docs/milestones/M5_AVAILABILITY_FEASIBILITY.md)

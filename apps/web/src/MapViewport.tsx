@@ -1,3 +1,4 @@
+import { reportedMeterState } from './private-preview/meterEvidence'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ErrorEvent as MapErrorEvent, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import workerURL from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline'
@@ -42,9 +43,8 @@ type Evidence = {
 export type MeterPoint = { id: string; point: MapPoint; status: 'VACANT' | 'OCCUPIED' | 'STALE' | 'UNKNOWN' | 'NO_COVERAGE'; reported?: string; observedAt?: string }
 
 function historicalStatus(meter: MeterPoint) {
-  if (meter.observedAt && meter.reported === 'VACANT') return 'REPORTED_VACANT'
-  if (meter.observedAt && meter.reported === 'OCCUPIED') return 'REPORTED_OCCUPIED'
-  return 'UNKNOWN'
+  const state = reportedMeterState(meter)
+  return state === 'VACANT' || state === 'OCCUPIED' ? 'REPORTED_' + state : 'UNKNOWN'
 }
 
 type MeterOverlay = {
@@ -106,7 +106,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     map.addLayer({
       id: meterLayer, source: meterLayer, type: 'circle',
       paint: {
-        'circle-radius': ['case', ['get', 'selected'], 8, 5],
+        'circle-radius': ['case', ['get', 'selected'], 11, 5],
         'circle-color': ['match', ['get', 'status'], 'VACANT', '#008744', 'OCCUPIED', '#c33935',
           'REPORTED_VACANT', '#996017', 'REPORTED_OCCUPIED', '#7948a0', '#646f78'],
         'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',

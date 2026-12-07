@@ -7,6 +7,7 @@ import { SourceEvidenceDetails } from '../discovery/SourceEvidenceDetails'
 import { qaStates } from './bundle'
 import { loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
+import { countLoadedMeters, type MeterCounts } from './meterEvidence'
 import { MeterPanel, ProviderStatus } from './MeterPanel'
 import { useMeterRoute, useMeterViewport, useSearchedMeters, type MeterReceipt } from './meterClient'
 import { departureInstants, localTime } from './losAngelesTime'
@@ -83,8 +84,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
   }, [meterViewport.meters, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin])
   const selectedSearchMeter = meterStates.byID.get(selectedMeterId)
   const selectedMeterCandidate = result?.candidates.find((candidate) => candidate.kind === 'METER_SPACE' && candidate.meter.id === selectedMeterId)
-  const selectedMeter = selectedSearchMeter ?? meterViewport.meters.find(({ id }) => id === selectedMeterId)
-  const selectedMeterView = selectedSearchMeter ? searchMeterPin : meterViewport.view
+  const viewportMeter = meterViewport.meters.find(({ id }) => id === selectedMeterId)
+  const selectedMeter = selectedSearchMeter ?? viewportMeter
+  const selectedMeterView = selectedMeter === viewportMeter ? meterViewport.view : searched.view ?? searchMeterPin
   const meterRoute = useMeterRoute(searched.changed && selectedSearchMeter ? undefined : selectedMeter,
     selectedMeterView, submitted, result?.routingGraphId)
   const activeRoute = selectedMeter ? meterRoute?.routing : path?.routing
@@ -157,9 +159,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
     const meter = meterStates.byID.get(candidate.meter.id) ?? { ...candidate.meter, status: 'UNKNOWN' as const }
     return { ...candidate, meter, occupancy: meter.status }
   })
-  const meters = [...meterStates.byID.values()]
-  const vacant = meters.filter(({ status }) => status === 'VACANT').length
-  const occupied = meters.filter(({ status }) => status === 'OCCUPIED').length
+  const viewportCounts = useMemo(() => countLoadedMeters(meterViewport.meters), [meterViewport.meters])
+  const radiusCounts = lastReported ? searched.reportedNearby : searched.nearby
   const shown = submitted?.vacantOnly ? results?.filter(({ occupancy }) => occupancy === 'VACANT') : results
 
   function resetResults() {
@@ -312,9 +313,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
             {picking ? 'Click the map to set your ' + picking + '.' :
               showMeters ? meterViewport.failed ? 'Meter refresh unavailable. Retained observations expire on schedule.' :
                 meterViewport.view?.zoomIn ? 'Zoom in to load meter points.' :
-                meterViewport.view?.truncated ? 'Showing 500 nearby meter points. Zoom in to see more.' :
-                meterViewport.view ? meterViewport.meters.length + ' LADOT meter points · ' +
-                  meterViewport.meters.filter(({ observedAt }) => observedAt).length + ' with a sensor report in view.' : 'Loading meter points…' :
+                meterViewport.view?.truncated ? 'Viewport limited to 500 meter points. Zoom in to see more.' :
+                  meterViewport.view ? '' : 'Loading meter points…' :
                 metersEnabled ? 'Legal eligibility is UNKNOWN. No independently verified legal coverage.' :
                   !basemap ? 'Street basemap unavailable. Source lines are shown on their own.' :
                     result ? 'Map lines show the returned curb segments.' : 'Select a destination to see nearby curb segments.'}
@@ -324,7 +324,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
               {lastReported ? <><span>Last report: vacant</span><span>Last report: occupied</span><span>Missing or unknown</span></> :
                 <><span>Fresh vacant</span><span>Fresh occupied</span><span>Stale, missing or unknown</span></>}
             </div>
-            {lastReported && <p className="search-map-caption">Historical reports only. Select a meter for its observation time.</p>}
+            {meterViewport.view && !meterViewport.view.zoomIn && <MeterStatistics label="Loaded map viewport"
+              counts={viewportCounts} lastReported={lastReported} />}
+            {lastReported && <p className="search-map-caption">Historical reports only. Select a meter for its observation time and age.</p>}
             <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />
           </>}
           {(mapEnabled || geocoderEnabled || summary.routingGraphId) && <p className="route-legend">
@@ -421,11 +423,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           <p role="status">{result.nearby.meterSpaces} nearby meter spaces · {result.nearby.curbSegments} nearby curb segments within {last.radiusMeters.toLocaleString()} m.</p>
           {metersEnabled && <>
             {searchMeterPin ? <>
-              {searched.nearby ? <p role="status">{searched.nearby.vacant} fresh vacant · {searched.nearby.occupied} fresh occupied · {searched.nearby.total - searched.nearby.vacant - searched.nearby.occupied} unknown or stale nearby.</p> :
-                <p role="status">{vacant} fresh vacant · {occupied} fresh occupied · {meters.length - vacant - occupied} unknown or stale among {meters.length} shortlisted meter spaces. Nearby totals are awaiting refresh.</p>}
-              {searched.nearby?.vacant === 0 ? <p>No fresh vacancy evidence in this radius. Other spaces may still be available.</p> :
-                !vacant && <p>No fresh vacancies in the returned list. Search again for updated candidates.</p>}
-              <p>Freshness window {searchMeterPin.freshSeconds / 60} min. Sensor coverage varies by space. Arrival prediction unavailable.</p>
+              {radiusCounts ? <MeterStatistics label={'Search radius · ' + last.radiusMeters.toLocaleString() + ' m'}
+                counts={radiusCounts} lastReported={lastReported} /> :
+                <p role="status">Search-radius occupancy totals are awaiting refresh.</p>}
+              {!lastReported && searched.nearby?.vacant === 0 &&
+                <p>No fresh vacancy evidence in this radius. Other spaces may still be available.</p>}
+              {!lastReported && !!searched.nearby?.vacant && !shown?.some((candidate) => candidate.occupancy === 'VACANT') &&
+                <p>No fresh vacancies in the returned list. Search again for updated candidates.</p>}
+              <p>{lastReported ? 'Last reported states can include old observations.' :
+                'Freshness window ' + searchMeterPin.freshSeconds / 60 + ' min.'} Sensor coverage varies by space. Arrival prediction unavailable.</p>
               {searched.changed ? <p role="status">Meter inventory changed. Search again to refresh results.</p> :
                 searched.failed && <p role="status">Meter refresh unavailable. Observations expire on schedule.</p>}
             </> : <p>Meter inventory is loading. Search again to include it.</p>}
@@ -438,7 +444,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled }: Capabilitie
           {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
             waiting={Boolean(result.routingGraphId) && !path && !pathFailed} failed={pathFailed} />}
           {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} />}
-          <RankedCandidates candidates={shown ?? []} policy={result.ranking} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected} onSelect={chooseResult} />
+          <RankedCandidates candidates={shown ?? []} policy={result.ranking} lastReported={lastReported} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected} onSelect={chooseResult} />
           <details className="search-steps"><summary>Search radius details</summary>
             <p>{result.stopReason === 'CANDIDATE_TARGET' ? 'Candidate target reached.' : 'Maximum search radius reached.'}
               {result.truncated ? ' Shortlisted up to ' + result.resultCap + (submitted?.vacantOnly ? ' fresh vacancy reports.' : ' source records.') : ''}</p>
@@ -495,4 +501,20 @@ function CandidateDetails({ candidate, source }: { candidate: Candidate & CurbCa
 function coordinates(longitude: string, latitude: string): MapPoint | undefined {
   const point = [Number(longitude), Number(latitude)] as const
   return longitude && latitude && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85 ? point : undefined
+}
+
+
+function MeterStatistics({ label, counts, lastReported }: {
+  label: string
+  counts: MeterCounts
+  lastReported: boolean
+}) {
+  return <p className="search-map-caption" role="status">
+    <strong>{label}</strong> · {counts.total} meter spaces<br />
+    {lastReported ? <>
+      Last reported · {counts.reported.vacant} vacant · {counts.reported.occupied} occupied · {counts.reported.unknown} unknown · {counts.missing} missing
+    </> : <>
+      {counts.vacant} fresh vacant · {counts.occupied} fresh occupied · {counts.freshUnknown} fresh unknown · {counts.stale} stale · {counts.missing} missing
+    </>}
+  </p>
 }

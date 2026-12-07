@@ -49,6 +49,7 @@ Canonical architecture lives in `docs/core/ARCHITECTURE_BASELINE_v1.0.md` and `d
 ## Context maintenance
 
 1. Read `docs/context/MASTER_PROJECT_CONTEXT.md` before major work. Before changes, read the relevant context page, technical contracts, implementation and tests. Verify the current branch and baseline.
-2. Preserve accepted architectural decisions. Discuss major changes before implementation and obtain explicit approval before superseding an accepted ADR. Document inferred decisions as inferences.
-3. After implementation, update `docs/context/DEVELOPMENT_STATUS.md` with actual scope, baseline, test results and open gates. When a decision is made, update `docs/context/DECISION_LOG.md` and link the governing approval record. Keep affected context pages synchronized with code and preserve historical evidence.
-4. Keep planned, partial, unknown and confirmed capabilities explicit. Use the context labels consistently. Keep private data, credentials and unverified conclusions out of durable handovers.
+2. Use the primary `curbos` checkout for normal development and the `curbos-availability` worktree for explicit reviews. Use the [private meter runbook](apps/web/PRIVATE_PREVIEW.md#live-ladot-meter-occupancy) for the live local launch. Keep test workspaces disposable.
+3. Preserve accepted architectural decisions. Discuss major changes before implementation and obtain explicit approval before superseding an accepted ADR. Document inferred decisions as inferences.
+4. In the same PR as a completed implementation, update `docs/context/DEVELOPMENT_STATUS.md` with actual scope, baseline, test results and open gates. When a decision is made, update `docs/context/DECISION_LOG.md` and link the governing approval record. Keep affected context pages synchronized with code and preserve historical evidence.
+5. Keep planned, partial, unknown and confirmed capabilities explicit. Use the context labels consistently. Keep private data, credentials and unverified conclusions out of durable handovers.

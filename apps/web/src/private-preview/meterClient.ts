@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { MapPoint, MeterPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
+import type { MeterCounts } from './meterEvidence'
 import { PrivateSearchError, send, type CandidateRouting, type SearchInput } from './searchClient'
 
 export type Meter = MeterPoint & {
@@ -33,7 +34,6 @@ export type MeterView = MeterSnapshot & {
   meters: Meter[]
 }
 
-export type MeterCounts = { total: number; vacant: number; occupied: number; expiresAt?: string }
 type SearchArea = { destination: MapPoint; radiusMeters: number }
 
 type MeterPath = {
@@ -113,7 +113,7 @@ function useMeterView(key?: string, initial?: MeterReceipt) {
     const counts = current.view.nearby
     const countsExpiry = counts?.expiresAt ? Date.parse(counts.expiresAt) : Infinity
     const nearby = !changed && countsExpiry > clock ? counts : undefined
-    return { meters, nearby, nextExpiry: nearby ? Math.min(nextExpiry, countsExpiry) : nextExpiry }
+    return { meters, nearby, reportedNearby: changed ? undefined : counts, nextExpiry: nearby ? Math.min(nextExpiry, countsExpiry) : nextExpiry }
   }, [current, changed, tick])
 
   useEffect(() => {
@@ -123,7 +123,7 @@ function useMeterView(key?: string, initial?: MeterReceipt) {
     return () => window.clearTimeout(timer)
   }, [current, expired])
 
-  return { view: current?.view, meters: expired?.meters ?? emptyMeters, nearby: expired?.nearby, failed: failed === key && !!key, changed }
+  return { view: current?.view, meters: expired?.meters ?? emptyMeters, nearby: expired?.nearby, reportedNearby: expired?.reportedNearby, failed: failed === key && !!key, changed }
 }
 
 export function useMeterRoute(meter: Meter | undefined, view: MeterSnapshot | undefined, input?: SearchInput, graph?: string) {
