@@ -123,6 +123,68 @@ func TestPostGISSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
+	t.Run("OSM beta isolates projection and allowlisted routes", func(t *testing.T) {
+		overlay := osmOverlay{Version: 1, SourceSHA256: sha, SourceAsOf: "2026-01-01T00:00:00Z",
+			Records: []OSMRecord{{Ref: "node/1", Street: "Synthetic garage", Point: &Point{0, 0.001},
+				Tags: map[string]string{"access": "public"}}}}
+		data, err := json.Marshal(overlay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "overlay.json")
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		digest := hex.EncodeToString(sum[:])
+		if _, err := LoadOSMBeta(path, digest, strings.Repeat("b", 64)); err == nil {
+			t.Fatal("overlay from the wrong map crop admitted to beta")
+		}
+		beta, err := LoadOSMBeta(path, digest, sha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		betaEngine, err := Open(ctx, cfg, beta, digest, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer betaEngine.Close()
+		handler := betaEngine.OSMBetaHandler(nil)
+		for _, tc := range []struct {
+			method string
+			path   string
+			status int
+		}{
+			{"GET", "/beta/ready", 200}, {"GET", "/beta/corpus", 200}, {"POST", "/beta/search", 200},
+			{"GET", "/private/corpus", 404}, {"POST", "/private/search", 404}, {"POST", "/beta/meters", 404},
+			{"POST", "/beta/meter-route", 404}, {"GET", "/beta/search", 405},
+		} {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"destination":[0,0],"journey":"home"}`))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			if w.Code != tc.status {
+				t.Errorf("%s %s got %d want %d", tc.method, tc.path, w.Code, tc.status)
+			}
+			if tc.path == "/beta/corpus" && (strings.Contains(w.Body.String(), "Synthetic area") || !strings.Contains(w.Body.String(), "OSM_BETA")) {
+				t.Fatal("beta returned a foreign provenance kind")
+			}
+			if tc.method == "POST" && tc.path == "/beta/search" {
+				var result Result
+				if json.Unmarshal(w.Body.Bytes(), &result) != nil || len(result.Candidates) != 1 ||
+					result.Candidates[0].Kind != facility || result.Candidates[0].LegalEligibility != "UNKNOWN" ||
+					result.Candidates[0].PredictedArrivalAvailability != "UNKNOWN" {
+					t.Fatal("beta did not return an evidence-only OSM facility")
+				}
+			}
+		}
+		w := httptest.NewRecorder()
+		engine.OSMBetaHandler(nil).ServeHTTP(w, httptest.NewRequest("GET", "/beta/corpus", nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatal("private corpus was eligible for the beta handler")
+		}
+	})
+
 	t.Run("regional map identity and parking type apply before shortlist", func(t *testing.T) {
 		fixture := sample()
 		fixture.osm = &osmOverlay{digest: sha, Records: []OSMRecord{

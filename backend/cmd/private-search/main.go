@@ -88,11 +88,21 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 	cfg.ConnConfig.Password = password
 	cfg.ConnConfig.RuntimeParams = map[string]string{"search_path": "pg_catalog,public"}
 	cfg.ConnConfig.ConnectTimeout = 4 * time.Second
-	corpus, err := parkingsearch.LoadCorpus(path, digest)
+	beta := os.Getenv("CURBOS_BETA_ORIGIN") != ""
+	var corpus parkingsearch.Corpus
+	if beta {
+		if path != "--osm-beta" || options.MapBounds == nil || os.Getenv("CURBOS_METER_FRESH_SECONDS") != "" ||
+			os.Getenv("CURBOS_PRIVATE_PPD") != "" || os.Getenv("CURBOS_PRIVATE_PPD_SHA256") != "" {
+			return errors.New("OSM beta requires an isolated search configuration")
+		}
+		corpus, err = parkingsearch.LoadOSMBeta(os.Getenv("CURBOS_PRIVATE_OSM"), digest, os.Getenv("CURBOS_BETA_CROP_SHA256"))
+	} else {
+		corpus, err = parkingsearch.LoadCorpus(path, digest)
+	}
 	if err != nil {
 		return err
 	}
-	if overlay, pin := os.Getenv("CURBOS_PRIVATE_OSM"), os.Getenv("CURBOS_PRIVATE_OSM_SHA256"); overlay != "" || pin != "" {
+	if overlay, pin := os.Getenv("CURBOS_PRIVATE_OSM"), os.Getenv("CURBOS_PRIVATE_OSM_SHA256"); !beta && (overlay != "" || pin != "") {
 		if err := corpus.AttachOSM(overlay, pin); err != nil {
 			return errors.New("private OSM snapshot validation failed")
 		}
@@ -126,13 +136,17 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 		}
 		router = adapter
 	}
+	handler := engine.Handler(router)
+	if beta {
+		handler = engine.OSMBetaHandler(router)
+	}
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		return errors.New("private search socket unavailable")
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler: engine.Handler(router), ReadHeaderTimeout: 2 * time.Second,
+		Handler: handler, ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout: 3 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 10 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}

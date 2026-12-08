@@ -14,6 +14,34 @@ import (
 	"github.com/KaiwenMo1/CurbOS/backend/internal/routing"
 )
 
+// OSMBetaHandler has its own public allowlist and accepts only an isolated OSM projection.
+func (e *Engine) OSMBetaHandler(router routing.Router) http.Handler {
+	mux := http.NewServeMux()
+	if e.summary.Kind != "OSM_BETA" || e.meterFreshSeconds != 0 || len(e.zones) != 0 {
+		return mux
+	}
+	mux.HandleFunc("GET /beta/ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+		if err := e.pool.Ping(ctx); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	})
+	private := e.Handler(router)
+	for _, endpoint := range []struct{ method, name string }{
+		{"GET", "corpus"}, {"POST", "search"}, {"POST", "route"}, {"POST", "walk-back"},
+	} {
+		mux.HandleFunc(endpoint.method+" /beta/"+endpoint.name, func(w http.ResponseWriter, r *http.Request) {
+			q := r.Clone(r.Context())
+			q.URL.Path = "/private/" + endpoint.name
+			private.ServeHTTP(w, q)
+		})
+	}
+	return mux
+}
+
 func (e *Engine) Handler(router routing.Router) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /private/corpus", func(w http.ResponseWriter, _ *http.Request) {

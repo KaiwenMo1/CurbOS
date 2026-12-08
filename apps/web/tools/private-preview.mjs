@@ -1,5 +1,5 @@
 import { createServer, request as proxyRequest } from 'node:http'
-import { open } from 'node:fs/promises'
+import { lstat, open, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
@@ -11,6 +11,38 @@ const buildLabel = buildSHA && (buildSHA + (process.env.CURBOS_BUILD_DIRTY === '
 const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
 const metersEnabled = !!(searchSocket && process.env.CURBOS_METER_FRESH_SECONDS)
 const demo = searchSocket && process.env.CURBOS_SYNTHETIC_DEMO === '1'
+const beta = process.env.CURBOS_BETA_ORIGIN ? new URL(process.env.CURBOS_BETA_ORIGIN) : undefined
+if (beta && (beta.origin !== process.env.CURBOS_BETA_ORIGIN ||
+    !(beta.protocol === 'https:' || (beta.protocol === 'http:' && beta.hostname === host)) ||
+    demo || metersEnabled || !searchSocket)) {
+  throw new Error('Invalid OSM beta origin or data configuration.')
+}
+let betaDownload
+if (beta && ![host, 'localhost', '[::1]'].includes(beta.hostname)) {
+  // The deployment owner records the scope and artifact approval. The server verifies pins.
+  const receiptPath = process.env.CURBOS_BETA_RELEASE_FILE
+  try {
+    const info = await lstat(receiptPath)
+    if (!info.isFile() || info.uid !== process.getuid() || (info.mode & 0o077) || info.size > 4096) throw new Error()
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    const pins = {
+      crop: process.env.CURBOS_BETA_CROP_SHA256,
+      overlay: process.env.CURBOS_PRIVATE_OSM_SHA256,
+      tiles: process.env.CURBOS_BETA_TILE_SHA256,
+      graph: process.env.CURBOS_OSRM_GRAPH_ID,
+    }
+    if (receipt.origin !== beta.origin || receipt.scope !== 'OSM_ONLY' || receipt.license !== 'ODbL-1.0' ||
+        typeof receipt.approvedBy !== 'string' || !receipt.approvedBy.trim() ||
+        !Number.isFinite(Date.parse(receipt.approvedAt)) ||
+        !Object.entries(pins).every(([key, value]) => /^[0-9a-f]{64}$/.test(value) && receipt[key] === value) ||
+        typeof receipt.databaseDownload !== 'string' ||
+        !/^https:\/\/[A-Za-z0-9._:/%-]+$/.test(receipt.databaseDownload)) throw new Error()
+    betaDownload = receipt.databaseDownload
+  } catch {
+    throw new Error('Public OSM beta requires an owner-approved, artifact-bound ODbL release receipt.')
+  }
+}
+const namespace = beta ? '/beta/' : '/private/'
 const port = searchSocket && !demo ? Number(process.env.CURBOS_PRIVATE_WEB_PORT ?? 0) : 0
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid private web port.')
 const demoPlaces = [
@@ -20,6 +52,7 @@ const demoPlaces = [
 ]
 const geocoder = searchSocket ? createGeocoder(process.env.CURBOS_GEOCODER_ORIGIN) : undefined
 const archive = searchSocket && process.env.CURBOS_PRIVATE_BASEMAP ? await open(process.env.CURBOS_PRIVATE_BASEMAP, 'r') : undefined
+if (beta && !archive) throw new Error('OSM beta requires a map archive.')
 const archiveInfo = await archive?.stat()
 if (archiveInfo && (!archiveInfo.isFile() || archiveInfo.size < 127 || archiveInfo.size > 128 * 1024 * 1024)) {
   throw new Error('Invalid private basemap archive.')
@@ -55,14 +88,14 @@ files.set('/', { type: 'text/html', content: `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${searchSocket ? 'CurbOS · Find parking nearby' : 'CurbOS · Evidence inspector'}</title>${styles.join('')}</head>
-<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}${archive ? ' data-basemap=""' : ''}${geocoder || demo ? ' data-geocoder=""' : ''}${demo ? ' data-demo=""' : ''}${buildLabel ? ` data-build="${buildLabel}"` : ''}></div><script type="module" src="${entry}"></script></body>
+<body><div id="root"${searchSocket ? ' data-private-search=""' : ''}${archive ? ' data-basemap=""' : ''}${geocoder || demo ? ' data-geocoder=""' : ''}${demo ? ' data-demo=""' : ''}${beta ? ' data-beta=""' : ''}${betaDownload ? ` data-beta-download="${betaDownload}"` : ''}${buildLabel ? ` data-build="${buildLabel}"` : ''}></div><script type="module" src="${entry}"></script></body>
 </html>` })
 
 const headers = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src ${searchSocket ? "'self'" : "'none'"}; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
   'Cross-Origin-Resource-Policy': 'same-origin',
-  'Permissions-Policy': 'geolocation=()',
+  'Permissions-Policy': searchSocket && !demo ? 'geolocation=(self)' : 'geolocation=()',
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 }
@@ -70,18 +103,41 @@ function privatePost(request) {
   const limit = request.url === '/private/meters' ? 4096 : 768
   return request.method === 'POST' &&
     request.headers['x-curbos-private-search'] === '1' &&
-    request.headers.origin === `http://${address}` &&
+    request.headers.origin === (beta?.origin ?? `http://${address}`) &&
     request.headers['content-type'] === 'application/json' &&
     /^[1-9]\d{0,3}$/.test(request.headers['content-length'] ?? '') &&
     Number(request.headers['content-length']) <= limit
 }
 
-const server = createServer(async (request, response) => {
-  if (request.headers.host !== address) {
+const betaOperations = ['places', 'corpus', 'search', 'route', 'walk-back', 'ready']
+let betaActive = 0
+let betaBudget = 360
+let betaWindow = 0
+const server = createServer({ requestTimeout: 10000, headersTimeout: 5000 }, async (request, response) => {
+  if (request.headers.host !== (beta?.host ?? address)) {
     response.writeHead(421, headers).end()
     return
   }
-  if ((geocoder || demo) && request.url === '/private/places') {
+  if (beta && request.url?.startsWith('/private/')) {
+    response.writeHead(404, headers).end()
+    return
+  }
+  if (beta && betaOperations.some((name) => request.url === namespace + name)) {
+    const now = performance.now()
+    if (now >= betaWindow) {
+      betaWindow = now + 60000
+      betaBudget = 360
+    }
+    if (!betaBudget || betaActive >= 12) {
+      const retry = betaBudget ? 1 : Math.ceil((betaWindow - now) / 1000)
+      response.writeHead(429, { ...headers, 'Retry-After': String(retry) }).end()
+      return
+    }
+    betaBudget--
+    betaActive++
+    response.once('close', () => { betaActive-- })
+  }
+  if ((geocoder || demo) && request.url === namespace + 'places') {
     if (!privatePost(request)) { response.writeHead(403, headers).end(); return }
     let query
     try {
@@ -108,10 +164,10 @@ const server = createServer(async (request, response) => {
     }
     return
   }
-  const meterRequest = request.url === '/private/meters' || request.url === '/private/meter-route'
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' ||
-    request.url === '/private/walk-back' || meterRequest)) {
-    const search = request.url !== '/private/corpus'
+  const meterRequest = !beta && (request.url === '/private/meters' || request.url === '/private/meter-route')
+  if (searchSocket && (['corpus', 'search', 'route', 'walk-back'].some((name) => request.url === namespace + name) ||
+    (beta && request.url === '/beta/ready') || meterRequest)) {
+    const search = request.url !== namespace + 'corpus' && request.url !== '/beta/ready'
     if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
       response.writeHead(403, headers).end()
       return
@@ -142,13 +198,13 @@ const server = createServer(async (request, response) => {
     response.writeHead(405, { ...headers, Allow: 'GET, HEAD' }).end()
     return
   }
-  if (archive && request.url === '/private/basemap.pmtiles') {
+  if (archive && request.url === namespace + 'basemap.pmtiles') {
     const size = archiveInfo.size
     const range = /^bytes=(\d{1,9})-(\d{1,9})$/.exec(request.headers.range ?? '')
     const start = Number(range?.[1])
     const end = Math.min(Number(range?.[2]), size - 1)
     const etag = `"${size}-${archiveInfo.mtimeMs}"`
-    const tileHeaders = { ...headers, 'Accept-Ranges': 'bytes', ETag: etag, 'Content-Type': 'application/octet-stream' }
+    const tileHeaders = { ...headers, ...(beta && { 'Cache-Control': 'public, max-age=60' }), 'Accept-Ranges': 'bytes', ETag: etag, 'Content-Type': 'application/octet-stream' }
     if (request.method === 'HEAD') { response.writeHead(200, { ...tileHeaders, 'Content-Length': size }).end(); return }
     if (!range || start >= size || end < start || end - start >= 2 * 1024 * 1024) {
       response.writeHead(416, { ...tileHeaders, 'Content-Range': `bytes */${size}` }).end()
@@ -171,7 +227,8 @@ const server = createServer(async (request, response) => {
     response.writeHead(404, headers).end()
     return
   }
-  response.writeHead(200, { ...headers, 'Content-Type': file.type })
+  response.writeHead(200, { ...headers, ...(beta && request.url.startsWith('/assets/') &&
+    { 'Cache-Control': 'public, max-age=31536000, immutable' }), 'Content-Type': file.type })
   response.end(request.method === 'HEAD' ? undefined : file.content)
 })
 let address

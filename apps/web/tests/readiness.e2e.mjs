@@ -176,6 +176,7 @@ async function checkSyntheticRendering(origin) {
     page.setDefaultTimeout(10_000)
     let withdrawn = false
     const detailRequests = []
+    let lastMapBounds
     const errors = []
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
     await page.route('**/readyz', (route) => route.fulfill({ json: { status: 'ready' } }))
@@ -187,7 +188,8 @@ async function checkSyntheticRendering(origin) {
         await route.fulfill({ json: withdrawn ? fixtureRelease(null, 2, 'WITHDRAWN') : fixtureRelease() })
       } else if (url.pathname.endsWith('/map')) {
         assert.equal(url.searchParams.get('release_id'), a)
-        assert.equal(url.searchParams.get('bbox')?.split(',').length, 4)
+        lastMapBounds = url.searchParams.get('bbox')
+        assert.equal(lastMapBounds?.split(',').length, 4)
         await route.fulfill({ contentType: 'application/geo+json', body: JSON.stringify(fixturePage()) })
       } else {
         detailRequests.push(url)
@@ -217,7 +219,14 @@ async function checkSyntheticRendering(origin) {
     assert.equal(await details.getByText('private-reviewer-sentinel').count(), 0)
     assert.equal(detailRequests.length, 1)
     await details.getByRole('button', { name: 'Close details' }).click()
+    // The desktop picker can still be visible while MapLibre handles resize.
+    const desktopBounds = lastMapBounds
+    const mobileMap = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname.endsWith('/map') && url.searchParams.get('bbox') !== desktopBounds && response.ok()
+    })
     await checkEvidenceLayout(page, 375, 812)
+    await mobileMap
     await picker.waitFor()
     await picker.focus()
     await picker.press('ArrowDown')

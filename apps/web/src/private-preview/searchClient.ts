@@ -12,7 +12,7 @@ type OverviewLine = {
 }
 
 export type Summary = {
-  kind: 'REAL_SOURCE' | 'SYNTHETIC_FIXTURE'
+  kind: 'REAL_SOURCE' | 'SYNTHETIC_FIXTURE' | 'OSM_BETA'
   title: string
   publisher: string
   attribution: string
@@ -140,7 +140,10 @@ export class PrivateSearchError extends Error {
 }
 
 export async function send<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const endpoint = document.getElementById('root')?.hasAttribute('data-beta')
+    ? path.replace(/^\/private\//, '/beta/')
+    : path
+  const response = await fetch(endpoint, {
     signal, cache: 'no-store', mode: 'same-origin', credentials: 'omit', redirect: 'error',
     headers: { 'X-CurbOS-Private-Search': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
     ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) }),

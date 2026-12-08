@@ -19,6 +19,15 @@ if [[ -z "${CURBOS_PRIVATE_PPD:-}" && -e "$config.ppd" ]]; then
   source "$config.ppd"
 fi
 set +a
+if [[ -n "${CURBOS_BETA_ORIGIN:-}" ]]; then
+  [[ -z "${CURBOS_PRIVATE_CORPUS:-}${CURBOS_PRIVATE_WORKSPACE_DIR:-}${CURBOS_PRIVATE_METER_INVENTORY:-}${CURBOS_PRIVATE_PPD:-}" ]]
+  : "${CURBOS_PRIVATE_OSM:?Configure a pinned OSM overlay}"
+  : "${CURBOS_PRIVATE_MAP_DIR:?Configure the verified map}"
+  : "${CURBOS_OSRM_GRAPHS_DIR:?Configure both verified graphs}"
+  export CURBOS_GEOCODER_ORIGIN="${CURBOS_GEOCODER_ORIGIN:-http://127.0.0.1:2327}"
+  export CURBOS_PRIVATE_WEB_PORT="${CURBOS_PRIVATE_WEB_PORT:-4177}"
+  exec bash tools/private-search.sh --osm-beta "${CURBOS_PRIVATE_OSM_SHA256:?Supply its recorded digest}"
+fi
 : "${CURBOS_PRIVATE_WORKSPACE_DIR:?Select your existing persistent workspace}"
 : "${CURBOS_PRIVATE_METER_INVENTORY:?Select your approved inventory}"
 export CURBOS_GEOCODER_ORIGIN="${CURBOS_GEOCODER_ORIGIN:-http://127.0.0.1:2322}"
