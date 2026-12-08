@@ -88,3 +88,5 @@ When a new decision is accepted, record its date, owner/approval reference, the 
 ## Saved parking on the private map
 
 [CONFIRMED] The owner approved browser-local saved parking, walking directions and optional calendar download. The review uses a stable loopback address for browser storage across daily restarts, following ADR-027. Exported reminder events contain the source-listed time window. Walking endpoints go to the local foot router only after the user requests a route. [Implementation and privacy notes](DEVELOPMENT_STATUS.md#parking-product-polish)
+
+- [CONFIRMED] The public demo uses the existing map with a separate browser-only synthetic data adapter. Public real-source serving requires separate source and release approval. The demo receives no real-data configuration and requests no private services. [Public demo runbook](../../apps/web/PUBLIC_DEMO.md)

@@ -9,6 +9,17 @@
 
 ## Try the demo
 
+The browser-only build runs the map, sample place search, parking plan and saved parking with fictional locations and fixed sample reports. Review builds are available as the `synthetic-parking-demo` artifact in GitHub Actions. [Build and Pages instructions](apps/web/PUBLIC_DEMO.md)
+
+```sh
+npm --prefix apps/web ci
+npm --prefix apps/web run build:demo
+python3 -m http.server --bind 127.0.0.1 --directory apps/web/dist-demo 4173
+```
+
+Open [the local static site](http://127.0.0.1:4173), type **Demo Library**, select the result and search. The demo requires no provider accounts. The Docker-backed developer demo below also exercises the search backend.
+
+
 Use Linux or WSL2 with a running local Docker Compose engine, GNU Make, Go and Node/npm. The pinned toolchains are in the [developer runbook](docs/codex/DEVELOPMENT_RUNBOOK.md#prerequisites).
 
 ```bash
