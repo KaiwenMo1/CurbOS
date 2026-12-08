@@ -57,7 +57,7 @@ export function ParkingCard({ meter, street, osm, asOf, historical = false, rout
   const past = historical || meter?.status === 'STALE'
   const fresh = !past && meter?.status === 'VACANT'
   const occupied = !past && meter?.status === 'OCCUPIED'
-  const label = !meter ? osm?.point ? 'Mapped facility · Check access' : osm ? 'Mapped curb · ' + osm.side?.toLowerCase() + ' side' : 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
+  const label = !meter ? osm?.point ? 'Mapped facility · Entrance unverified' : osm ? 'Mapped curb · ' + osm.side?.toLowerCase() + ' side' : 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
     knownReport && past ? 'Last report: ' + reported.toLowerCase() : reported === 'MISSING' ? 'No sensor report' : 'Occupancy unknown'
   const address = meter?.blockface || osm?.street || street || 'Metered space'
   const walk = routing?.walking
@@ -109,7 +109,8 @@ export function RankedCandidates({ candidates, asOf, historical, routeAvailable,
       street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined}
       osm={'osm' in candidate ? candidate.osm : undefined} distance={candidate.distanceMeters}
       routing={candidate.routing} selected={candidate.id === selected}
-      action={routeAvailable ? 'Route' : 'Show on map'} onAction={() => onSelect(candidate.id)} />)
+      action={routeAvailable ? candidate.kind === 'PARKING_FACILITY' ? 'Route to map point' : 'Route' : 'Show on map'}
+      onAction={() => onSelect(candidate.id)} />)
   })}</div>
 }
 
@@ -119,6 +120,7 @@ export function ParkingPlan({ candidates, journey, onSelect }: {
   onSelect(id: string): void
 }) {
   const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' &&
+    (candidate.kind !== 'METER_SPACE' || candidate.meter.status !== 'OCCUPIED') &&
     (!('osm' in candidate) || !candidate.osm.access || ['yes', 'public', 'permissive'].includes(candidate.osm.access)))
   const lowestCost = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.fee === 'no' && !candidate.osm.maxStay)
   const residential = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential')
@@ -127,9 +129,11 @@ export function ParkingPlan({ candidates, journey, onSelect }: {
     candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.meter.blockface || 'Metered space'
   const backup = streets.find((candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary))
   const facility = candidates.find(({ kind }) => kind === 'PARKING_FACILITY')
+  if (!primary && !facility) return null
   return <section className="parking-plan" aria-label="Parking plan">
     <h3>Parking plan</h3>
-    {([['Start here', primary], ['Backup', backup], ['Facility', facility]] as const).map(([label, candidate]) => candidate &&
+    {([[primary?.occupancy === 'VACANT' ? 'Start here' : 'Try first', primary],
+      [backup?.occupancy === 'VACANT' ? 'Backup' : 'Also try', backup], ['Facility', facility]] as const).map(([label, candidate]) => candidate &&
       <button key={candidate.id} type="button" onClick={() => onSelect(candidate.id)}><span>{label}</span> {name(candidate)}</button>)}
   </section>
 }

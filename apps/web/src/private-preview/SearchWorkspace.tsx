@@ -165,6 +165,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo }
   const selectedCandidate = result?.candidates.find(({ id }) => id === selected)
   const selectedOSM = selectedCandidate && 'osm' in selectedCandidate ? selectedCandidate.osm : undefined
   const selectedCurb = selectedCandidate?.kind === 'CURB_SEGMENT' ? selectedCandidate : undefined
+  const selectedFacility = selectedCandidate?.kind === 'PARKING_FACILITY'
   const results = result?.candidates.map((candidate) => {
     if (candidate.kind !== 'METER_SPACE') return candidate
     const meter = meterStates.byID.get(candidate.meter.id) ?? { ...candidate.meter, status: 'UNKNOWN' as const }
@@ -354,11 +355,11 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo }
               asOf={selectedMeterTime} historical={lastReported}
               routing={activeRoute ?? selectedMeterCandidate?.routing ?? selectedCandidate?.routing}
               distance={selectedMeterCandidate?.distanceMeters ?? selectedCandidate?.distanceMeters}
-              action={canRoute ? (routeRequested ? undefined : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
+              action={canRoute ? (routeRequested ? undefined : selectedFacility ? 'Route to map point' : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
               onAction={pickRoute} onDetails={() => diagnostics.current?.showModal()} />
             <p className="selection-route-status">Rules unverified</p>
             {routeRequested && canRoute && <p className="selection-route-status" role="status">
-              {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? 'Route on map' :
+              {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? selectedFacility ? 'Route to mapped reference point' : 'Route on map' :
                 pathFailed || meterRoute ? 'Route unavailable' : 'Finding route…'}
             </p>}
           </div>}
@@ -449,7 +450,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo }
               onClick={() => setSheetOpen(!sheetOpen)}>{result ? 'Search results' : 'Parking in view'}</button>
             <div className="sheet-content">
               <h2>{result ? 'Nearby parking' : 'Parking in view'}</h2>
-              {shown && shown.length > 1 && <ParkingPlan candidates={shown} journey={journey} onSelect={chooseResult} />}
+              {shown && <ParkingPlan candidates={shown} journey={journey} onSelect={chooseResult} />}
               {result ? <>
                 {shown?.length ? <RankedCandidates candidates={shown} historical={lastReported}
                   asOf={searched.asOf ?? searchMeterPin?.asOf} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected}
