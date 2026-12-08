@@ -134,6 +134,45 @@ These timings are medians of five warm local requests after a discarded first re
 
 [PARTIAL] The optional CC0 LADOT PPD export contained 155 features across 154 districts with August 2015 source rows. PostGIS admitted 154 features across 153 districts and excluded one self-intersecting feature. Sawtelle candidates showed district hints. CURB-derived records and municipal lot attributes remain outside the app while their source terms are checked. The needed dataset-specific publisher request is ready for the owner. [Permit and publisher details](../../apps/web/PRIVATE_PREVIEW.md#publisher-confirmation-for-sweeping-and-municipal-facilities)
 
+## Greater LA private coverage review
+
+[CONFIRMED] PR #37 merged at `63387ec91a40ccb2275b14121cfad1b51ba3c4c6` after both hosted jobs passed on `d9bfc316e7d5e74be0f10c89c78d8fd21305256a`. Draft PR #39 starts from that merge. The dated OSM extract, checksum and prepared map extent are recorded in the runbook. The renderer uses the new map extent, while meter browsing, CDS evidence and permit boundaries remain independently scoped. [PR #37](https://github.com/KaiwenMo1/CurbOS/pull/37) · [Greater LA draft](https://github.com/KaiwenMo1/CurbOS/pull/39) · [Regional preparation](../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map)
+
+| Artifact | Bytes |
+| --- | ---: |
+| Dated Southern California source | 674,297,510 |
+| Greater LA crop | 144,314,242 |
+| OSRM car graph directory | 368,710,216 |
+| OSRM foot graph directory | 635,360,196 |
+| PMTiles archive | 52,379,229 |
+| Local geocoder directory | 24,797,125 |
+
+[CONFIRMED] On the recovered WSL2 host, both graphs including the crop took 148.92 seconds and the map plus geocoder took 14.22 seconds. GNU time recorded host-command peak RSS of 3,962,876 KiB and 1,082,852 KiB respectively. Those call-tree peaks exclude processes inside the Docker engine. The largest OSRM-reported preparation peak was 1,118,896,128 bytes. Preparation times exclude the source transfer. The expanded overlay contains 627 curb-side records and 6,299 facility references. Counts describe source records, including possible overlap.
+
+[CONFIRMED] A loopback preview on the pinned assets returned local autocomplete and parking results in all nine sampled areas. The query chose a POI or address near the named benchmark location and used a Going Out search. Counts below are nearby matches before caps. The routing column counts shortlisted candidates with both OSRM estimates in the origin-supplied request. Unavailable legs stayed unknown.
+
+| Sample | Radius | LADOT meters | CDS segments | OSM curb sides | Facility references | Both routing estimates |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Westwood Village | 200 m | 117 | 0 | 0 | 4 | 0 |
+| Santa Monica Pier area | 800 m | 0 | 0 | 0 | 38 | 13 |
+| Venice Beach area | 200 m | 22 | 0 | 0 | 4 | 19 |
+| Culver City City Hall | 200 m | 0 | 0 | 21 | 0 | 21 |
+| Beverly Hills City Hall | 400 m | 0 | 0 | 0 | 24 | 7 |
+| Hollywood Bowl | 1,000 m | 4 | 0 | 0 | 21 | 0 |
+| Grand Central Market | 200 m | 66 | 26 | 3 | 10 | 0 |
+| LAX | 1,000 m | 0 | 0 | 0 | 8 | 8 |
+| Van Nuys | 200 m | 242 | 0 | 0 | 25 | 36 |
+
+Three sequential requests per area per setting yielded 27 no-origin geographic-rank requests at 267.6 ms median and 392.8 ms nearest-rank P95, and 27 origin-supplied Balanced requests at 262.7 ms median and 411.0 ms P95. Both use the loopback HTTP path, including search and route estimates where available. The selected origin for the second batch was a fixed nearby offset, so route coverage depends on snapping and reachability from that point. This is a single-client local spot check with no load or production latency claim.
+
+Warm service memory measured 269 MiB for OSRM car, 436 MiB for foot and 57–90 MiB for the PostgreSQL container. Linux RSS was about 142 MiB for the local geocoder, 77–79 MiB for Go search, 28 MiB for the meter worker and 424–443 MiB for the Node preview. The total is approximately 1.4 GiB across these services before OS, filesystem cache and browser overhead. Combining cgroup usage and RSS can double-count shared pages. The provider was reachable on the measured cold and restart checks. Chromium selected the Santa Monica Pier and Main Public Library autocomplete results, drew both route legs to a mapped facility reference, and searched LAX and the Van Nuys station. Browser requests stayed on loopback. Cold and sustained CPU, concurrent load, network egress, and long-run retention growth remain unmeasured.
+
+[PLANNED] Use this floor to evaluate a 4 GiB Compose VPS for a small staging workload with prebuilt assets and an option to go to 8 GiB if load requires it. Build the assets off-host. Railway containers give managed HTTPS and private networking. A scenario with 2 GB average RAM, 0.3 average vCPU, 10 GB storage and 20 GB egress is roughly $28.50/month at posted rates, before taxes and backups. CPU, volume and egress in the estimate are assumptions. Confirm per-volume and plan limits for the eventual retention budget. A Compose VPS trades fixed capacity and reuse of the local topology for owner-managed TLS, upgrades, monitoring and backups. Get a location-specific quote and run sustained staging before choosing either. Public release, output rights, operational settings and budget remain separate approvals. [Railway container rates and limits](https://docs.railway.com/pricing/plans) · [Example Compose host sizes](https://www.hetzner.com/cloud/regular-performance/)
+
+[CONFIRMED] Search applies the street or garage choice before radius and shortlist limits. A parking-plan facility needs explicit source-listed public access and no incompatible or conditional vehicle access. Price, permit and sweeping filters still operate on the bounded shortlist. Local foundation and Chromium/PostGIS integration checks passed, including the GiST plan for each parking-type selector. [Test run with the corrected SQL test](https://github.com/KaiwenMo1/CurbOS/actions/runs/48163179635)
+
+[PARTIAL] The bounded offline NAIP detector produced 37 vehicle detections at 4× resize and zero at native scale on one Westwood crop. Available imagery alone has unresolved curb assignment and no residential arrival labels. Use the 25-face worksheet and separate spatial and later-date holdouts before scoring an availability baseline. [Residential feasibility](../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
+
 ## Parking product polish
 
 [CONFIRMED] PR #36 merged at `8481e74952d04c6e79c33574d70185d40d800d4c` after both checks passed on `992ce567cc8ac894f883fb643bafa1461eeaa14c`. The follow-up preserves the same regional report feed and stable SpaceIDs. It groups address cards while keeping individual reports, draws thinner directed curb overlays, and draws optional historical district boundaries clipped to the existing review region. The shortlist supports source price and facility filters plus permit hints and sweeping overlap. A known sweeping or supported listed maximum-stay conflict lowers a plan option when another is available. [Reviewed CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47995806379)

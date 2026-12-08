@@ -185,14 +185,22 @@ export function ParkingPlan({ candidates, journey, stay, onSelect }: {
     candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.meter.blockface || 'Metered space'
   const isBackup = (candidate: Candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary)
   const backup = withoutConflict.find(isBackup) ?? streets.find(isBackup)
-  const facilities = candidates.filter(({ kind }) => kind === 'PARKING_FACILITY')
+  const facilities = candidates.filter((candidate) => {
+    if (candidate.kind !== 'PARKING_FACILITY') return false
+    const { access, tags } = candidate.osm
+    const admitted = ['yes', 'public', 'permissive']
+    const vehicleAccess = tags.motorcar ?? tags.motor_vehicle ?? tags.vehicle
+    return admitted.includes(access || tags.access) &&
+      (!vehicleAccess || admitted.includes(vehicleAccess)) &&
+      !['access:conditional', 'vehicle:conditional', 'motor_vehicle:conditional', 'motorcar:conditional'].some((key) => tags[key])
+  })
   const facility = facilities.find((candidate) => !conflicts(candidate)) ?? facilities[0]
   const reason = (candidate: Candidate) => {
     if (candidate.sweeping?.overlapsStay) return 'Sweeping overlap'
     if (overListedStay(candidate, stay)) return 'Exceeds listed maximum'
     if (candidate.kind === 'METER_SPACE' && candidate.meter.status === 'VACANT') return 'Fresh vacancy report'
     if (sourceFee(candidate) === 'no') return 'Source lists no fee'
-    if (candidate.kind === 'PARKING_FACILITY') return 'Mapped facility'
+    if (candidate.kind === 'PARKING_FACILITY') return 'Source lists public access'
     if (candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential') return 'Mapped residential curb'
     const walk = candidate.routing?.walking.seconds
     return walk !== undefined ? `${Math.max(1, Math.ceil(walk / 60))} min walk estimate` : 'Nearby street option'

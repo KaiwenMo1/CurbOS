@@ -30,6 +30,7 @@ export type Summary = {
   artifacts: { role: string; id: string; sha256: string; sourceAsOf: string; reference: string }[]
   routingGraphId?: string
   bounds: Bounds | null
+  mapBounds?: Bounds
   overview: OverviewLine[]
   mapCurbs?: OSMCandidate[]
   mapFacilities?: OSMCandidate[]
@@ -172,6 +173,7 @@ export type SearchInput = {
   journey: TripMode
   rankMode: RankMode
   vacantOnly?: boolean
+  parkingType?: 'street' | 'garage'
   stayMinutes?: number
   origin?: MapPoint
   departureAt?: string

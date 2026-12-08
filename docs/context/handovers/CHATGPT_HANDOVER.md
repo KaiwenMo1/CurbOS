@@ -2,6 +2,8 @@
 
 Use this document to start a new conversation about CurbOS product design, engineering planning or Codex prompts. Provide the [master project context](../MASTER_PROJECT_CONTEXT.md) and any referenced contracts relevant to the question. Ask for the exact approved artifact if the conversation lacks access.
 
+[CONFIRMED] Greater LA draft PR #39 built the paired map, geocoder and OSRM profiles. The local nine-area probe established separate source coverage and small-sample latency and memory measurements. The primary daily configuration still uses its approved artifacts. Keep municipal data and public-release permissions separate. Use the 25-face worksheet for residential field labels before scoring any forecast. [Regional runbook](../../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map) · [Residential evidence](../../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
+
 ## A concise starting brief
 
 [CONFIRMED] CurbOS is a street-parking-first map product with two planned journeys, Going Home and Going Out, sharing one search engine. It distinguishes potential Discovery from evidence-backed Verified Recommendations. Full-stay legality is scoped to curb, arrival and duration, vehicle, permits and local time. Keep legality, cost, fit, observation and forecast separate. Unknown evidence stays unknown. [Project overview](../PROJECT_OVERVIEW.md) · [Product requirements](../PRODUCT_REQUIREMENTS.md)

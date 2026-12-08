@@ -1,6 +1,8 @@
 # Codex handover
 
-Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `8481e74952d04c6e79c33574d70185d40d800d4c` from [PR #36](https://github.com/KaiwenMo1/CurbOS/pull/36). Check current Git and draft status before making changes.
+Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The Greater LA review starts from main at `63387ec91a40ccb2275b14121cfad1b51ba3c4c6`, the [PR #37](https://github.com/KaiwenMo1/CurbOS/pull/37) merge. Check current Git and draft status before making changes.
+
+[CONFIRMED] Greater LA draft PR #39 built the paired map, geocoder and OSRM profiles. The local nine-area probe established separate source coverage and small-sample latency and memory measurements. The primary daily configuration still uses its approved artifacts. Keep municipal data and public-release permissions separate. Use the 25-face worksheet for residential field labels before scoring any forecast. [Regional runbook](../../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map) · [Residential evidence](../../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
 
 ## Baseline and execution
 

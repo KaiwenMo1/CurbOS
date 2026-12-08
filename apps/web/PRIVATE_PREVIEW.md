@@ -250,3 +250,26 @@ go run ./cmd/private-meter-profile \
 Use repeatable `-snapshot "RFC3339=PATH"` arguments in retrieval order to replay preserved live-feed responses without network requests. Add up to 64 distinct `-track-space SPACE_ID` flags to compare the same exact inventory IDs across runs. The optional `trackedSpaces` object records the original event time and state for each ID or JSON `null` if the sample has no usable unique observation. Keep tracked outputs private. Age bins are disjoint. Counts of recent events and comparable state changes describe observed activity. Candidate circles approximate geographic distance and are independent of route caps. Successful profiles include the newest usable source event time. The diagnostic aborts on failed or throttled requests. The worker reports sanitized DNS, TCP, TLS, HTTP timeouts/status, response validation or database import errors. Its direct connection uses a three-second dial and ten-second HTTP budget. Socrata publishes shared tokenless throttling and optional app tokens, with no verified fixed tokenless allowance for this pilot. [Socrata token and throttling policy](https://dev.socrata.com/docs/app-tokens.html)
 
 **Fresh only** uses the existing threshold. **Recent reports** gives the freshest vacancies the strongest green. Diagnostics can also open the all-ages historical map. Both modes show separate search-radius and loaded-viewport counts. Radius counts are computed before candidate caps. Viewport counts are limited to loaded points. Select a meter to see the original source timestamp and age at last refresh. The last-reported layer leaves vacancy-only search governed by freshness. A missing exact observation gives no sensor coverage for that sample. The provider status is the private worker's latest HTTP and import check, which can succeed with an unchanged response. Predictions are unavailable in this preview. Meter details show the source-reported rate and time limit separately from charging hours. The public inventory provides no operating windows, so the charging schedule is unknown. [Feasibility and measurements](../../docs/milestones/M5_AVAILABILITY_FEASIBILITY.md)
+
+## Prepare a Greater LA map
+
+CurbOS reads the map extent from the checksum-verified graph recipe when the matching basemap is configured. The extent covers Santa Monica, Venice, Westwood, Culver City, Beverly Hills, Hollywood, Downtown, LAX and a substantial part of the San Fernando Valley. The bounding rectangle is an extraction area, and whole ways may extend past it. Meter Explorer coverage, LADOT data and reviewed rule scope each have their own definitions.
+
+Prepare the expanded files in a separate owner-only directory outside Git. Use the pinned open-geocode executable described above. The dated Geofabrik snapshot below was checked against the publisher checksum and recorded SHA-256.
+
+```bash
+# Set PRIVATE_GEOCODER to your verified open-geocode binary first.
+umask 077
+region="$(mktemp -d "$HOME/curbos-greater-la.XXXXXXXX")"
+pbf="$region/socal-261207.osm.pbf"
+curl --proto '=https' --fail --show-error --location \
+  -o "$pbf" https://download.geofabrik.de/north-america/us/california/socal/socal-261207.osm.pbf
+pin=f08e9784c89d8deca71e73d866d9db233566fd05a07aad6f62a2374d9dc93b56
+printf '%s  %s\n' "$pin" "$pbf" | sha256sum --check
+bash tools/private-osrm-prepare.sh "$pbf" "$pin" "$region/graphs" '-118.68,33.90,-118.17,34.34'
+bash tools/private-map-prepare.sh "$region/graphs" "$PRIVATE_GEOCODER" "$region/map"
+```
+
+After successful builds, add the new `CURBOS_OSRM_GRAPHS_DIR` and `CURBOS_PRIVATE_MAP_DIR` to a separate mode-0600 review configuration, set `CURBOS_PRIVATE_GEOCODER` to the same pinned executable, and add `CURBOS_OSM_SOURCE_AS_OF=2026-12-07T21:21:35Z` for the dated source. Use a separate workspace and web port during review. Set `CURBOS_GEOCODER_ORIGIN=http://127.0.0.1:2326` if the daily Central LA geocoder already uses port 2322. This lets the review launcher start the new pack without reusing the Central LA service. Run `CURBOS_PRIVATE_CONFIG=/path/to/review.env make setup-live` to build the OSM parking overlay and `CURBOS_PRIVATE_CONFIG=/path/to/review.env make private-dev` to launch. Restore the previous paired map and graph configuration and matching overlay to roll back. [Geofabrik Southern California](https://download.geofabrik.de/north-america/us/california/socal/) · [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright)
+
+The reviewed crop measured 144,314,242 bytes. The prior extractor output contained 627 tagged curb sides and 6,299 facility references in 1,052,371 bytes, with 2.80 seconds wall time and 2.14 GiB peak RSS as reported by GNU time. Bounds and labels describe OSM coverage and tagged features. In separate illustrative bounding rectangles, Santa Monica had 3 curb sides and 151 facility references, Venice 11 and 114, and the San Fernando Valley sample 96 and 1,086. Road-side position, entrance, access, vacancy and legal applicability require independent evidence. The recovered WSL build produced both OSRM profiles and the paired map and geocoder. Preparation cost, tested neighborhoods, and separate parking coverage are recorded in the [development status](../../docs/context/DEVELOPMENT_STATUS.md#greater-la-private-coverage-review).

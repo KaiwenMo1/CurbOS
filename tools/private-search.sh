@@ -60,6 +60,7 @@ fi
 export CURBOS_DB_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 unset COMPOSE_ENV_FILES PGSERVICE PGSERVICEFILE PGOPTIONS
 compose=(docker compose -f compose.yaml --project-name "$project")
+unset CURBOS_PRIVATE_MAP_BOUNDS
 if [[ -n "${CURBOS_PRIVATE_MAP_DIR:-}" ]]; then
   map_dir=$(realpath -e -- "$CURBOS_PRIVATE_MAP_DIR")
   [[ -O "$map_dir" && "$(stat -c '%a' "$map_dir")" == 700 && ! -L "$map_dir/basemap.pmtiles" ]]
@@ -82,6 +83,15 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
   (cd "$graph_dir" && sha256sum --quiet --strict -c SHA256SUMS)
   export CURBOS_OSRM_GRAPH_ID=$(<"$graph_dir/graph.id")
   [[ "$CURBOS_OSRM_GRAPH_ID" =~ ^[a-f0-9]{64}$ ]]
+  if [[ -n "${CURBOS_PRIVATE_MAP_DIR:-}" ]]; then
+    if ! grep -Fqx -- "source_graph=$CURBOS_OSRM_GRAPH_ID" "$map_dir/recipe.txt"; then
+      printf 'The selected basemap and routing graphs were prepared from different snapshots. Select the matching pair.\n' >&2
+      exit 2
+    fi
+    CURBOS_PRIVATE_MAP_BOUNDS=$(sed -n 's/^bounds=//p' "$graph_dir/recipe.txt")
+    [[ -n "$CURBOS_PRIVATE_MAP_BOUNDS" ]]
+    export CURBOS_PRIVATE_MAP_BOUNDS
+  fi
   export CURBOS_OSRM_GRAPHS_DIR="$graph_dir"
   export CURBOS_OSRM_UID="$(id -u)" CURBOS_OSRM_GID="$(id -g)"
   compose+=(-f infra/private-osrm.compose.yaml)

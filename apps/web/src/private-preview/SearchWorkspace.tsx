@@ -197,7 +197,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     }
     return east - west <= 0.5 ? [west, south, east, north] : undefined
   }, [destination, result, path, fittedMeterRoute])
-  const mapBounds = (mapEnabled ? summary?.meterBrowseBounds : undefined) ?? summary?.bounds ?? resultBounds
+  const mapBounds = (mapEnabled ? summary?.mapBounds ?? summary?.meterBrowseBounds : undefined) ?? summary?.bounds ?? resultBounds
   const selectedCandidate = result?.candidates.find(({ id }) => id === selected)
   const selectedMapCandidate = mapCurbs?.find(({ id }) => id === selected) ?? mapFacilities?.find(({ id }) => id === selected)
   const selectedOSM = selectedCandidate && 'osm' in selectedCandidate ? selectedCandidate.osm : selectedMapCandidate?.osm
@@ -300,7 +300,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
       return
     }
     if (tripOptions.current) tripOptions.current.open = false
-    void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes,
+    void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes, parkingType: filters.kind || undefined,
       departureAt, vacantOnly: metersEnabled && meterLayer === 'fresh' })
   }
 
@@ -530,6 +530,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
                         </select>
                       </label>}
                     </div>
+                    <label>Parking type <select value={filters.kind} disabled={waiting} onChange={(event) => {
+                      const kind = event.target.value as ParkingFilters['kind']
+                      setFilters({ ...filters, kind })
+                      if (submitted) { resetResults(); void fetchResults({ ...submitted, parkingType: kind || undefined }) }
+                    }}>
+                      <option value="">Any type</option><option value="street">Street</option><option value="garage">Garage / lot</option>
+                    </select></label>
                     {mapBounds && <div className="search-option-actions">
                       <button type="button" aria-pressed={picking === 'destination'} onClick={() => togglePick('destination')}>{picking === 'destination' ? 'Cancel' : 'Pick destination on map'}</button>
                       {summary.routingGraphId && <button type="button" aria-pressed={picking === 'origin'} onClick={() => togglePick('origin')}>{picking === 'origin' ? 'Cancel' : 'Pick origin on map'}</button>}
@@ -584,9 +591,6 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
                 <div>
                   <label>Price <select value={filters.price} onChange={(event) => setFilters({ ...filters, price: event.target.value as ParkingFilters['price'] })}>
                     <option value="">Any price</option><option value="no">Source-listed free</option><option value="yes">Source-listed paid</option>
-                  </select></label>
-                  <label>Parking type <select value={filters.kind} onChange={(event) => setFilters({ ...filters, kind: event.target.value as ParkingFilters['kind'] })}>
-                    <option value="">Any type</option><option value="street">Street</option><option value="garage">Garage / lot</option>
                   </select></label>
                   <label><input type="checkbox" checked={filters.permits} disabled={!summary.permitDistrictSourceAsOf}
                     onChange={(event) => setFilters({ ...filters, permits: event.target.checked })} />Permit district hints</label>
