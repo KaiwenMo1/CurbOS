@@ -109,7 +109,18 @@ func enrich(ctx context.Context, router routing.Router, request Request, result 
 			got.Walking = foot.Legs[i]
 		}
 		applyTiming(&got, request)
-		result.Candidates[i].Routing = &got
+		candidate := &result.Candidates[i]
+		candidate.Routing = &got
+		if candidate.OSM != nil {
+			arrival, end := time.Time{}, time.Time{}
+			if got.EstimatedParkingAt != nil {
+				arrival = *got.EstimatedParkingAt
+			}
+			if got.EstimatedParkingEnd != nil {
+				end = *got.EstimatedParkingEnd
+			}
+			candidate.Sweeping = candidate.OSM.sweeping(arrival, end)
+		}
 	}
 }
 

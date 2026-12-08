@@ -1,6 +1,6 @@
 # Codex handover
 
-Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `9ba80910aa41b6ff633a099c29251a0441c0e385` from [PR #34](https://github.com/KaiwenMo1/CurbOS/pull/34). Check current Git and draft status before making changes.
+Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `867e8d0cdb9a3d40768a0e054ee879b6ff16b6b3` from [PR #35](https://github.com/KaiwenMo1/CurbOS/pull/35). Check current Git and draft status before making changes.
 
 ## Baseline and execution
 
@@ -36,4 +36,4 @@ make cds-test
 
 Use available skills when the work calls for them. For example, `diagnose` for a reproducible defect, `playwright` for real browser behavior and `gh-address-comments` for a specified review follow-up. Load their current instructions before using them.
 
-[CONFIRMED] PR #34 merged at `9ba80910aa41b6ff633a099c29251a0441c0e385`. The new reuse-first review prioritizes OSM source coverage, simpler observation ages and a short local fallback plan. The review branch adds the clean-checkout synthetic demo and optional private OSM preparation. The real-data legality and publication gates continue. [Development record](../DEVELOPMENT_STATUS.md#reuse-first-parking-pilot)
+[CONFIRMED] The unified map review uses regional known-report clustering, source-tagged OSM curbs, sweeping and facility layers, and optional CC0 LADOT district hints. Run `make private-dev` with an isolated review workspace. `make demo` needs no private data. Keep the City inputs to CURB out of the app until their terms are confirmed. [Development record](../DEVELOPMENT_STATUS.md#unified-parking-map)

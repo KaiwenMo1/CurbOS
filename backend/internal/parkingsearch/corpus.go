@@ -89,6 +89,7 @@ type Corpus struct {
 	Version int    `json:"version"`
 	Zones   []Zone `json:"zones"`
 	osm     *osmOverlay
+	ppd     *permitDistrictOverlay
 }
 
 func LoadCorpus(path, expected string) (Corpus, error) {

@@ -152,30 +152,60 @@
 .search-map { grid-area: map; min-inline-size: 0; position: relative; overflow: hidden; isolation: isolate; }
 .search-map .map-viewport { block-size: 100%; min-block-size: 0; border: 0; border-radius: 0; }
 .map-canvas--picking .maplibregl-canvas { cursor: crosshair; }
-.map-status, .map-attribution {
+.map-tools, .map-attribution {
   position: absolute;
   z-index: 1;
   max-inline-size: calc(100% - 3.5rem);
+}
+.map-layers, .map-legend, .map-status, .map-attribution {
   background: var(--planner-paper);
   border: 1px solid var(--planner-line);
   color: var(--planner-muted);
   box-shadow: var(--planner-shadow);
 }
-.search-map .map-status {
-  inset: 0.875rem auto auto 1rem;
+.map-tools { inset: 0.875rem auto auto 1rem; display: grid; gap: 0.4rem; justify-items: start; pointer-events: none; }
+.map-layers {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.25rem;
+  border-radius: 0.65rem;
+  pointer-events: auto;
+}
+.search-page .map-layers button {
+  min-block-size: 2.05rem;
+  border-color: transparent;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.75rem;
+}
+.search-page .map-layers button[aria-pressed="true"] {
+  background: var(--planner-wash);
+  color: var(--planner-accent);
+}
+.map-layers button:disabled { opacity: 0.45; }
+.map-legend, .search-map .map-status {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.42rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 99rem;
-  font-size: 0.8rem;
+  margin: 0;
+  padding: 0.38rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.72rem;
   font-weight: 650;
 }
-.map-status-dot { inline-size: 0.55rem; block-size: 0.55rem; border-radius: 50%; background: #079667; }
-.older-key { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 0.45rem; }
-.older-key span { display: inline-flex; align-items: center; gap: 0.24rem; }
-.older-key span::before { content: ""; inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: #996017; }
-.older-key span + span::before { background: #7948a0; }
+.map-legend > :is(.legend-vacant, .legend-occupied, .legend-older) { display: inline-flex; align-items: center; gap: 0.22rem; }
+.map-legend > :is(.legend-vacant, .legend-occupied, .legend-older)::before {
+  content: "";
+  box-sizing: border-box;
+  inline-size: 0.52rem;
+  block-size: 0.52rem;
+  border-radius: 50%;
+  background: #087c4f;
+}
+.map-legend > .legend-occupied::before { background: #b73036; }
+.map-legend > .legend-older::before { background: transparent; border: 1.5px solid currentColor; }
+.legend-note { font-weight: 500; }
 .map-attribution {
   inset: auto 0.5rem 0.45rem auto;
   display: flex;
@@ -402,8 +432,9 @@
   .search-controls .search-submit { min-block-size: 2.1rem; }
   .search-advanced summary { padding-block: 0.36rem; }
   .search-options { inline-size: min(20rem, calc(100vw - 2.6rem)); }
-  .search-map .maplibregl-ctrl-top-right { inset-block-start: 13.3rem; }
-  .search-map .map-status { inset: 13.55rem auto auto 0.65rem; font-size: 0.73rem; }
+  .search-map .maplibregl-ctrl-top-right { inset-block-start: calc(14.65rem + env(safe-area-inset-top)); }
+  .map-tools { inset: calc(14.65rem + env(safe-area-inset-top)) auto auto 0.65rem; max-inline-size: calc(100% - 4rem); }
+  .map-legend { gap: 0.3rem; }
   .map-attribution { inset-block-end: calc(var(--sheet-height) + 0.25rem); font-size: 0.63rem; }
   .map-parking-card { inset-block-end: calc(var(--sheet-height) + 2.4rem); inset-inline-start: 0.65rem; }
   .results-sheet { inset: auto 0 0; block-size: var(--sheet-height); border-radius: 0.8rem 0.8rem 0 0; }
@@ -425,6 +456,6 @@
 .parking-plan h3 { margin: 0; font-size: 0.87rem; }
 .parking-plan button { text-align: start; font-size: 0.76rem; padding: 0.3rem 0.5rem; }
 .parking-plan button span { color: var(--planner-accent); margin-inline-end: 0.28rem; }
-.older-key--recent span::before { background: #9ac7a6; }
-.older-key--recent span + span::before { background: #ab7b77; }
+.parking-plan button small, .sweeping-warning { color: light-dark(#92501b, #efb67d); }
+.parking-plan button small { display: block; }
 .demo-label { color: var(--planner-muted); font-size: 0.7rem; }

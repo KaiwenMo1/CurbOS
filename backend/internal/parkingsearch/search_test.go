@@ -122,6 +122,59 @@ func TestPostGISSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
+	t.Run("historical district hints retain source uncertainty and skip invalid topology", func(t *testing.T) {
+		fixture := sample()
+		for _, zone := range fixture.Zones {
+			if zone.Geometry == nil {
+				continue
+			}
+			for i := range zone.Geometry.Coordinates {
+				zone.Geometry.Coordinates[i][0] -= 118
+				zone.Geometry.Coordinates[i][1] += 34
+			}
+		}
+		part := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.004,34],[-118.004,34.001],[-117.996,34.001],[-117.996,34],[-118.004,34]]]]}`)
+		invalid := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.004,34],[-117.996,34.001],[-118.004,34.001],[-117.996,34],[-118.004,34]]]]}`)
+		file := filepath.Join(t.TempDir(), "fixture-districts.json")
+		body, err := json.Marshal(permitDistrictOverlay{Version: 1, SourceSHA256: sha, SourceAsOf: "2015-08-13T13:17:55Z",
+			Records: []permitDistrictRecord{{"38", part}, {"38", part}, {"84", invalid}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		pin := sha256.Sum256(body)
+		if fixture.AttachPermitDistricts(file, hex.EncodeToString(pin[:])) == nil {
+			t.Fatal("source overlay entered a synthetic launcher")
+		}
+		fixture.Kind = "REAL_SOURCE" // Exercise the private loader with synthetic geometry only.
+		if fixture.AttachPermitDistricts(file, sha) == nil {
+			t.Fatal("mismatched overlay pin was accepted")
+		}
+		if err := fixture.AttachPermitDistricts(file, hex.EncodeToString(pin[:])); err != nil {
+			t.Fatal(err)
+		}
+		projection, err := Open(ctx, cfg, fixture, sha, Defaults())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer projection.Close()
+		got, err := projection.Search(ctx, Request{Destination: &Point{-118, 34}, Journey: "home"})
+		if err != nil || len(got.Candidates) != 3 || got.SnapshotSHA256 == sha || projection.summary.PermitDistrictFeatures != 2 ||
+			projection.summary.PermitDistrictExcluded != 1 || projection.summary.PermitDistrictSourceAsOf != fixture.ppd.SourceAsOf {
+			t.Fatalf("unexpected district projection: %+v %v", got, err)
+		}
+		for _, candidate := range got.Candidates {
+			want := "PPD 38"
+			if candidate.ID == c {
+				want = ""
+			}
+			if candidate.PermitDistrict != want || candidate.LegalEligibility != "UNKNOWN" {
+				t.Fatalf("unexpected permit evidence: %+v", candidate)
+			}
+		}
+	})
 	t.Run("mapped curb discovery extends the home radius and preserves source identities", func(t *testing.T) {
 		withOSM := sample()
 		withOSM.osm = &osmOverlay{digest: strings.Repeat("f", 64), Records: []OSMRecord{
@@ -136,6 +189,15 @@ func TestPostGISSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer projection.Close()
+		resp := httptest.NewRecorder()
+		projection.Handler(nil).ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/private/corpus", nil))
+		var overview Summary
+		if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &overview) != nil ||
+			len(overview.MapCurbs) != 1 || len(overview.MapFacilities) != 1 ||
+			overview.MapCurbs[0].ID != "osm:way/101:RIGHT" || overview.MapCurbs[0].OSM.Geometry.Coordinates[0] != (Point{0.002, 0}) ||
+			overview.MapFacilities[0].Kind != facility || overview.MapFacilities[0].OSM.Point == nil {
+			t.Fatalf("unexpected private map features: %s", resp.Body.String())
+		}
 		got, err := projection.Search(ctx, Request{Destination: &Point{0, 0}, Journey: "home"})
 		if err != nil || len(got.Steps) != 3 || got.Steps[2].RadiusMeters != 400 ||
 			got.Nearby.OSMCurbs != 1 || got.Nearby.Facilities != 1 || got.SnapshotSHA256 == sha ||

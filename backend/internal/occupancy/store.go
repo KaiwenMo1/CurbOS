@@ -313,8 +313,8 @@ func (s Store) View(ctx context.Context, b Bounds, freshSeconds int, selected, p
 	return out, tx.Commit(ctx)
 }
 
-// Browse returns a viewport subset of the approved region, with reports ahead
-// of the display cap. It never needs to load the surrounding meter inventory.
+// Browse clips the request to the approved region. The known-state map gets
+// one row per reported space so the client can cluster the complete snapshot.
 func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, display string, window time.Duration) (View, error) {
 	out := View{Meters: []Meter{}, Nearby: &NearbyCounts{}}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -336,9 +336,10 @@ func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, display s
 	rows, err := tx.Query(ctx, `WITH matches AS (
 		SELECT s.space_id,0::double precision AS distance,o.observed_at,o.state,
 			CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
-		FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
+		FROM meter_feed.space s LEFT JOIN meter_feed.latest o
+			ON o.inventory_sha256=s.inventory_sha256 AND o.space_id=s.space_id AND o.observed_at<=$7
 		WHERE s.inventory_sha256=$1 AND `+envelope+`)`+nearbyTotals+` LIMIT 1`,
-		out.InventorySHA256, b[0], b[1], b[2], b[3], cutoff)
+		out.InventorySHA256, b[0], b[1], b[2], b[3], cutoff, out.AsOf)
 	if err != nil {
 		return out, err
 	}
@@ -347,7 +348,26 @@ func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, display s
 		return out, err
 	}
 	out.Nearby = &counts
-	if display != "fresh" {
+	const inventoryLimit = pageSize * maxPages
+	switch display {
+	case "known":
+		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
+			AND o.observed_at<=$6 AND o.state IN ('VACANT','OCCUPIED')
+			ORDER BY o.observed_at DESC,s.space_id LIMIT $7`,
+			b[0], b[1], b[2], b[3], out.AsOf, inventoryLimit+1)
+		if err != nil {
+			return out, err
+		}
+		if len(out.Meters) > inventoryLimit {
+			return View{}, errors.New("known meter reports exceed inventory bound")
+		}
+		return out, tx.Commit(ctx)
+	case "fresh":
+		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
+			AND o.observed_at>$6 AND o.observed_at<=$7 AND o.state='VACANT'
+			ORDER BY o.observed_at DESC,s.space_id LIMIT $8`,
+			b[0], b[1], b[2], b[3], cutoff, out.AsOf, viewLimit+1)
+	default:
 		out.DisplayWindowSeconds = int(window.Seconds())
 		upper := out.AsOf
 		if display == "recent" {
@@ -357,10 +377,6 @@ func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, display s
 			AND o.observed_at<=$6 AND o.observed_at>$7 AND o.state IN ('VACANT','OCCUPIED')
 			ORDER BY (o.state = 'VACANT') DESC,o.observed_at DESC,s.space_id LIMIT $8`,
 			b[0], b[1], b[2], b[3], upper, out.AsOf.Add(-window), viewLimit+1)
-	} else {
-		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
-			AND o.observed_at>$6 AND o.state='VACANT' ORDER BY o.observed_at DESC,s.space_id LIMIT $7`,
-			b[0], b[1], b[2], b[3], cutoff, viewLimit+1)
 	}
 	if err != nil {
 		return out, err

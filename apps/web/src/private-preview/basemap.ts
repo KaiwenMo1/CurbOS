@@ -53,6 +53,7 @@ export async function loadPrivateBasemap(): Promise<StyleSpecification> {
 
 export const demoBasemap: StyleSpecification = {
   version: 8,
+  'font-faces': { 'DM Sans': labelFont },
   sources: {
     streets: { type: 'geojson', data: { type: 'MultiLineString', coordinates: [
       ...[-0.0025, -0.0015, -0.0006, 0.0002, 0.001, 0.0019].map(x => [[x, -0.0025], [x, 0.0025]]),

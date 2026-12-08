@@ -246,6 +246,64 @@ func TestPrivateMeterIntegration(t *testing.T) {
 	if err := s.ApplyPoll(ctx, inventory, []byte("["+body[0]+"]"), at); err == nil {
 		t.Fatal("old inventory accepted poll")
 	}
+	t.Run("known reports fill the region beyond the old viewport limit", func(t *testing.T) {
+		point := Point{-118.25, 34.04}
+		large := Inventory{Digest: strings.Repeat("e", 64), Manifest: inventory.Manifest}
+		old := at.Add(-24 * time.Hour)
+		reports := make([]string, 0, viewLimit+8)
+		add := func(id string, point Point, observed time.Time, state string) {
+			large.Spaces = append(large.Spaces, Space{ID: id, Point: point})
+			if !observed.IsZero() {
+				reports = append(reports, ev(id, observed, state))
+			}
+		}
+		for i := range viewLimit + 1 {
+			state := "VACANT"
+			if i%2 != 0 {
+				state = "OCCUPIED"
+			}
+			add(fmt.Sprintf("old-%03d", i), point, old, state)
+		}
+		add("fresh-vacant", point, at, "VACANT")
+		add("fresh-occupied", point, at, "OCCUPIED")
+		add("outside", Point{0, 0}, at, "VACANT")
+		add("future", point, at.Add(time.Minute), "VACANT")
+		add("missing", point, time.Time{}, "")
+		add("unknown", point, at, "UNKNOWN")
+		add("conflict", point, at, "VACANT")
+		reports = append(reports, ev("conflict", at, "OCCUPIED"))
+		if err := s.ActivateInventory(ctx, large); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ApplyPoll(ctx, large, []byte("["+strings.Join(reports, ",")+"]"), at); err != nil {
+			t.Fatal(err)
+		}
+		out, err := read.Browse(ctx, Bounds{-180, -85, 180, 85}, 300, "known", 30*time.Minute)
+		if err != nil || len(out.Meters) != viewLimit+3 || out.Truncated || out.DisplayWindowSeconds != 0 || out.InventorySHA256 != large.Digest {
+			t.Fatalf("known report snapshot has %d meters, truncated %v, error %v", len(out.Meters), out.Truncated, err)
+		}
+		if out.Nearby.Vacant != 1 || out.Nearby.Occupied != 1 || out.Nearby.Reported != (StateCounts{Vacant: 252, Occupied: 251, Unknown: 2}) {
+			t.Fatalf("unexpected regional totals: %+v", out.Nearby)
+		}
+		seen := make(map[string]bool, len(out.Meters))
+		for _, meter := range out.Meters {
+			if seen[meter.ID] || meter.ObservedAt == nil || meter.ExpiresAt == nil {
+				t.Fatalf("invalid known report: %+v", meter)
+			}
+			seen[meter.ID] = true
+			switch meter.ID {
+			case "fresh-vacant", "fresh-occupied":
+				if meter.Reported != strings.ToUpper(strings.TrimPrefix(meter.ID, "fresh-")) || meter.Status != meter.Reported || !meter.ObservedAt.Equal(at) {
+					t.Errorf("fresh report lost state or original clock: %+v", meter)
+				}
+			default:
+				if !strings.HasPrefix(meter.ID, "old-") || meter.Status != "STALE" || !meter.ObservedAt.Equal(old) ||
+					(meter.Reported != "VACANT" && meter.Reported != "OCCUPIED") {
+					t.Errorf("older report has lost its source state or clock: %+v", meter)
+				}
+			}
+		}
+	})
 }
 
 func testPool(t *testing.T, ctx context.Context, user, credential string) *pgxpool.Pool {

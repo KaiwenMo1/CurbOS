@@ -8,6 +8,8 @@ demo:
 
 setup-live:
 	bash tools/prepare-live-osm.sh
+	@$(PYTHON) tools/prepare-private-ppd.py "$${CURBOS_PRIVATE_CONFIG:-$${XDG_CONFIG_HOME:-$$HOME/.config}/curbos/private-dev.env}" || \
+		printf '%s\n' 'Optional LADOT permit district update unavailable. OSM setup is ready and any existing district snapshot is preserved.'
 
 private-dev:
 	bash tools/private-dev.sh

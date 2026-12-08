@@ -1,11 +1,11 @@
 # CurbOS
 
-**Make a parking plan before you leave.** Explore mapped curbs, meter reports and facility fallbacks around your destination, with walking and driving estimates when a local routing graph is available.
+**Make a parking plan before you leave.** Browse Los Angeles meter reports, mapped curbs, street-cleaning leads and facilities on one map. Add a destination for a parking plan and local driving and walking estimates.
 
 [![CI](https://github.com/KaiwenMo1/CurbOS/actions/workflows/ci.yml/badge.svg)](https://github.com/KaiwenMo1/CurbOS/actions/workflows/ci.yml)
 
 <!-- Synthetic screenshot generated from the documented demo. -->
-![The CurbOS planner showing synthetic parking alternatives and a selected map location](docs/context/media/parking-demo.png)
+![The synthetic CurbOS demo showing reported meter states, mapped curbs, sweeping and facilities on one map](docs/context/media/parking-demo.png)
 
 ## Try the demo
 
@@ -17,14 +17,14 @@ cd CurbOS
 make demo
 ```
 
-Open the printed loopback URL, search **Demo Library**, and choose a starting location or backup. The launcher prepares the repository's synthetic fixture and an isolated PostGIS database. The demo uses synthetic addresses and geometry and geographic distances. It uses no owner files, provider credentials, live feed or OSRM graph. Ctrl+C stops the demo.
+Open the printed loopback URL to try the four map layers, then search **Demo Library**. The launcher uses clearly labeled synthetic fixtures and an isolated PostGIS database. The demo uses no owner files, provider credentials, live feed or OSRM graph. Ctrl+C stops the demo.
 
 ## What it does
 
 - **Going Home** searches for mapped parking sides and includes a separate facility fallback. The plan can favor a source-tagged residential curb or a reported no-fee curb where the source provides that information.
 - **Going Out** uses current source vacancy evidence when available, with an alternative based on the same bounded search and route estimates. Leave now and Any duration are the defaults.
-- **Recent reports** show the original observation ages. The strongest green marks reports under five minutes. Lighter green marks older vacancy reports in the default 30-minute display window. Fresh only keeps the existing strict search cutoff.
-- **Real parking rules** remain unverified. Source-reported rates, permit hints and restrictions are evidence to inspect. Full-stay legal evaluation is available for reviewed synthetic fixtures. Arrival predictions and public real-data serving remain gated.
+- **Parking** shows last-reported vacancy in green and last-reported occupancy in red. Older reports fade, and selecting a point shows its original age. **Fresh only** uses the five-minute default and the strict vacancy search still excludes older reports.
+- **Curbs, Sweeping and Garages** can be explored before searching. Source tags can show a fee, a maximum stay or a street-cleaning window. A planned stay that overlaps a supported OSM-tagged window gets a warning. Optional LADOT permit-district hints describe the mapped area. Real full-stay legality, physical availability and route entrances remain unverified.
 
 ## Private real-data workspace
 
@@ -35,9 +35,9 @@ make setup-live
 make private-dev
 ```
 
-Setup verifies the retained OSM crop from the configured OSRM graph and prepares a separate pinned overlay. It requires Python and `osmium-tool`. First-time municipal acquisition, local map and graph preparation, and permissions still follow the [private workspace runbook](apps/web/PRIVATE_PREVIEW.md#daily-launch).
+Setup verifies the retained OSM crop and prepares a pinned overlay. It can also prepare the optional CC0 LADOT permit-district layer. It requires Python and `osmium-tool`. First-time source acquisition, local map and graph preparation, and permissions follow the [private workspace runbook](apps/web/PRIVATE_PREVIEW.md#daily-launch).
 
-The retained Central LA OSM crop added **322 tagged curb sides and 2,076 mapped facility records** to private search. These are source features. Coverage varies sharply by neighborhood and the app makes no legal, availability or capacity claim from map tags. [Comparative measurements and implementation](docs/context/DEVELOPMENT_STATUS.md#reuse-first-parking-pilot)
+The retained Central LA crop supplies **322 OSM curb-side records**, including 15 with street-cleaning evidence, and **2,076 mapped facility references**. In one private December 7 Pacific-time observation, **2,983 LADOT meter reports** were discoverable, including 32 under five minutes old. These totals describe source records and one observation snapshot. [Coverage and verification](docs/context/DEVELOPMENT_STATUS.md#unified-parking-map)
 
 ```mermaid
 flowchart LR
@@ -51,7 +51,7 @@ flowchart LR
 
 - [Developer runbook](docs/codex/DEVELOPMENT_RUNBOOK.md) · [Project context](docs/context/MASTER_PROJECT_CONTEXT.md) · [Decision register](docs/architecture/DECISION_REGISTER.md)
 - Map and search evidence includes [OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright), [LADOT live occupancy](https://data.lacity.org/d/e7h6-4a3e), and the [LADOT Code the Curb distribution](https://rosap.ntl.bts.gov/view/dot/94217). Dataset terms and source attribution apply independently. The repository does not currently include a software license file.
-- [Find Parking](https://github.com/BrandonSkar/find-parking), [Open Parking Map](https://github.com/jakecoppinger/open-parking-map), [sfpark](https://github.com/huguesb/sfpark), [Parkadelphia](https://github.com/laurenancona/parkadelphia), and [CurbWatch LA](https://curbwatch.la/) informed this comparison. Their source code was not copied.
+- CurbOS uses MapLibre for clustering, directed-side styling and map selection. [Parking Lanes](https://github.com/zlant/parking-lanes) and [Open Parking Map](https://github.com/jakecoppinger/open-parking-map) informed the side-offset treatment. [Find Parking](https://github.com/BrandonSkar/find-parking) informed the compact discovery flow, and [sfpark](https://github.com/huguesb/sfpark) informed offline preparation. None of their source code is included. The City data needed for [CURB’s Los Angeles build](https://github.com/alevizio/curb/tree/f859082c78b8c55c210f2b7b80040351ad624856) is pending source-specific permission. In-app sweeping evidence comes from licensed OSM tags.
 
 ## Local PostgreSQL and PostGIS
 

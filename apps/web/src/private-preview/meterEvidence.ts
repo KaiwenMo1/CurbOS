@@ -48,3 +48,16 @@ export function observationAge(observedAt: string | undefined, asOf: string) {
   const hours = Math.floor(minutes / 60)
   return hours < 24 ? hours + ' h ' + (minutes % 60) + ' min' : Math.floor(hours / 24) + ' d ' + (hours % 24) + ' h'
 }
+
+export function meterMarkerAppearance(meter: MeterPoint, asOf: string | undefined, knownOnly: boolean) {
+  const reported = reportedMeterState(meter)
+  const known = reported === 'VACANT' || reported === 'OCCUPIED'
+  const age = asOf && meter.observedAt ? Date.parse(asOf) - Date.parse(meter.observedAt) : Infinity
+  const fresh = (meter.status === 'VACANT' || meter.status === 'OCCUPIED') && age >= 0 && Number.isFinite(age)
+  return {
+    state: known ? reported : 'UNKNOWN',
+    opacity: fresh ? 1 : age < 30 * 60_000 ? 0.66 : age < 24 * 60 * 60_000 ? 0.43 : 0.18,
+    hollow: !fresh && age >= 24 * 60 * 60_000,
+    visible: !knownOnly || known,
+  }
+}

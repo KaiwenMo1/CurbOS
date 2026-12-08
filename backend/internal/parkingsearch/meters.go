@@ -41,7 +41,7 @@ func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(input.Bounds) == 4 && input.InventorySHA256 == "" && len(input.SpaceIDs) == 0 &&
 		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid() &&
-		(input.Display == "" || input.Display == "fresh" || input.Display == "reports" || input.Display == "recent"):
+		(input.Display == "" || input.Display == "known" || input.Display == "fresh" || input.Display == "reports" || input.Display == "recent"):
 		if input.Display == "" {
 			result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
 		} else {
