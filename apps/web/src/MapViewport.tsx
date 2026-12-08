@@ -1,4 +1,4 @@
-import { reportedMeterState } from './private-preview/meterEvidence'
+import { meterMarkerAppearance } from './private-preview/meterEvidence'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ErrorEvent as MapErrorEvent, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import labelFont from './fonts/dm-sans-latin.woff2?url'
@@ -8,6 +8,7 @@ import type { Bounds, Zone } from './discovery/client'
 const startupTimeoutMs = 15_000
 const evidenceLayer = 'curbos-source-evidence'
 const meterLayer = 'curbos-meter-points'
+const garageLayer = 'curbos-garages'
 const previewStyle: StyleSpecification = {
   version: 8,
   'font-faces': { 'DM Sans': labelFont },
@@ -34,25 +35,21 @@ function permittedStyleURL(value?: string) {
 
 export type MapPoint = readonly [number, number]
 
-type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string }
+type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string; sideOffset?: number }
 
 type Evidence = {
   features: MapFeature[]
+  garages?: { id: string; point: MapPoint }[]
   onBounds?(bounds: Bounds | null): void
   onSelect(id: string): void
 }
 
 export type MeterPoint = { id: string; point: MapPoint; status: 'VACANT' | 'OCCUPIED' | 'STALE' | 'UNKNOWN' | 'NO_COVERAGE'; reported?: string; observedAt?: string }
 
-function historicalStatus(meter: MeterPoint) {
-  const state = reportedMeterState(meter)
-  return state === 'VACANT' || state === 'OCCUPIED' ? 'REPORTED_' + state : 'UNKNOWN'
-}
-
 type MeterOverlay = {
   points: MeterPoint[]
-  lastReported?: boolean
-  recentReports?: boolean
+  asOf?: string
+  knownOnly?: boolean
   cluster?: boolean
   selected: string
   onSelect(id: string): void
@@ -97,24 +94,31 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   })
   const selectMeter = useEffectEvent((event: MapLayerMouseEvent) => {
     if (destination?.picking) return
-    const id = event.features?.[0]?.id
-    if (typeof id === 'string') meters?.onSelect(id)
+    const first = event.features?.[0]
+    if (typeof first?.id !== 'string' || first.geometry.type !== 'Point') return
+    const [x, y] = first.geometry.coordinates
+    // Separate SpaceIDs can share an exact location. Repeated taps cycle those reports.
+    const matches = [...new Set((event.features ?? []).flatMap(({ id, geometry }) =>
+      typeof id === 'string' && geometry.type === 'Point' && geometry.coordinates[0] === x && geometry.coordinates[1] === y ? [id] : [],
+    ))].sort()
+    const index = matches.indexOf(meters?.selected ?? '')
+    meters?.onSelect(matches[(index + 1) % matches.length])
   })
-  const expandMeterCluster = useEffectEvent((event: MapLayerMouseEvent) => {
+  const expandCluster = useEffectEvent((event: MapLayerMouseEvent, source: string) => {
     if (destination?.picking) return
     const map = mapRef.current
     const feature = event.features?.[0]
     const id = feature?.properties.cluster_id
     if (!map || typeof id !== 'number' || feature?.geometry.type !== 'Point') return
     const [lng, lat] = feature.geometry.coordinates
-    void map.getSource<GeoJSONSource>(meterLayer)?.getClusterExpansionZoom(id).then((zoom) => {
+    void map.getSource<GeoJSONSource>(source)?.getClusterExpansionZoom(id).then((zoom) => {
       if (mapRef.current === map) map.easeTo({ center: [lng, lat], zoom, duration: 200 })
     }).catch(() => { /* Cluster can disappear on refresh. */ })
   })
   const showMeters = meters !== undefined
   const meterPoints = meters?.points
-  const lastReported = meters?.lastReported
-  const recentReports = meters?.recentReports
+  const meterAsOf = meters?.asOf
+  const knownMetersOnly = meters?.knownOnly ?? false
   const selectedMeter = meters?.selected
   const clusterMeters = meters?.cluster ?? false
   useLayoutEffect(() => {
@@ -123,11 +127,14 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     const clusters = meterLayer + '-clusters'
     const counts = meterLayer + '-counts'
     map.addSource(meterLayer, { type: 'geojson', promoteId: 'space_id', cluster: clusterMeters,
-      clusterMaxZoom: 14, clusterRadius: 38, data: { type: 'FeatureCollection', features: [] } })
+      clusterMaxZoom: 14, clusterRadius: 36, clusterProperties: {
+        vacant_count: ['+', ['case', ['==', ['get', 'state'], 'VACANT'], 1, 0]],
+      }, data: { type: 'FeatureCollection', features: [] } })
     if (clusterMeters) {
       map.addLayer({
         id: clusters, source: meterLayer, type: 'circle', filter: ['has', 'point_count'],
-        paint: { 'circle-color': lastReported ? '#8a5220' : recentReports ? '#49675b' : '#13745a', 'circle-radius': 18,
+        paint: { 'circle-color': ['case', ['==', ['get', 'vacant_count'], 0], '#aa3531',
+          ['==', ['get', 'vacant_count'], ['get', 'point_count']], '#13745a', '#47576a'], 'circle-radius': 16,
           'circle-stroke-color': '#fff', 'circle-stroke-width': 2 },
       })
       map.addLayer({
@@ -139,15 +146,18 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     map.addLayer({
       id: meterLayer, source: meterLayer, type: 'circle',
       filter: ['!', ['has', 'point_count']],
+      layout: { 'circle-sort-key': ['case', ['get', 'selected'], 2, ['get', 'opacity']] },
       paint: {
-        'circle-radius': ['case', ['get', 'selected'], 11, ['==', ['get', 'status'], 'VACANT'], 7, 5],
-        'circle-color': ['match', ['get', 'status'], 'VACANT', '#079667', 'OCCUPIED', '#c33935',
-          'OLDER_VACANT', '#9ac7a6', 'OLDER_OCCUPIED', '#ab7b77', 'REPORTED_VACANT', '#996017', 'REPORTED_OCCUPIED', '#7948a0', '#646f78'],
-        'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
+        'circle-radius': ['case', ['get', 'selected'], 10, 5.5],
+        'circle-color': ['match', ['get', 'state'], 'VACANT', '#087c4f', 'OCCUPIED', '#b73036', '#646f78'],
+        'circle-opacity': ['case', ['get', 'hollow'], 0, ['get', 'opacity']],
+        'circle-stroke-color': ['case', ['get', 'selected'], '#132820', ['get', 'hollow'],
+          ['match', ['get', 'state'], 'VACANT', '#48896b', 'OCCUPIED', '#b26364', '#646f78'], '#fff'],
+        'circle-stroke-width': ['case', ['get', 'hollow'], 1.5, 1],
       },
     })
     const onClick = (event: MapLayerMouseEvent) => selectMeter(event)
-    const onCluster = (event: MapLayerMouseEvent) => expandMeterCluster(event)
+    const onCluster = (event: MapLayerMouseEvent) => expandCluster(event, meterLayer)
     map.on('click', meterLayer, onClick)
     if (clusterMeters) map.on('click', clusters, onCluster)
     return () => {
@@ -159,23 +169,61 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       if (map.getLayer(clusters)) map.removeLayer(clusters)
       if (map.getSource(meterLayer)) map.removeSource(meterLayer)
     }
-  }, [status, showMeters, clusterMeters, lastReported, recentReports])
+  }, [status, showMeters, clusterMeters])
   useLayoutEffect(() => {
     if (!meterPoints || status !== 'ready') return
     const source = mapRef.current?.getSource<GeoJSONSource>(meterLayer)
     if (!source) return
     source.setData({
       type: 'FeatureCollection',
-      features: meterPoints.map((meter) => ({
-        type: 'Feature', geometry: { type: 'Point', coordinates: [...meter.point] },
-        properties: {
-          space_id: meter.id, status: lastReported ? historicalStatus(meter) :
-            recentReports && meter.status === 'STALE' ? 'OLDER_' + reportedMeterState(meter) : meter.status,
-          selected: meter.id === selectedMeter,
-        },
-      })),
+      features: meterPoints.flatMap((meter) => {
+        const { visible, ...appearance } = meterMarkerAppearance(meter, meterAsOf, knownMetersOnly)
+        return visible ? [{
+          type: 'Feature', geometry: { type: 'Point', coordinates: [...meter.point] },
+          properties: { space_id: meter.id, selected: meter.id === selectedMeter, ...appearance },
+        }] : []
+      }),
     })
-  }, [status, meterPoints, selectedMeter, lastReported, recentReports, clusterMeters])
+  }, [status, meterPoints, selectedMeter, meterAsOf, knownMetersOnly, clusterMeters])
+  const garages = evidence?.garages
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !garages?.length) return
+    const label = garageLayer + '-label'
+    const clusters = garageLayer + '-clusters'
+    map.addSource(garageLayer, { type: 'geojson', promoteId: 'garage_id', cluster: true,
+      clusterMaxZoom: 14, clusterRadius: 47, data: {
+      type: 'FeatureCollection', features: garages.map(({ id, point }) => ({ type: 'Feature',
+        geometry: { type: 'Point', coordinates: [...point] }, properties: { garage_id: id },
+      })),
+    } })
+    map.addLayer({ id: garageLayer, source: garageLayer, type: 'circle', filter: ['!', ['has', 'point_count']],
+      paint: { 'circle-color': '#244965', 'circle-radius': 9, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.4 },
+    })
+    map.addLayer({ id: clusters, source: garageLayer, type: 'circle', filter: ['has', 'point_count'],
+      paint: { 'circle-color': '#244965', 'circle-radius': 12, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.4 },
+    })
+    map.addLayer({ id: label, source: garageLayer, type: 'symbol',
+      layout: { 'text-field': 'P', 'text-font': ['DM Sans'], 'text-size': 11, 'text-allow-overlap': true },
+      paint: { 'text-color': '#fff' },
+    })
+    const onGarage = (event: MapLayerMouseEvent) => {
+      const id = event.features?.[0]?.id
+      if (typeof id === 'string') selectFeature(id)
+    }
+    const onCluster = (event: MapLayerMouseEvent) => expandCluster(event, garageLayer)
+    map.on('click', garageLayer, onGarage)
+    map.on('click', clusters, onCluster)
+    return () => {
+      if (mapRef.current !== map) return
+      map.off('click', garageLayer, onGarage)
+      map.off('click', clusters, onCluster)
+      map.removeLayer(label)
+      map.removeLayer(clusters)
+      map.removeLayer(garageLayer)
+      map.removeSource(garageLayer)
+    }
+  }, [status, garages])
   const point = destination?.point
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds
@@ -232,13 +280,14 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     let added = false
     try {
       map.addSource(source, { type: 'geojson', promoteId: 'source_zone_id', data: {
-        type: 'FeatureCollection', features: features.map(({ type, id, geometry, color }) =>
-          ({ type, geometry, properties: { source_zone_id: id, ...(color && { color }) } })),
+        type: 'FeatureCollection', features: features.map(({ type, id, geometry, color, sideOffset }) =>
+          ({ type, geometry, properties: { source_zone_id: id, ...(sideOffset && { sideOffset }), ...(color && { color }) } })),
       } })
       added = true
       map.addLayer({ id: evidenceLayer, source, type: 'line',
         layout: { 'line-cap': 'round' }, paint: {
           'line-color': initialBounds ? ['to-color', ['get', 'color']] : '#64728c', 'line-width': 4,
+          ...(initialBounds && { 'line-offset': ['interpolate', ['linear'], ['zoom'], 13, 0, 17, ['number', ['get', 'sideOffset'], 0]] }),
         },
       })
     } catch {

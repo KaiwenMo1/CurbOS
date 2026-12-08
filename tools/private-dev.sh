@@ -14,6 +14,10 @@ if [[ -z "${CURBOS_PRIVATE_OSM:-}" && -e "$config.osm" ]]; then
   [[ -f "$config.osm" && ! -L "$config.osm" && -O "$config.osm" && "$(stat -c '%a' "$config.osm")" == 600 ]]
   source "$config.osm"
 fi
+if [[ -z "${CURBOS_PRIVATE_PPD:-}" && -e "$config.ppd" ]]; then
+  [[ -f "$config.ppd" && ! -L "$config.ppd" && -O "$config.ppd" && "$(stat -c '%a' "$config.ppd")" == 600 ]]
+  source "$config.ppd"
+fi
 set +a
 : "${CURBOS_PRIVATE_WORKSPACE_DIR:?Select your existing persistent workspace}"
 : "${CURBOS_PRIVATE_METER_INVENTORY:?Select your approved inventory}"

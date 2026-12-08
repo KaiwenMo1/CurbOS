@@ -49,7 +49,7 @@ export type MeterReceipt = { view: MeterView; started: number; received: number 
 type Loaded = MeterReceipt & { key: string }
 const emptyMeters: Meter[] = []
 
-export function useMeterViewport(enabled: boolean, bounds: Bounds | null, display?: 'fresh' | 'recent' | 'reports') {
+export function useMeterViewport(enabled: boolean, bounds: Bounds | null, display?: 'known' | 'fresh' | 'recent') {
   return useMeterView(enabled && bounds ? JSON.stringify({ bounds, display }) : undefined)
 }
 

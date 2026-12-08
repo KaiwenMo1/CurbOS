@@ -1,6 +1,6 @@
 import { observationAge, reportedMeterState } from './meterEvidence'
 import type { Meter } from './meterClient'
-import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting, type OSMCandidate } from './searchClient'
+import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting, type OSMCandidate, type SweepingInfo } from './searchClient'
 
 const criterionLabels: Record<RankPolicy['criterion'], string> = {
   WEIGHTED_MINUTES: 'weighted minutes',
@@ -38,10 +38,17 @@ export function RankingDiagnostics({ candidates, policy }: { candidates: Candida
   </li>)}</ul>
 }
 
-export function ParkingCard({ meter, street, osm, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
+const sweepDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric',
+  hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
+const sweepTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
+
+export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, permitDistrictSourceAsOf, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
   meter?: Meter
   street?: string
   osm?: OSMCandidate['osm']
+  sweeping?: SweepingInfo
+  permitDistrict?: string
+  permitDistrictSourceAsOf?: string
   asOf?: string
   historical?: boolean
   routing?: CandidateRouting
@@ -77,10 +84,21 @@ export function ParkingCard({ meter, street, osm, asOf, historical = false, rout
       </p>}
     {osm && (osm.fee || osm.maxStay || osm.access) && <p className="parking-attributes">
       {[osm.fee === 'no' ? 'OSM lists no fee' : osm.fee === 'yes' ? 'OSM lists a fee' : '',
-        osm.maxStay, osm.access ? 'Access: ' + osm.access : ''].filter(Boolean).join(' · ')}
+        osm.maxStay ? 'OSM lists max ' + osm.maxStay : '', osm.access ? 'Access: ' + osm.access : ''].filter(Boolean).join(' · ')}
     </p>}
     {(meter?.rateRange || meter?.timeLimit) && <p className="parking-attributes">
       {[meter.rateRange, meter.timeLimit].filter(Boolean).join(' · ')} <span>Source listed</span>
+    </p>}
+    {sweeping && <p className="parking-attributes sweeping-warning">
+      {sweeping.overlapsStay && <strong>Planned stay may overlap sweeping. </strong>}
+      {sweeping.nextStart && sweeping.nextEnd ? <>
+        Next sweeping · <time dateTime={sweeping.nextStart}>{sweepDate.format(new Date(sweeping.nextStart))}</time>–
+        <time dateTime={sweeping.nextEnd}>{sweepTime.format(new Date(sweeping.nextEnd))}</time>
+      </> : sweeping.source === 'SYNTHETIC' && sweeping.condition ? `Sweeping · ${sweeping.condition}` : 'Sweeping listed · Time unverified'}
+      {' · '}{sweeping.source === 'OSM' ? 'OSM · Check signs' : 'Synthetic'}
+    </p>}
+    {permitDistrict && <p className="parking-attributes">
+      Permit restrictions may apply · {permitDistrict}{permitDistrictSourceAsOf && ` (${permitDistrictSourceAsOf.slice(0, 4)} source)`}
     </p>}
     {(action || onDetails) && <div className="parking-card-actions">
       {action && <button type="button" onClick={onAction} aria-label={action + ' · ' + address}>{action}</button>}
@@ -89,12 +107,13 @@ export function ParkingCard({ meter, street, osm, asOf, historical = false, rout
   </article>
 }
 
-export function RankedCandidates({ candidates, asOf, historical, routeAvailable, selected, onSelect }: {
+export function RankedCandidates({ candidates, asOf, historical, routeAvailable, selected, permitDistrictSourceAsOf, onSelect }: {
   candidates: Candidate[]
   asOf?: string
   historical: boolean
   routeAvailable: boolean
   selected: string
+  permitDistrictSourceAsOf?: string
   onSelect(id: string): void
 }) {
   return <div className="browse-results">{['POTENTIAL_DISCOVERY', 'INCOMPLETE_DISCOVERY'].flatMap((group) => {
@@ -108,6 +127,7 @@ export function RankedCandidates({ candidates, asOf, historical, routeAvailable,
       meter={candidate.kind === 'METER_SPACE' ? candidate.meter : undefined}
       street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined}
       osm={'osm' in candidate ? candidate.osm : undefined} distance={candidate.distanceMeters}
+      sweeping={candidate.sweeping} permitDistrict={candidate.permitDistrict} permitDistrictSourceAsOf={permitDistrictSourceAsOf}
       routing={candidate.routing} selected={candidate.id === selected}
       action={routeAvailable ? candidate.kind === 'PARKING_FACILITY' ? 'Route to map point' : 'Route' : 'Show on map'}
       onAction={() => onSelect(candidate.id)} />)
@@ -122,18 +142,22 @@ export function ParkingPlan({ candidates, journey, onSelect }: {
   const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' &&
     (candidate.kind !== 'METER_SPACE' || candidate.meter.status !== 'OCCUPIED') &&
     (!('osm' in candidate) || !candidate.osm.access || ['yes', 'public', 'permissive'].includes(candidate.osm.access)))
-  const lowestCost = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.fee === 'no' && !candidate.osm.maxStay)
-  const residential = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential')
-  const primary = (journey === 'home' ? lowestCost ?? residential : streets.find(({ occupancy }) => occupancy === 'VACANT')) ?? streets[0]
+  const withoutConflict = streets.filter((candidate) => !candidate.sweeping?.overlapsStay)
+  const preferred = withoutConflict.length ? withoutConflict : streets
+  const lowestCost = preferred.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.fee === 'no' && !candidate.osm.maxStay)
+  const residential = preferred.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential')
+  const primary = (journey === 'home' ? lowestCost ?? residential : preferred.find(({ occupancy }) => occupancy === 'VACANT')) ?? preferred[0]
   const name = (candidate: Candidate) => 'osm' in candidate ? candidate.osm.street :
     candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.meter.blockface || 'Metered space'
-  const backup = streets.find((candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary))
+  const isBackup = (candidate: Candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary)
+  const backup = withoutConflict.find(isBackup) ?? streets.find(isBackup)
   const facility = candidates.find(({ kind }) => kind === 'PARKING_FACILITY')
   if (!primary && !facility) return null
   return <section className="parking-plan" aria-label="Parking plan">
     <h3>Parking plan</h3>
     {([[primary?.occupancy === 'VACANT' ? 'Start here' : 'Try first', primary],
       [backup?.occupancy === 'VACANT' ? 'Backup' : 'Also try', backup], ['Facility', facility]] as const).map(([label, candidate]) => candidate &&
-      <button key={candidate.id} type="button" onClick={() => onSelect(candidate.id)}><span>{label}</span> {name(candidate)}</button>)}
+      <button key={candidate.id} type="button" onClick={() => onSelect(candidate.id)}><span>{label}</span> {name(candidate)}
+        {candidate.sweeping?.overlapsStay && <small>Sweeping overlap</small>}</button>)}
   </section>
 }

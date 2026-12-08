@@ -57,19 +57,31 @@ type OverviewLine struct {
 	QA       string `json:"qa"`
 }
 
+type MapParkingFeature struct {
+	ID       string        `json:"id"`
+	Kind     string        `json:"kind"`
+	OSM      OSMRecord     `json:"osm"`
+	Sweeping *SweepingInfo `json:"sweeping,omitempty"`
+}
+
 type Summary struct {
 	MeterFeed         bool              `json:"meterFeed,omitempty"`
 	MeterBrowseBounds *occupancy.Bounds `json:"meterBrowseBounds,omitempty"`
 	Provenance
-	SnapshotSHA256  string         `json:"snapshotSHA256"`
-	Bounds          *[4]float64    `json:"bounds"`
-	RoutingGraphID  string         `json:"routingGraphId,omitempty"`
-	OSMSourceAsOf   string         `json:"osmSourceAsOf,omitempty"`
-	OSMSourceSHA256 string         `json:"osmSourceSHA256,omitempty"`
-	Overview        []OverviewLine `json:"overview"`
-	ScopedCount     int            `json:"scopedCount"`
-	Searchable      int            `json:"searchableCount"`
-	Excluded        int            `json:"excludedCount"`
+	SnapshotSHA256           string              `json:"snapshotSHA256"`
+	Bounds                   *[4]float64         `json:"bounds"`
+	RoutingGraphID           string              `json:"routingGraphId,omitempty"`
+	OSMSourceAsOf            string              `json:"osmSourceAsOf,omitempty"`
+	OSMSourceSHA256          string              `json:"osmSourceSHA256,omitempty"`
+	PermitDistrictSourceAsOf string              `json:"permitDistrictSourceAsOf,omitempty"`
+	PermitDistrictFeatures   int                 `json:"permitDistrictFeatures,omitempty"`
+	PermitDistrictExcluded   int                 `json:"permitDistrictExcluded,omitempty"`
+	Overview                 []OverviewLine      `json:"overview"`
+	MapCurbs                 []MapParkingFeature `json:"mapCurbs,omitempty"`
+	MapFacilities            []MapParkingFeature `json:"mapFacilities,omitempty"`
+	ScopedCount              int                 `json:"scopedCount"`
+	Searchable               int                 `json:"searchableCount"`
+	Excluded                 int                 `json:"excludedCount"`
 }
 
 type Step struct {
@@ -80,9 +92,11 @@ type Step struct {
 type Candidate struct {
 	*Zone
 	OSM                          *OSMRecord        `json:"osm,omitempty"`
+	Sweeping                     *SweepingInfo     `json:"sweeping,omitempty"`
 	ID                           string            `json:"id"`
 	Kind                         string            `json:"kind"`
 	Meter                        *occupancy.Meter  `json:"meter,omitempty"`
+	PermitDistrict               string            `json:"permitDistrict,omitempty"`
 	Rank                         CandidateRank     `json:"rank"`
 	Routing                      *CandidateRouting `json:"routing,omitempty"`
 	DistanceMeters               float64           `json:"distanceMeters"`
@@ -207,8 +221,20 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 				return nil, errCorpus
 			}
 			e.osm[id] = record
+			feature := MapParkingFeature{ID: id, Kind: kind, OSM: record}
+			if kind == facility {
+				e.summary.MapFacilities = append(e.summary.MapFacilities, feature)
+			} else {
+				e.summary.MapCurbs = append(e.summary.MapCurbs, feature)
+			}
 			rows = append(rows, row{id, string(raw), kind})
 		}
+	}
+
+	if corpus.ppd != nil {
+		e.summary.PermitDistrictSourceAsOf = corpus.ppd.SourceAsOf
+		sum := sha256.Sum256([]byte(e.summary.SnapshotSHA256 + ":ppd:" + corpus.ppd.digest))
+		e.summary.SnapshotSHA256 = hex.EncodeToString(sum[:])
 	}
 
 	cfg = cfg.Copy()
@@ -236,6 +262,11 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 		if _, err := tx.Exec(ctx, `ANALYZE pg_temp.private_search_zones`); err != nil {
 			return err
 		}
+		if corpus.ppd != nil {
+			if err := stagePermitDistricts(ctx, tx, corpus.ppd); err != nil {
+				return err
+			}
+		}
 		return tx.Commit(ctx)
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -245,6 +276,13 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
 		return nil, err
+	}
+	if corpus.ppd != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_temp.private_permit_districts`).Scan(&e.summary.PermitDistrictFeatures); err != nil {
+			pool.Close()
+			return nil, err
+		}
+		e.summary.PermitDistrictExcluded = len(corpus.ppd.Records) - e.summary.PermitDistrictFeatures
 	}
 	e.pool = pool
 	return e, nil
@@ -393,6 +431,11 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		result.Candidates = candidates
 		if len(meters) > 0 {
 			if err := attachMeters(ctx, tx, *result.MeterSnapshot, result.Candidates); err != nil {
+				return Result{}, err
+			}
+		}
+		if e.summary.PermitDistrictFeatures > 0 && len(result.Candidates) > 0 {
+			if err := attachPermitDistricts(ctx, tx, result.Candidates); err != nil {
 				return Result{}, err
 			}
 		}

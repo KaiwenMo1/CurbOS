@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useMeterViewport, useSearchedMeters, type MeterView } from './meterClient'
 import { send } from './searchClient'
-import { countLoadedMeters } from './meterEvidence'
+import { countLoadedMeters, meterMarkerAppearance } from './meterEvidence'
 
 vi.mock(import('./searchClient'), async (original) => ({ ...await original(), send: vi.fn() }))
 
@@ -12,6 +12,19 @@ afterEach(() => {
 })
 
 describe('private meter viewport', () => {
+  it('keeps known last-reported colors at every age and hides no-report markers by default', () => {
+    const at = '2026-01-02T01:30:00Z'
+    const meter = { id: 'synthetic', point: [-118.25, 34.05] as const }
+    const fresh = meterMarkerAppearance({ ...meter, status: 'VACANT', reported: 'VACANT', observedAt: '2026-01-02T01:27:00Z' }, at, true)
+    const recent = meterMarkerAppearance({ ...meter, status: 'STALE', reported: 'VACANT', observedAt: '2026-01-02T01:20:00Z' }, at, true)
+    const old = meterMarkerAppearance({ ...meter, status: 'STALE', reported: 'OCCUPIED', observedAt: '2026-01-01T00:00:00Z' }, at, true)
+    expect(fresh).toMatchObject({ state: 'VACANT', opacity: 1, visible: true })
+    expect(recent).toMatchObject({ state: 'VACANT', hollow: false, visible: true })
+    expect(recent.opacity).toBeLessThan(fresh.opacity)
+    expect(old).toMatchObject({ state: 'OCCUPIED', hollow: true, visible: true })
+    expect(meterMarkerAppearance({ ...meter, status: 'NO_COVERAGE' }, at, true).visible).toBe(false)
+  })
+
   it('splits a stale historical vacancy from unknown and missing reports', () => {
     const observedAt = '2026-01-01T00:00:00Z'
     const meter = { id: 'synthetic', point: [-118.25, 34.05] as const }

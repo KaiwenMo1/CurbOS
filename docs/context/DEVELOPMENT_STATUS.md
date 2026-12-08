@@ -115,3 +115,21 @@ These timings are medians of five warm local requests after a discarded first re
 [CONFIRMED] Local `make check`, `make meter-test` and `make e2e-test` passed. Chromium exercised the demo without owner configuration and the isolated real Westwood and Downtown searches with autocomplete, fallback selection, route rendering and loopback-only browser requests. The missing-configuration `make setup-live` check refused to proceed and pointed to the workspace runbook. The staged changes include no new migrations or dependency locks.
 
 [CONFIRMED] The PR #35 follow-up excludes meters with a current occupied report from the plan and keeps them in All locations. Uncertain street options are labeled as places to try. A facility route leads to its mapped reference, and the parking card identifies its entrance as unverified. Three focused component regressions pass. [Draft PR #35](https://github.com/KaiwenMo1/CurbOS/pull/35)
+
+## Unified parking map
+
+[CONFIRMED] PR #35 merged at `867e8d0cdb9a3d40768a0e054ee879b6ff16b6b3` after both CI jobs passed on `e99664e1d2cb186274f34153af75331d61040bba`. The follow-up uses the same private API and indexed PostGIS data. The map makes all known LADOT reports within the approved region discoverable, bounded by the inventory, with MapLibre clustering. Search keeps its bounded radius, routing caps and strict vacancy policy. OSM curb sides and facilities are exposed from the same source records before search. OSM-tagged street cleaning supplies partial warnings and a planned-stay check for supported weekly daytime conditions. [Exact reviewed CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/47952188454) · [Private runbook](../../apps/web/PRIVATE_PREVIEW.md#daily-launch)
+
+[CONFIRMED] At 9:33 p.m. PST on December 7, 2026, the private regional read returned 2,983 discoverable reports, out of which 930 last reported vacant and 2,053 last reported occupied. Its 991,267-byte JSON response took 46.71 ms including loopback transfer and parse on the review machine. This is one observation, with the browser clustering at wider zooms.
+
+| Source report age | Last reported vacant | Last reported occupied |
+| --- | ---: | ---: |
+| Under 5 minutes | 19 | 13 |
+| 5 to under 30 minutes | 90 | 76 |
+| 30 to under 60 minutes | 71 | 46 |
+| 1 to under 24 hours | 636 | 1,707 |
+| 24 hours or older | 114 | 211 |
+
+[CONFIRMED] Chromium verified desktop and narrow mobile map layers with loopback-only traffic. Westwood search returned 319 meters, four OSM sides and 11 mapped facility records. Sawtelle returned 414 meters, two OSM sides and four mapped facility records. Downtown returned 69 meters, 25 CDS segments, three OSM sides and nine mapped facilities. The review routed to a Westwood facility reference and a Downtown meter and rendered two planned-stay warnings on Vinton Avenue from OSM. The overlay exposed 322 curb-side records, 2,076 facility references and 15 sweeping-tagged sides, 11 with a usable display schedule. Source counts have no implied physical deduplication. The review used the same seven live components as the prior pilot and no new runtime services. The demo runs with three local components.
+
+[PARTIAL] The optional CC0 LADOT PPD export contained 155 features across 154 districts with August 2015 source rows. PostGIS admitted 154 features across 153 districts and excluded one self-intersecting feature. Sawtelle candidates showed district hints. CURB-derived records and municipal lot attributes remain outside the app while their source terms are checked. The needed dataset-specific publisher request is ready for the owner. [Permit and publisher details](../../apps/web/PRIVATE_PREVIEW.md#publisher-confirmation-for-sweeping-and-municipal-facilities)

@@ -80,3 +80,7 @@ When a new decision is accepted, record its date, owner/approval reference, the 
 ## Reuse-first product direction
 
 [CONFIRMED] The owner prioritizes product coverage, maintainability and developer setup, with mature components preferred over new abstractions. The proposed selective reuse keeps the existing private planner, exact LADOT projection and routing, and prepares source-tagged OSM sides and facilities offline. The configurable 30-minute browsing window is a presentation choice. The five-minute freshness and legal evidence contracts continue. [Comparative evidence and engineering scope](DEVELOPMENT_STATUS.md#reuse-first-parking-pilot) · [ADR-005, ADR-006 and ADR-028](../architecture/DECISION_REGISTER.md)
+
+## Unified private parking map
+
+[CONFIRMED] The December 7 integration sprint calls for distinct last-reported occupancy, curb, sweeping and facility map layers. All known regional reports are discoverable by default. Observation age controls visual emphasis and the existing strict vacancy policy still controls the vacancy search. Preserve exact source clocks and SpaceIDs. Source-reported sweeping windows and district polygons add discovery context. D5 legal verification and public-release authorization remain separate. [Behavior and evidence](DEVELOPMENT_STATUS.md#unified-parking-map)

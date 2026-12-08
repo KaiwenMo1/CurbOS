@@ -79,6 +79,11 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 			return errors.New("private OSM snapshot validation failed")
 		}
 	}
+	if overlay, pin := os.Getenv("CURBOS_PRIVATE_PPD"), os.Getenv("CURBOS_PRIVATE_PPD_SHA256"); overlay != "" || pin != "" {
+		if err := corpus.AttachPermitDistricts(overlay, pin); err != nil {
+			return errors.New("private LADOT permit district snapshot validation failed")
+		}
+	}
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	engine, err := parkingsearch.Open(startup, cfg, corpus, digest, options)

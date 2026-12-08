@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/KaiwenMo1/CurbOS/backend/internal/routing"
@@ -23,6 +24,12 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 		}
 		if router != nil {
 			summary.RoutingGraphID = router.GraphID()
+		}
+		now := time.Now()
+		summary.MapCurbs = slices.Clone(summary.MapCurbs)
+		for i := range summary.MapCurbs {
+			feature := &summary.MapCurbs[i]
+			feature.Sweeping = feature.OSM.sweeping(now, time.Time{})
 		}
 		writeJSON(w, http.StatusOK, summary)
 	})

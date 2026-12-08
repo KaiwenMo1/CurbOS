@@ -22,6 +22,7 @@ export type Summary = {
   meterBrowseBounds?: Bounds
   osmSourceAsOf?: string
   osmSourceSHA256?: string
+  permitDistrictSourceAsOf?: string
   batchId: string
   reportSHA256: string
   snapshotSHA256: string
@@ -29,6 +30,8 @@ export type Summary = {
   routingGraphId?: string
   bounds: Bounds | null
   overview: OverviewLine[]
+  mapCurbs?: OSMCandidate[]
+  mapFacilities?: OSMCandidate[]
   scopedCount: number
   searchableCount: number
   excludedCount: number
@@ -71,9 +74,18 @@ export type CurbCandidate = OverviewLine & {
   originalReasons: string[]
 }
 
+export type SweepingInfo = {
+  source: 'OSM' | 'SYNTHETIC'
+  condition?: string
+  nextStart?: string
+  nextEnd?: string
+  overlapsStay?: boolean
+}
+
 export type OSMCandidate = {
   kind: 'OSM_CURB' | 'PARKING_FACILITY'
   id: string
+  sweeping?: SweepingInfo
   osm: {
     ref: string
     street: string
@@ -97,6 +109,8 @@ export type Candidate = (CurbCandidate | OSMCandidate | { id: string; kind: 'MET
   vehicleFit: 'UNKNOWN'
   occupancy: Meter['status']
   predictedArrivalAvailability: 'UNKNOWN'
+  permitDistrict?: string
+  sweeping?: SweepingInfo
   routing?: CandidateRouting
 }
 

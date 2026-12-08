@@ -49,6 +49,8 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 			{ID: "far-vacant-1", Point: occupancy.Point{2, 2.0012}},
 			{ID: "far-vacant-2", Point: occupancy.Point{2, 2.0013}},
 			{ID: "far-vacant-3", Point: occupancy.Point{2, 2.0014}},
+			{ID: "regional-fresh", Point: occupancy.Point{-118.25, 34.04}},
+			{ID: "regional-older", Point: occupancy.Point{-118.251, 34.04}},
 		},
 	}
 	if err := store.ActivateInventory(ctx, inventory); err != nil {
@@ -63,7 +65,9 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 		{"spaceid":"near-stale","occupancystate":"VACANT","eventtime":%[2]q},
 		{"spaceid":"far-vacant-1","occupancystate":"VACANT","eventtime":%[1]q},
 		{"spaceid":"far-vacant-2","occupancystate":"VACANT","eventtime":%[1]q},
-		{"spaceid":"far-vacant-3","occupancystate":"VACANT","eventtime":%[1]q}]`, event, stale)
+		{"spaceid":"far-vacant-3","occupancystate":"VACANT","eventtime":%[1]q},
+		{"spaceid":"regional-fresh","occupancystate":"OCCUPIED","eventtime":%[1]q},
+		{"spaceid":"regional-older","occupancystate":"VACANT","eventtime":%[2]q}]`, event, stale)
 	if err := store.ApplyPoll(ctx, inventory, []byte(poll), now); err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +119,13 @@ func TestMeterAndCurbDestinationSearch(t *testing.T) {
 			c.LegalEligibility != "UNKNOWN" {
 			t.Fatalf("invalid meter projection: %+v", c)
 		}
+	}
+	var region occupancy.View
+	post("/private/meters", map[string]any{"bounds": occupancy.RegionalBrowseBounds(), "display": "known"}, 200, &region)
+	if region.EvidenceKind != "SYNTHETIC" || region.InventorySHA256 != pin || len(region.Meters) != 2 || region.Truncated ||
+		region.Meters[0].ID != "regional-fresh" || region.Meters[0].Status != "OCCUPIED" ||
+		region.Meters[1].ID != "regional-older" || region.Meters[1].Status != "STALE" || region.Meters[1].Reported != "VACANT" {
+		t.Fatalf("unexpected regional report snapshot: %+v", region)
 	}
 	var refreshed occupancy.View
 	watch := map[string]any{"inventorySHA256": pin, "spaceIds": []string{"vacant"}, "destination": input.Destination, "radiusMeters": 600}
