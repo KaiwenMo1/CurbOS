@@ -91,6 +91,7 @@ func TestRequestRejectsInvalidInput(t *testing.T) {
 		`{"destination":[0,0],"journey":"home","stayMinutes":1.5}`,
 		`{"destination":[0,0],"journey":"home","stayMinutes":10081}`,
 		`{"destination":[0,0],"journey":"home","max":20}`,
+		`{"destination":[0,0],"journey":"home","parkingType":"other"}`,
 		`{"destination":[0,0],"journey":"home"}{}`,
 		strings.Repeat(" ", 513),
 	} {
@@ -122,6 +123,38 @@ func TestPostGISSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
+	t.Run("regional map identity and parking type apply before shortlist", func(t *testing.T) {
+		fixture := sample()
+		fixture.osm = &osmOverlay{digest: sha, Records: []OSMRecord{
+			{Ref: "node/1", Street: "Synthetic garage", Point: &Point{0, .002}, Tags: map[string]string{"access": "public"}},
+		}}
+		regional := options
+		regional.MapBounds = &[4]float64{-.1, -.1, .1, .1}
+		regional.Cap = 1
+		e, err := Open(ctx, cfg, fixture, sha, regional)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer e.Close()
+		response := httptest.NewRecorder()
+		e.Handler(nil).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/private/corpus", nil))
+		var mapped Summary
+		if err := json.NewDecoder(response.Body).Decode(&mapped); err != nil || mapped.MapBounds == nil ||
+			*mapped.MapBounds != *regional.MapBounds || mapped.Bounds == nil || *mapped.Bounds == *mapped.MapBounds {
+			t.Fatalf("regional map must leave source bounds independent: %+v, %v", mapped, err)
+		}
+		in := Request{Destination: &Point{0, 0}, Journey: "home", ParkingType: "garage"}
+		got, err := e.Search(ctx, in)
+		if err != nil || got.Nearby.Facilities != 1 || got.Nearby.CurbSegments != 0 ||
+			len(got.Candidates) != 1 || got.Candidates[0].Kind != facility || got.Steps[len(got.Steps)-1].RadiusMeters < 200 {
+			t.Fatalf("garage search failed to expand past nearby curbs: %+v, %v", got, err)
+		}
+		in.ParkingType = "street"
+		got, err = e.Search(ctx, in)
+		if err != nil || got.Nearby.Facilities != 0 || len(got.Candidates) != 1 || got.Candidates[0].Kind != curbSegment {
+			t.Fatalf("street search returned wrong candidates: %+v, %v", got, err)
+		}
+	})
 	t.Run("historical district hints retain source uncertainty and skip invalid topology", func(t *testing.T) {
 		fixture := sample()
 		for _, zone := range fixture.Zones {

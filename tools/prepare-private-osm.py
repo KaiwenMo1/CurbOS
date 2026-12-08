@@ -57,7 +57,9 @@ def candidate_rows(feature):
             "ref": ref, "street": (tags.get("name") or tags.get("official_name") or fallback).strip()[:160] or fallback,
             "point": anchor, "tags": {k: v[:300] for k, v in tags.items() if k in
                                       {"parking", "fee", "access", "charge", "maxstay", "opening_hours", "fee:conditional", "access:conditional",
-                                       "operator", "addr:housenumber", "addr:street", "maxstay:conditional"}},
+                                       "operator", "addr:housenumber", "addr:street", "maxstay:conditional",
+                                       "vehicle", "motor_vehicle", "motorcar", "vehicle:conditional",
+                                       "motor_vehicle:conditional", "motorcar:conditional"}},
         }
         return
     if source_type != "way" or tags.get("highway") not in HIGHWAYS or geometry["type"] != "LineString":

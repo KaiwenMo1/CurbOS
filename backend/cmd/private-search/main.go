@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,6 +27,23 @@ func main() {
 	digest := flag.String("snapshot", "", "expected corpus SHA-256")
 	socket := flag.String("socket", "", "owner-only Unix socket path")
 	options := parkingsearch.Defaults()
+	if extent := os.Getenv("CURBOS_PRIVATE_MAP_BOUNDS"); extent != "" {
+		pieces := strings.Split(extent, ",")
+		var bounds [4]float64
+		if len(pieces) != len(bounds) {
+			fmt.Fprintln(os.Stderr, "Invalid private map extent.")
+			os.Exit(2)
+		}
+		for i, piece := range pieces {
+			value, err := strconv.ParseFloat(piece, 64)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "Invalid private map extent.")
+				os.Exit(2)
+			}
+			bounds[i] = value
+		}
+		options.MapBounds = &bounds
+	}
 	if display := os.Getenv("CURBOS_PRIVATE_METER_DISPLAY_MINUTES"); display != "" {
 		value, err := strconv.Atoi(display)
 		if err != nil || value < 15 || value > 120 {

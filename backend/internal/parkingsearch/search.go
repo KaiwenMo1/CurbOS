@@ -21,6 +21,7 @@ type Radius struct {
 }
 
 type Options struct {
+	MapBounds                 *[4]float64
 	Home, Out                 Radius
 	HomeDrivePct, OutDrivePct int
 	MeterDisplayMinutes       int
@@ -36,7 +37,7 @@ func Defaults() Options {
 
 func (o Options) valid() bool {
 	validRadius := func(r Radius) bool { return r.Initial >= 1 && r.Maximum >= r.Initial && r.Maximum <= 10_000 }
-	return validRadius(o.Home) && validRadius(o.Out) && o.MeterDisplayMinutes >= 15 && o.MeterDisplayMinutes <= 120 && o.Factor >= 2 && o.Factor <= 8 &&
+	return (o.MapBounds == nil || occupancy.Bounds(*o.MapBounds).Valid()) && validRadius(o.Home) && validRadius(o.Out) && o.MeterDisplayMinutes >= 15 && o.MeterDisplayMinutes <= 120 && o.Factor >= 2 && o.Factor <= 8 &&
 		o.Target >= 1 && o.Target <= 100 && o.Cap >= 1 && o.Cap <= 100 &&
 		o.HomeDrivePct >= 1 && o.HomeDrivePct <= 99 && o.OutDrivePct >= 1 && o.OutDrivePct <= 99
 }
@@ -49,6 +50,7 @@ type Request struct {
 	DepartureAt *time.Time `json:"departureAt,omitempty"`
 	RankMode    RankMode   `json:"rankMode,omitempty"`
 	VacantOnly  bool       `json:"vacantOnly,omitempty"`
+	ParkingType string     `json:"parkingType,omitempty"`
 }
 
 type OverviewLine struct {
@@ -65,6 +67,7 @@ type MapParkingFeature struct {
 }
 
 type Summary struct {
+	MapBounds         *[4]float64       `json:"mapBounds,omitempty"`
 	MeterFeed         bool              `json:"meterFeed,omitempty"`
 	MeterBrowseBounds *occupancy.Bounds `json:"meterBrowseBounds,omitempty"`
 	Provenance
@@ -165,7 +168,7 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 	}
 	e := &Engine{
 		options: options, zones: make(map[string]Zone), osm: make(map[string]OSMRecord),
-		summary: Summary{Provenance: corpus.Provenance, SnapshotSHA256: digest,
+		summary: Summary{MapBounds: options.MapBounds, Provenance: corpus.Provenance, SnapshotSHA256: digest,
 			ScopedCount: len(corpus.Zones), Overview: []OverviewLine{}},
 	}
 	type row struct{ id, geometry, kind string }
@@ -321,6 +324,7 @@ SELECT id, kind, distance, total FROM (
 		SELECT id, kind, public.ST_Distance(line,location) AS distance
 		FROM pg_temp.private_search_zones CROSS JOIN point
 		WHERE public.ST_DWithin(line,location,$3)
+		  AND ($5 = '' OR (kind = 'PARKING_FACILITY') = ($5 = 'garage'))
 	) AS hits
 ) AS ranked WHERE position <= $4 ORDER BY distance,id`
 
@@ -331,7 +335,8 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	} else if req.Journey != "home" {
 		return Result{}, ErrRequest
 	}
-	if (req.VacantOnly && e.meterFreshSeconds == 0) || !req.RankMode.valid() || req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
+	if (req.ParkingType != "" && req.ParkingType != "street" && req.ParkingType != "garage") ||
+		(req.VacantOnly && e.meterFreshSeconds == 0) || !req.RankMode.valid() || req.Destination == nil || !req.Destination.valid() || (req.Origin != nil && !req.Origin.valid()) ||
 		(req.DepartureAt != nil && (req.DepartureAt.IsZero() || req.DepartureAt.Year() < 1 || req.DepartureAt.Year() >= 9999)) ||
 		(req.StayMinutes != nil && (*req.StayMinutes < 1 || *req.StayMinutes > 10080)) {
 		return Result{}, ErrRequest
@@ -359,7 +364,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 	for radius := r.Initial; ; radius = min(radius*e.options.Factor, r.Maximum) {
-		hits, err := tx.Query(ctx, radiusSQL, req.Destination[0], req.Destination[1], radius, e.options.Cap)
+		hits, err := tx.Query(ctx, radiusSQL, req.Destination[0], req.Destination[1], radius, e.options.Cap, req.ParkingType)
 		if err != nil {
 			return Result{}, err
 		}
@@ -405,7 +410,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		}
 		var meters []occupancy.NearbyMeter
 		var meterCounts occupancy.NearbyCounts
-		if result.MeterSnapshot != nil {
+		if result.MeterSnapshot != nil && req.ParkingType != "garage" {
 			meters, meterCounts, err = occupancy.Nearby(ctx, tx, *result.MeterSnapshot, occupancy.Point(*req.Destination), radius, e.options.Cap)
 			if err != nil {
 				return Result{}, err
@@ -420,7 +425,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		result.Steps = append(result.Steps, Step{radius, matched})
 		// The nearby meter count alone must not stop a residential search
 		// before any mapped curb side has been found.
-		lookForCurb := req.Journey == "home" && !req.VacantOnly && len(e.osm) != 0 && counts.OSMCurbs == 0
+		lookForCurb := req.ParkingType != "garage" && req.Journey == "home" && !req.VacantOnly && len(e.osm) != 0 && counts.OSMCurbs == 0
 		if (matched < e.options.Target || lookForCurb) && radius < r.Maximum {
 			continue
 		}

@@ -81,3 +81,21 @@ it('labels a facility routing reference as a map point with an unverified entran
   fireEvent.click(screen.getByRole('button', { name: 'Route to map point · Map Lot' }))
   expect(onSelect).toHaveBeenCalledWith('lot')
 })
+
+it('keeps private and unresolved facilities out of the parking plan', () => {
+  const garage = (street: string, tags: Record<string, string>): Candidate => ({
+    ...common, id: street, kind: 'PARKING_FACILITY', occupancy: 'UNKNOWN',
+    osm: { ref: 'node/2', street, point: [0, 0], tags },
+  })
+  const facilities = [
+    garage('Private lot', { access: 'private' }),
+    garage('Customers lot', { access: 'customers' }),
+    garage('Unspecified garage', {}),
+    garage('Vehicle restricted lot', { access: 'yes', motor_vehicle: 'no' }),
+    garage('Conditional lot', { access: 'yes', 'access:conditional': 'private @ (Su)' }),
+    garage('Public garage', { access: 'public' }),
+  ]
+  render(<ParkingPlan candidates={facilities} journey="out" onSelect={vi.fn()} />)
+  expect(screen.getAllByRole('button')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: /Public garage.*Source lists public access/ })).toBeVisible()
+})
