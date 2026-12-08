@@ -2,11 +2,38 @@ package parkingsearch
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/KaiwenMo1/CurbOS/backend/internal/routing"
 )
+
+func TestWalkBackUsesPrivateWalkingRouter(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		code int
+	}{
+		{`{"from":[-118.25,34.05],"to":[-118.251,34.051]}`, http.StatusOK},
+		{`{"from":[-118.25,34.05],"to":[181,0]}`, http.StatusBadRequest},
+		{`{"from":[-118.25,34.05]}`, http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/private/walk-back", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		(&Engine{}).Handler(fixtureRouting{}).ServeHTTP(res, req)
+		if res.Code != tc.code || res.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("walk-back status %d: %s", res.Code, res.Body)
+		}
+		var got routing.Leg
+		if tc.code == http.StatusOK && (json.Unmarshal(res.Body.Bytes(), &got) != nil || got.Reason != "UNREACHABLE") {
+			t.Fatalf("walk-back did not use the foot profile: %s", res.Body)
+		}
+	}
+}
 
 type fixtureRouting struct{}
 

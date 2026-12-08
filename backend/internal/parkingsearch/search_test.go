@@ -129,12 +129,12 @@ func TestPostGISSearch(t *testing.T) {
 				continue
 			}
 			for i := range zone.Geometry.Coordinates {
-				zone.Geometry.Coordinates[i][0] -= 118
-				zone.Geometry.Coordinates[i][1] += 34
+				zone.Geometry.Coordinates[i][0] -= 118.25
+				zone.Geometry.Coordinates[i][1] += 34.05
 			}
 		}
-		part := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.004,34],[-118.004,34.001],[-117.996,34.001],[-117.996,34],[-118.004,34]]]]}`)
-		invalid := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.004,34],[-117.996,34.001],[-118.004,34.001],[-117.996,34],[-118.004,34]]]]}`)
+		part := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.254,34.05],[-118.254,34.051],[-118.246,34.051],[-118.246,34.05],[-118.254,34.05]]]]}`)
+		invalid := json.RawMessage(`{"type":"MultiPolygon","coordinates":[[[[-118.254,34.05],[-118.246,34.051],[-118.254,34.051],[-118.246,34.05],[-118.254,34.05]]]]}`)
 		file := filepath.Join(t.TempDir(), "fixture-districts.json")
 		body, err := json.Marshal(permitDistrictOverlay{Version: 1, SourceSHA256: sha, SourceAsOf: "2015-08-13T13:17:55Z",
 			Records: []permitDistrictRecord{{"38", part}, {"38", part}, {"84", invalid}}})
@@ -160,10 +160,15 @@ func TestPostGISSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer projection.Close()
-		got, err := projection.Search(ctx, Request{Destination: &Point{-118, 34}, Journey: "home"})
+		got, err := projection.Search(ctx, Request{Destination: &Point{-118.25, 34.05}, Journey: "home"})
 		if err != nil || len(got.Candidates) != 3 || got.SnapshotSHA256 == sha || projection.summary.PermitDistrictFeatures != 2 ||
 			projection.summary.PermitDistrictExcluded != 1 || projection.summary.PermitDistrictSourceAsOf != fixture.ppd.SourceAsOf {
 			t.Fatalf("unexpected district projection: %+v %v", got, err)
+		}
+		var districts struct{ Features []json.RawMessage }
+		if json.Unmarshal(projection.summary.PermitDistrictMap, &districts) != nil || len(districts.Features) != 2 ||
+			!strings.Contains(string(districts.Features[0]), "PPD 38") {
+			t.Fatalf("district map did not preserve validated geometry and identity: %s", projection.summary.PermitDistrictMap)
 		}
 		for _, candidate := range got.Candidates {
 			want := "PPD 38"

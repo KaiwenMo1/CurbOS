@@ -84,3 +84,7 @@ When a new decision is accepted, record its date, owner/approval reference, the 
 ## Unified private parking map
 
 [CONFIRMED] The December 7 integration sprint calls for distinct last-reported occupancy, curb, sweeping and facility map layers. All known regional reports are discoverable by default. Observation age controls visual emphasis and the existing strict vacancy policy still controls the vacancy search. Preserve exact source clocks and SpaceIDs. Source-reported sweeping windows and district polygons add discovery context. D5 legal verification and public-release authorization remain separate. [Behavior and evidence](DEVELOPMENT_STATUS.md#unified-parking-map)
+
+## Saved parking on the private map
+
+[CONFIRMED] The owner approved browser-local saved parking, walking directions and optional calendar download. The review uses a stable loopback address for browser storage across daily restarts, following ADR-027. Exported reminder events contain the source-listed time window. Walking endpoints go to the local foot router only after the user requests a route. [Implementation and privacy notes](DEVELOPMENT_STATUS.md#parking-product-polish)

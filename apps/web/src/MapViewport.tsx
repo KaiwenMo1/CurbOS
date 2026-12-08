@@ -39,6 +39,7 @@ type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string; sid
 
 type Evidence = {
   features: MapFeature[]
+  permitDistricts?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   garages?: { id: string; point: MapPoint }[]
   onBounds?(bounds: Bounds | null): void
   onSelect(id: string): void
@@ -59,6 +60,8 @@ type DestinationTool = {
   point?: MapPoint
   origin?: MapPoint
   parkingPoint?: MapPoint
+  savedCar?: MapPoint
+  returning?: boolean
   drivePath?: MapPoint[]
   walkPath?: MapPoint[]
   focus?: MapPoint
@@ -225,6 +228,20 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     }
   }, [status, garages])
   const point = destination?.point
+  const districts = evidence?.permitDistricts
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !districts?.features.length) return
+    const id = 'curbos-permit-districts'
+    map.addSource(id, { type: 'geojson', data: districts })
+    map.addLayer({ id, source: id, type: 'fill', paint: { 'fill-color': '#78539e', 'fill-opacity': 0.14,
+      'fill-outline-color': '#78539e' } }, map.getLayer(evidenceLayer) ? evidenceLayer : undefined)
+    return () => {
+      if (mapRef.current !== map) return
+      map.removeLayer(id)
+      map.removeSource(id)
+    }
+  }, [districts, status])
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds
   useLayoutEffect(() => {
@@ -239,13 +256,15 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   }, [focus, resultBounds, status])
   const origin = destination?.origin
   const parkingPoint = destination?.parkingPoint
+  const savedCar = destination?.savedCar
   const drivePath = destination?.drivePath
   const walkPath = destination?.walkPath
+  const returning = destination?.returning
   useLayoutEffect(() => {
     const map = mapRef.current
     if (!map || status !== 'ready') return
     const layers: string[] = []
-    for (const [id, path, color] of [['curbos-drive', drivePath, '#1557a0'], ['curbos-walk', walkPath, '#a35417']] as const) {
+    for (const [id, path, color] of [['curbos-drive', drivePath, '#1557a0'], ['curbos-walk', walkPath, returning ? '#58398e' : '#a35417']] as const) {
       if (!path?.length) continue
       map.addSource(id, { type: 'geojson', data: { type: 'LineString', coordinates: path.map((coordinate) => [...coordinate]) } })
       map.addLayer({ id, source: id, type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -253,7 +272,8 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       })
       layers.push(id)
     }
-    for (const [id, location, color] of [['curbos-destination', point, '#172d25'], ['curbos-origin', origin, '#1557a0'], ['curbos-facility', parkingPoint, '#795629']] as const) {
+    for (const [id, location, color] of [['curbos-destination', point, '#172d25'], ['curbos-origin', origin, '#1557a0'],
+      ['curbos-facility', parkingPoint, '#795629'], ['curbos-saved-car', savedCar, '#58398e']] as const) {
       if (!location) continue
       map.addSource(id, { type: 'geojson', data: { type: 'Point', coordinates: [...location] } })
       map.addLayer({ id, source: id, type: 'circle',
@@ -267,7 +287,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
         if (map.getSource(id)) map.removeSource(id)
       }
     }
-  }, [point, origin, parkingPoint, drivePath, walkPath, status])
+  }, [point, origin, parkingPoint, savedCar, drivePath, walkPath, returning, status])
 
   useLayoutEffect(() => {
     const map = mapRef.current
@@ -286,8 +306,8 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       added = true
       map.addLayer({ id: evidenceLayer, source, type: 'line',
         layout: { 'line-cap': 'round' }, paint: {
-          'line-color': initialBounds ? ['to-color', ['get', 'color']] : '#64728c', 'line-width': 4,
-          ...(initialBounds && { 'line-offset': ['interpolate', ['linear'], ['zoom'], 13, 0, 17, ['number', ['get', 'sideOffset'], 0]] }),
+          'line-color': initialBounds ? ['to-color', ['get', 'color']] : '#64728c', 'line-width': initialBounds ? 2 : 4,
+          ...(initialBounds && { 'line-offset': ['interpolate', ['linear'], ['zoom'], 12, 0, 17, ['number', ['get', 'sideOffset'], 0]] }),
         },
       })
     } catch {
@@ -304,7 +324,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   useLayoutEffect(() => {
     const map = mapRef.current
     if (selectedId === undefined || !map?.getLayer(evidenceLayer)) return
-    map.setPaintProperty(evidenceLayer, 'line-width', ['case', ['==', ['id'], selectedId ?? ''], 8, 4])
+    map.setPaintProperty(evidenceLayer, 'line-width', ['case', ['==', ['id'], selectedId ?? ''], 5, 2])
     // A replacement geometry source recreates the layer even if selection stays the same.
   }, [features, selectedId, status])
 

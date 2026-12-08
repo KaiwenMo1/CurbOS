@@ -25,6 +25,8 @@ Open the printed loopback URL to try the four map layers, then search **Demo Lib
 - **Going Out** uses current source vacancy evidence when available, with an alternative based on the same bounded search and route estimates. Leave now and Any duration are the defaults.
 - **Parking** shows last-reported vacancy in green and last-reported occupancy in red. Older reports fade, and selecting a point shows its original age. **Fresh only** uses the five-minute default and the strict vacancy search still excludes older reports.
 - **Curbs, Sweeping and Garages** can be explored before searching. Source tags can show a fee, a maximum stay or a street-cleaning window. A planned stay that overlaps a supported OSM-tagged window gets a warning. Optional LADOT permit-district hints describe the mapped area. Real full-stay legality, physical availability and route entrances remain unverified.
+- **Parking filters** apply to the returned shortlist. Compare source-listed free or paid parking, street or facility options, fresh vacancy reports, district hints and sweeping overlaps. The plan explains its picks and prefers options without a listed stay conflict when available.
+- **I parked here** saves the selected map point in this browser. Show your car, pick a starting point for the local walking route, or download a reminder for an upcoming source-listed sweeping window.
 
 ## Private real-data workspace
 
@@ -34,6 +36,8 @@ For a workspace already provisioned with authorized LADOT, CDS and regional map 
 make setup-live
 make private-dev
 ```
+
+The daily preview opens at `http://127.0.0.1:4174` by default, so the saved-car entry can survive restarts in the same browser profile.
 
 Setup verifies the retained OSM crop and prepares a pinned overlay. It can also prepare the optional CC0 LADOT permit-district layer. It requires Python and `osmium-tool`. First-time source acquisition, local map and graph preparation, and permissions follow the [private workspace runbook](apps/web/PRIVATE_PREVIEW.md#daily-launch).
 

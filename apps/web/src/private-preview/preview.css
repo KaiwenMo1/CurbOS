@@ -205,6 +205,12 @@
 }
 .map-legend > .legend-occupied::before { background: #b73036; }
 .map-legend > .legend-older::before { background: transparent; border: 1.5px solid currentColor; }
+.map-feature-legend:empty { display: none; }
+.map-feature-legend > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.map-feature-legend > span::before { content: ''; inline-size: 0.75rem; block-size: 0.14rem; background: #286395; }
+.map-feature-legend > .legend-sweep::before { background: #bf611c; }
+.map-feature-legend > .legend-facility::before { block-size: 0.5rem; inline-size: 0.5rem; border-radius: 50%; background: #244965; }
+.map-feature-legend > .legend-district::before { block-size: 0.5rem; background: #78539e; }
 .legend-note { font-weight: 500; }
 .map-attribution {
   inset: auto 0.5rem 0.45rem auto;
@@ -434,6 +440,7 @@
   .search-options { inline-size: min(20rem, calc(100vw - 2.6rem)); }
   .search-map .maplibregl-ctrl-top-right { inset-block-start: calc(14.65rem + env(safe-area-inset-top)); }
   .map-tools { inset: calc(14.65rem + env(safe-area-inset-top)) auto auto 0.65rem; max-inline-size: calc(100% - 4rem); }
+  .search-page .map-layers button { padding-inline: 0.34rem; }
   .map-legend { gap: 0.3rem; }
   .map-attribution { inset-block-end: calc(var(--sheet-height) + 0.25rem); font-size: 0.63rem; }
   .map-parking-card { inset-block-end: calc(var(--sheet-height) + 2.4rem); inset-inline-start: 0.65rem; }
@@ -458,4 +465,14 @@
 .parking-plan button span { color: var(--planner-accent); margin-inline-end: 0.28rem; }
 .parking-plan button small, .sweeping-warning { color: light-dark(#92501b, #efb67d); }
 .parking-plan button small { display: block; }
+.parking-plan button small { color: var(--planner-muted); margin-block-start: 0.12rem; }
+.grouped-meters { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
+.grouped-meters > summary, .result-filters > summary { cursor: pointer; }
+.result-filters, .saved-car { border: 1px solid var(--planner-line); border-radius: 0.55rem; padding: 0.55rem; margin-block: 0.45rem; font-size: 0.8rem; }
+.result-filters > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; margin-block-start: 0.5rem; }
+.result-filters select { display: block; width: 100%; }
+.saved-car :is(h3,p) { margin: 0 0 0.35rem; }
+.saved-car > div { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.saved-car button, .save-parked-button { font-size: 0.75rem; padding: 0.3rem 0.45rem; }
+.save-parked-button { margin: 0 0.65rem 0.35rem; }
 .demo-label { color: var(--planner-muted); font-size: 0.7rem; }

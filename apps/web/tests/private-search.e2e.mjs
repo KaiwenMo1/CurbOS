@@ -134,6 +134,9 @@ try {
     method: 'POST', body: '{}', headers: { ...meterHeaders, origin: 'https://synthetic.invalid' },
   })
   assert.equal(rejectedMeter.status, 403)
+  assert.equal((await fetch(`${origin}/private/walk-back`, {
+    method: 'POST', body: '{"from":[0,0],"to":[0.001,0]}', headers: { ...meterHeaders, origin: 'https://synthetic.invalid' },
+  })).status, 403)
   const disabledMeter = await fetch(`${origin}/private/meters`, {
     method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
   })
@@ -313,8 +316,29 @@ try {
   assert(payloads.every((request) => request.stayMinutes === 60 &&
     Date.parse(request.departureAt) === Date.parse('2026-12-06T16:00:00Z')))
   assert(pathPayloads.every((request) => request.departureAt === '2026-12-06T16:00:00Z'))
+  await page.setViewportSize({ width: 1360, height: 900 })
+  await page.getByRole('button', { name: 'Back to destination search' }).click()
+  await destination.fill('1 Syn')
+  await page.getByRole('option', { name: /1 Synthetic Street/ }).click()
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await results.getByRole('button', { name: /Route · Synthetic Street/ }).first().click()
+  await card.getByRole('button', { name: 'I parked here' }).click()
+  const saved = results.getByRole('region', { name: 'Saved parking' })
+  await saved.getByText('Saved on this browser.').waitFor()
+  await page.reload()
+  await saved.getByText('Synthetic Street', { exact: true }).waitFor()
+  await saved.getByRole('button', { name: 'Show car' }).click()
+  await saved.getByRole('button', { name: 'Walk back' }).click()
+  await page.locator('.map-canvas:not([inert]) canvas').click({ position: { x: 450, y: 450 } })
+  const walking = page.getByRole('status', { name: 'Walking route' })
+  await walking.waitFor()
+  assert.equal(await walking.textContent(), '3 min walk to saved parking.')
+  await saved.getByRole('button', { name: 'Clear car' }).click()
+  await page.reload()
+  await page.getByRole('heading', { name: 'Parking in view' }).waitFor()
+  assert.equal(await saved.count(), 0)
   assert.deepEqual([...origins], [origin])
-  console.log('PASS private autocomplete, bounded search, evidence ranking, stale-response isolation, selected routes and routing outage')
+  console.log('PASS private autocomplete, bounded search, evidence ranking, stale-response isolation, selected routes, routing outage and saved parking')
 } finally {
   await browser?.close()
   lines.close()

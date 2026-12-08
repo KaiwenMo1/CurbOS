@@ -11,6 +11,8 @@ const buildLabel = buildSHA && (buildSHA + (process.env.CURBOS_BUILD_DIRTY === '
 const searchSocket = process.env.CURBOS_PRIVATE_SEARCH_SOCKET
 const metersEnabled = !!(searchSocket && process.env.CURBOS_METER_FRESH_SECONDS)
 const demo = searchSocket && process.env.CURBOS_SYNTHETIC_DEMO === '1'
+const port = searchSocket && !demo ? Number(process.env.CURBOS_PRIVATE_WEB_PORT ?? 0) : 0
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid private web port.')
 const demoPlaces = [
   { id: 'demo-library', name: 'Demo Library', point: [0, 0.00038] },
   { id: 'demo-coffee', name: 'Demo Coffee', point: [0.0008, -0.00045] },
@@ -107,7 +109,8 @@ const server = createServer(async (request, response) => {
     return
   }
   const meterRequest = request.url === '/private/meters' || request.url === '/private/meter-route'
-  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' || meterRequest)) {
+  if (searchSocket && (request.url === '/private/corpus' || request.url === '/private/search' || request.url === '/private/route' ||
+    request.url === '/private/walk-back' || meterRequest)) {
     const search = request.url !== '/private/corpus'
     if (search ? !privatePost(request) : request.method !== 'GET' || request.headers['x-curbos-private-search'] !== '1') {
       response.writeHead(403, headers).end()
@@ -172,7 +175,11 @@ const server = createServer(async (request, response) => {
   response.end(request.method === 'HEAD' ? undefined : file.content)
 })
 let address
-server.listen(0, host, () => {
+server.on('error', (error) => {
+  console.error(error.code === 'EADDRINUSE' ? 'Private web port is busy. Stop the existing preview or configure a different CURBOS_PRIVATE_WEB_PORT.' : 'Private preview could not start.')
+  process.exitCode = 1
+})
+server.listen(port, host, () => {
   address = `${host}:${server.address().port}`
   console.log('Frontend ready on IPv4 loopback.')
   console.log(`Private preview available at http://${address}`)

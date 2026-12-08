@@ -22,4 +22,5 @@ set +a
 : "${CURBOS_PRIVATE_WORKSPACE_DIR:?Select your existing persistent workspace}"
 : "${CURBOS_PRIVATE_METER_INVENTORY:?Select your approved inventory}"
 export CURBOS_GEOCODER_ORIGIN="${CURBOS_GEOCODER_ORIGIN:-http://127.0.0.1:2322}"
+export CURBOS_PRIVATE_WEB_PORT="${CURBOS_PRIVATE_WEB_PORT:-4174}"
 exec bash tools/private-search.sh "${CURBOS_PRIVATE_CORPUS:?Select your approved corpus}" "${CURBOS_PRIVATE_CORPUS_SHA256:?Supply its recorded digest}"

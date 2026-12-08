@@ -1,6 +1,7 @@
 package parkingsearch
 
 import (
+	"context"
 	"github.com/KaiwenMo1/CurbOS/backend/internal/occupancy"
 
 	"encoding/json"
@@ -93,6 +94,22 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 		mux.HandleFunc("POST /private/meters", e.meterView)
 		mux.HandleFunc("POST /private/meter-route", func(w http.ResponseWriter, r *http.Request) {
 			e.meterRoutes(router, w, r)
+		})
+	}
+	if router != nil {
+		mux.HandleFunc("POST /private/walk-back", func(w http.ResponseWriter, r *http.Request) {
+			var points struct {
+				From *Point `json:"from"`
+				To   *Point `json:"to"`
+			}
+			if r.Header.Get("Content-Type") != "application/json" ||
+				decodeJSON(http.MaxBytesReader(w, r.Body, 256), &points) != nil || points.From == nil || points.To == nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_WALK_POINTS"})
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+			defer cancel()
+			writeJSON(w, http.StatusOK, router.Path(ctx, routing.Walk, routing.Point(*points.From), routing.Point(*points.To)))
 		})
 	}
 	return mux
