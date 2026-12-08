@@ -20,6 +20,8 @@ export type Summary = {
   datasetWide?: boolean
   meterFeed?: boolean
   meterBrowseBounds?: Bounds
+  osmSourceAsOf?: string
+  osmSourceSHA256?: string
   batchId: string
   reportSHA256: string
   snapshotSHA256: string
@@ -69,7 +71,24 @@ export type CurbCandidate = OverviewLine & {
   originalReasons: string[]
 }
 
-export type Candidate = (CurbCandidate | { id: string; kind: 'METER_SPACE'; meter: Meter }) & {
+export type OSMCandidate = {
+  kind: 'OSM_CURB' | 'PARKING_FACILITY'
+  id: string
+  osm: {
+    ref: string
+    street: string
+    side?: string
+    geometry?: Zone['geometry']
+    point?: MapPoint
+    fee?: 'yes' | 'no'
+    access?: string
+    maxStay?: string
+    orientation?: string
+    tags: Record<string, string>
+  }
+}
+
+export type Candidate = (CurbCandidate | OSMCandidate | { id: string; kind: 'METER_SPACE'; meter: Meter }) & {
   rank: CandidateRank
   distanceMeters: number
   group: 'POTENTIAL_DISCOVERY' | 'INCOMPLETE_DISCOVERY'
@@ -90,7 +109,7 @@ export type SearchResult = {
   truncated: boolean
   stayMinutes?: number
   departureAt: string
-  nearby: { meterSpaces: number; curbSegments: number }
+  nearby: { meterSpaces: number; curbSegments: number; osmCurbs?: number; facilities?: number }
   meterSnapshot?: MeterSnapshot
   meterCounts?: MeterCounts
   steps: { radiusMeters: number; matchCount: number }[]

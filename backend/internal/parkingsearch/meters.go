@@ -19,22 +19,6 @@ func (e *Engine) EnableMeters(freshSeconds int) error {
 	return nil
 }
 
-func (e *Engine) meterExplorer(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Content-Type") != "application/json" ||
-		decodeJSON(http.MaxBytesReader(w, r.Body, 128), &struct{}{}) != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "INVALID_METER_VIEW"})
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	out, err := (occupancy.Store{Pool: e.pool}).Explore(ctx, e.meterFreshSeconds)
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "METER_VIEW_UNAVAILABLE"})
-		return
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Bounds          []float64 `json:"bounds"`
@@ -57,11 +41,11 @@ func (e *Engine) meterView(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(input.Bounds) == 4 && input.InventorySHA256 == "" && len(input.SpaceIDs) == 0 &&
 		input.Destination == nil && input.Radius == 0 && occupancy.Bounds(input.Bounds).Valid() &&
-		(input.Display == "" || input.Display == "fresh" || input.Display == "recent"):
+		(input.Display == "" || input.Display == "fresh" || input.Display == "reports" || input.Display == "recent"):
 		if input.Display == "" {
 			result, err = store.View(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, "", "")
 		} else {
-			result, err = store.Browse(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, input.Display == "recent")
+			result, err = store.Browse(ctx, occupancy.Bounds(input.Bounds), e.meterFreshSeconds, input.Display, time.Duration(e.options.MeterDisplayMinutes)*time.Minute)
 		}
 	case len(input.Bounds) == 0 && input.Display == "" && shaPattern.MatchString(input.InventorySHA256) && len(input.SpaceIDs) <= e.options.Cap &&
 		input.Destination != nil && input.Destination.valid() && input.Radius >= 1 && input.Radius <= max(e.options.Home.Maximum, e.options.Out.Maximum):

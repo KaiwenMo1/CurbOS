@@ -1,6 +1,6 @@
 import { observationAge, reportedMeterState } from './meterEvidence'
 import type { Meter } from './meterClient'
-import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting } from './searchClient'
+import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting, type OSMCandidate } from './searchClient'
 
 const criterionLabels: Record<RankPolicy['criterion'], string> = {
   WEIGHTED_MINUTES: 'weighted minutes',
@@ -34,13 +34,14 @@ function rankExplanation(rank: CandidateRank, policy: RankPolicy) {
 
 export function RankingDiagnostics({ candidates, policy }: { candidates: Candidate[]; policy: RankPolicy }) {
   return <ul>{candidates.map((candidate) => <li key={candidate.id}>
-    {candidate.kind === 'METER_SPACE' ? candidate.meter.id : candidate.street} · {candidate.group} · {rankExplanation(candidate.rank, policy)}
+    {candidate.kind === 'METER_SPACE' ? candidate.meter.id : candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.osm.ref} · {candidate.group} · {rankExplanation(candidate.rank, policy)}
   </li>)}</ul>
 }
 
-export function ParkingCard({ meter, street, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
+export function ParkingCard({ meter, street, osm, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
   meter?: Meter
   street?: string
+  osm?: OSMCandidate['osm']
   asOf?: string
   historical?: boolean
   routing?: CandidateRouting
@@ -56,9 +57,9 @@ export function ParkingCard({ meter, street, asOf, historical = false, routing, 
   const past = historical || meter?.status === 'STALE'
   const fresh = !past && meter?.status === 'VACANT'
   const occupied = !past && meter?.status === 'OCCUPIED'
-  const label = !meter ? 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
+  const label = !meter ? osm?.point ? 'Mapped facility · Entrance unverified' : osm ? 'Mapped curb · ' + osm.side?.toLowerCase() + ' side' : 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
     knownReport && past ? 'Last report: ' + reported.toLowerCase() : reported === 'MISSING' ? 'No sensor report' : 'Occupancy unknown'
-  const address = meter?.blockface || street || 'Metered space'
+  const address = meter?.blockface || osm?.street || street || 'Metered space'
   const walk = routing?.walking
   const drive = routing?.driving
   const mins = (seconds: number) => Math.ceil(seconds / 60) + ' min'
@@ -74,6 +75,10 @@ export function ParkingCard({ meter, street, asOf, historical = false, routing, 
             distance !== undefined ? `${Math.round(distance)} m away` : ''}
         {drive?.seconds !== undefined && <span>Drive {mins(drive.seconds)}</span>}
       </p>}
+    {osm && (osm.fee || osm.maxStay || osm.access) && <p className="parking-attributes">
+      {[osm.fee === 'no' ? 'OSM lists no fee' : osm.fee === 'yes' ? 'OSM lists a fee' : '',
+        osm.maxStay, osm.access ? 'Access: ' + osm.access : ''].filter(Boolean).join(' · ')}
+    </p>}
     {(meter?.rateRange || meter?.timeLimit) && <p className="parking-attributes">
       {[meter.rateRange, meter.timeLimit].filter(Boolean).join(' · ')} <span>Source listed</span>
     </p>}
@@ -101,8 +106,34 @@ export function RankedCandidates({ candidates, asOf, historical, routeAvailable,
     ]
     return ordered.map((candidate) => <ParkingCard key={candidate.id} asOf={asOf} historical={historical}
       meter={candidate.kind === 'METER_SPACE' ? candidate.meter : undefined}
-      street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined} distance={candidate.distanceMeters}
+      street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined}
+      osm={'osm' in candidate ? candidate.osm : undefined} distance={candidate.distanceMeters}
       routing={candidate.routing} selected={candidate.id === selected}
-      action={routeAvailable ? 'Route' : 'Show on map'} onAction={() => onSelect(candidate.id)} />)
+      action={routeAvailable ? candidate.kind === 'PARKING_FACILITY' ? 'Route to map point' : 'Route' : 'Show on map'}
+      onAction={() => onSelect(candidate.id)} />)
   })}</div>
+}
+
+export function ParkingPlan({ candidates, journey, onSelect }: {
+  candidates: Candidate[]
+  journey: 'home' | 'out'
+  onSelect(id: string): void
+}) {
+  const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' &&
+    (candidate.kind !== 'METER_SPACE' || candidate.meter.status !== 'OCCUPIED') &&
+    (!('osm' in candidate) || !candidate.osm.access || ['yes', 'public', 'permissive'].includes(candidate.osm.access)))
+  const lowestCost = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.fee === 'no' && !candidate.osm.maxStay)
+  const residential = streets.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential')
+  const primary = (journey === 'home' ? lowestCost ?? residential : streets.find(({ occupancy }) => occupancy === 'VACANT')) ?? streets[0]
+  const name = (candidate: Candidate) => 'osm' in candidate ? candidate.osm.street :
+    candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.meter.blockface || 'Metered space'
+  const backup = streets.find((candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary))
+  const facility = candidates.find(({ kind }) => kind === 'PARKING_FACILITY')
+  if (!primary && !facility) return null
+  return <section className="parking-plan" aria-label="Parking plan">
+    <h3>Parking plan</h3>
+    {([[primary?.occupancy === 'VACANT' ? 'Start here' : 'Try first', primary],
+      [backup?.occupancy === 'VACANT' ? 'Backup' : 'Also try', backup], ['Facility', facility]] as const).map(([label, candidate]) => candidate &&
+      <button key={candidate.id} type="button" onClick={() => onSelect(candidate.id)}><span>{label}</span> {name(candidate)}</button>)}
+  </section>
 }

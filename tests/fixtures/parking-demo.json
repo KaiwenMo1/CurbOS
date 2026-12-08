@@ -1,0 +1,159 @@
+{
+  "kind": "SYNTHETIC_FIXTURE",
+  "version": 1,
+  "title": "CurbOS synthetic demo",
+  "publisher": "CurbOS demo",
+  "attribution": "Synthetic demo \u00b7 No live parking data",
+  "areaId": "42e225fb-2cdf-4a57-86ed-000000000001",
+  "batchId": "42e225fb-2cdf-4a57-86ed-000000000002",
+  "reportSHA256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "artifacts": [
+    {
+      "role": "zones",
+      "id": "42e225fb-2cdf-4a57-86ed-000000000003",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sourceAsOf": "2026-01-01T00:00:00Z",
+      "reference": "Synthetic demo fixture"
+    },
+    {
+      "role": "policies",
+      "id": "42e225fb-2cdf-4a57-86ed-000000000004",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sourceAsOf": "2026-01-01T00:00:00Z",
+      "reference": "Synthetic demo fixture"
+    },
+    {
+      "role": "areas",
+      "id": "42e225fb-2cdf-4a57-86ed-000000000005",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sourceAsOf": "2026-01-01T00:00:00Z",
+      "reference": "Synthetic demo fixture"
+    }
+  ],
+  "zones": [
+    {
+      "id": "42e225fb-2cdf-4a57-86ed-000000000006",
+      "street": "Demo Library Street",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -0.003,
+            0.00065
+          ],
+          [
+            0.002,
+            0.00065
+          ]
+        ]
+      },
+      "side": "RIGHT",
+      "roadReference": null,
+      "sourceIndex": 0,
+      "policyIds": [],
+      "policyStatus": "UNASSESSED",
+      "policyParseStatus": "UNASSESSED",
+      "qa": "REVIEW_REQUIRED",
+      "originalQA": "REVIEW_REQUIRED",
+      "reasons": [
+        "SYNTHETIC_DEMO"
+      ],
+      "originalReasons": [
+        "SYNTHETIC_DEMO"
+      ]
+    },
+    {
+      "id": "42e225fb-2cdf-4a57-86ed-000000000007",
+      "street": "Demo Oak Avenue",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            0.001,
+            -0.0015
+          ],
+          [
+            0.001,
+            0.0014
+          ]
+        ]
+      },
+      "side": "RIGHT",
+      "roadReference": null,
+      "sourceIndex": 1,
+      "policyIds": [],
+      "policyStatus": "UNASSESSED",
+      "policyParseStatus": "UNASSESSED",
+      "qa": "REVIEW_REQUIRED",
+      "originalQA": "REVIEW_REQUIRED",
+      "reasons": [
+        "SYNTHETIC_DEMO"
+      ],
+      "originalReasons": [
+        "SYNTHETIC_DEMO"
+      ]
+    },
+    {
+      "id": "42e225fb-2cdf-4a57-86ed-000000000008",
+      "street": "Demo Cedar Walk",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -0.002,
+            -0.001
+          ],
+          [
+            0.002,
+            -0.001
+          ]
+        ]
+      },
+      "side": "RIGHT",
+      "roadReference": null,
+      "sourceIndex": 2,
+      "policyIds": [],
+      "policyStatus": "UNASSESSED",
+      "policyParseStatus": "UNASSESSED",
+      "qa": "REVIEW_REQUIRED",
+      "originalQA": "REVIEW_REQUIRED",
+      "reasons": [
+        "SYNTHETIC_DEMO"
+      ],
+      "originalReasons": [
+        "SYNTHETIC_DEMO"
+      ]
+    },
+    {
+      "id": "42e225fb-2cdf-4a57-86ed-000000000009",
+      "street": "Demo Grove Lane",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            -0.0015,
+            -0.0002
+          ],
+          [
+            -0.0015,
+            0.0014
+          ]
+        ]
+      },
+      "side": "RIGHT",
+      "roadReference": null,
+      "sourceIndex": 3,
+      "policyIds": [],
+      "policyStatus": "UNASSESSED",
+      "policyParseStatus": "UNASSESSED",
+      "qa": "REVIEW_REQUIRED",
+      "originalQA": "REVIEW_REQUIRED",
+      "reasons": [
+        "SYNTHETIC_DEMO"
+      ],
+      "originalReasons": [
+        "SYNTHETIC_DEMO"
+      ]
+    }
+  ]
+}

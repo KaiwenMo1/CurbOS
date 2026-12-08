@@ -177,35 +177,19 @@ func TestPrivateMeterIntegration(t *testing.T) {
 			t.Fatalf("radius totals: %+v", got)
 		}
 	})
-	t.Run("regional explorer returns fresh reports and independent totals", func(t *testing.T) {
-		out, err := read.Explore(ctx, 300)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out.InventorySHA256 != inventory.Digest || out.Nearby == nil || out.Nearby.Total != 6 ||
-			out.Nearby.Vacant != 1 || out.Nearby.Occupied != 1 || out.Nearby.Missing != 2 ||
-			len(out.Meters) != 1 || out.Meters[0].ID != "v" || out.Meters[0].Status != "VACANT" {
-			t.Fatalf("regional explorer: %+v", out)
-		}
-		expired, err := read.Explore(ctx, 60)
-		if err != nil || expired.Nearby == nil || expired.Nearby.Vacant != 0 || len(expired.Meters) != 0 ||
-			expired.Nearby.Reported.Vacant != out.Nearby.Reported.Vacant {
-			t.Fatalf("expiry should retain historical totals: %+v, %v", expired, err)
-		}
-	})
 	t.Run("regional viewport separates fresh and older reports", func(t *testing.T) {
 		world := Bounds{-180, -85, 180, 85}
-		fresh, err := read.Browse(ctx, world, 300, false)
+		fresh, err := read.Browse(ctx, world, 300, "fresh", 30*time.Minute)
 		if err != nil || fresh.Nearby == nil || fresh.Nearby.Total != 6 ||
 			len(fresh.Meters) != 1 || fresh.Meters[0].ID != "v" || fresh.Meters[0].Status != "VACANT" {
 			t.Fatalf("fresh browse: %+v, %v", fresh, err)
 		}
-		recent, err := read.Browse(ctx, viewport, 300, true)
+		recent, err := read.Browse(ctx, viewport, 300, "recent", 30*time.Minute)
 		if err != nil || recent.Nearby == nil || recent.Nearby.Total != 5 ||
 			len(recent.Meters) != 1 || recent.Meters[0].ID != "s" || recent.Meters[0].Status != "STALE" {
 			t.Fatalf("older browse: %+v, %v", recent, err)
 		}
-		other, err := read.Browse(ctx, Bounds{0, 0, 1, 1}, 300, false)
+		other, err := read.Browse(ctx, Bounds{0, 0, 1, 1}, 300, "fresh", 30*time.Minute)
 		if err != nil || other.Nearby == nil || other.Nearby.Total != 0 || len(other.Meters) != 0 {
 			t.Fatalf("outside region: %+v, %v", other, err)
 		}

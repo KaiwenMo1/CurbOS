@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `54a7cb459d2e5d65cbc26b461cb95d821b362a9c`, the PR #33 merge. This index links the runtime, measured evidence and open approvals.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `9ba80910aa41b6ff633a099c29251a0441c0e385`, the PR #34 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 
@@ -49,3 +49,5 @@
 | Evidence and history | [Status](DEVELOPMENT_STATUS.md) · [Decision log](DECISION_LOG.md) · [Open questions](OPEN_QUESTIONS.md) |
 
 [CONFIRMED] The [original M3 Master Pack](history/M3_MASTER_PACK_v1.0_2026-11-21.md) matches the supplied original file and preserves H01–H11, A-01–A-24 and C-01–C-05. The [archive verification](DECISION_LOG.md#historical-registers-and-current-closure) records its digest and the earlier conversion difference. Its pending/unauthorized labels describe 2026-11-21. Use the [decision cross-reference](DECISION_LOG.md#historical-registers-and-current-closure) and verified Git state for current status. [UNKNOWN] Unrecorded conversations, rationales and off-repository operations remain outside the recovered record. The locally available approved M2 pack was used as corroboration. Its design approval and the current source are distinct records. [Recovery limits](OPEN_QUESTIONS.md#historical-context)
+
+[CONFIRMED] PR #34 merged at `9ba80910aa41b6ff633a099c29251a0441c0e385`. The new reuse-first review prioritizes OSM source coverage, simpler observation ages and a short local fallback plan. The review branch adds the clean-checkout synthetic demo and optional private OSM preparation. The real-data legality and publication gates continue. [Development record](DEVELOPMENT_STATUS.md#reuse-first-parking-pilot)

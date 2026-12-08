@@ -1,10 +1,10 @@
 # Codex handover
 
-Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `54a7cb459d2e5d65cbc26b461cb95d821b362a9c` from [PR #33](https://github.com/KaiwenMo1/CurbOS/pull/33). Check current Git and draft status before making changes.
+Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `9ba80910aa41b6ff633a099c29251a0441c0e385` from [PR #34](https://github.com/KaiwenMo1/CurbOS/pull/34). Check current Git and draft status before making changes.
 
 ## Baseline and execution
 
-1. Use the primary `curbos` checkout on current main for normal development. The sibling `curbos-availability` is a review worktree. The product reliability branch `m5/product-reliability-explorer` carries `make private-dev`, build identification, local geocoder startup and the regional explorer for independent review. Preserve the existing worktrees and private artifacts.
+1. Use the primary `curbos` checkout on current main for normal development. The sibling `curbos-availability` is a review worktree. Use the map-first main build for daily work and the reuse-first branch for independent review. Preserve the existing worktrees and private artifacts.
 2. Use the [canonical decision register](../../architecture/DECISION_REGISTER.md), [ADR-028](../../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) and task-specific source. M1 foundation, M2 bounded synthetic acceptance, M3 synthetic evaluator plus storage and replay, and M4 private Discovery are merged. M5-A and the next two reliability follow-ups are merged. The private real scope covers exact LADOT and DTLA source artifacts, while production activation and legal claims have separate gates.
 3. Run `make private-dev` from primary main for [daily use](../../../apps/web/PRIVATE_PREVIEW.md#daily-launch). Keep `CURBOS_PRIVATE_WORKSPACE_DIR` outside Git, reuse the owner workspace with its original inventory pin and isolate tests from any running owner process. Protect per-SpaceID field data, private receipts, raw archives and source artifacts.
 4. The live engineering slice is closed. Read the [measured source evidence](../../milestones/M5_AVAILABILITY_FEASIBILITY.md) and keep scheduled measurements and the September archive. The next implementation gate is D5 field and independent authority evidence for the South Broadway pilot. The Westwood field test and LADOT/CurbIQ requests remain with the owner. [D5 checklist](../ROADMAP.md#d5-field-review-before-real-legal-integration)
@@ -35,3 +35,5 @@ make cds-test
 ## Suggested skills
 
 Use available skills when the work calls for them. For example, `diagnose` for a reproducible defect, `playwright` for real browser behavior and `gh-address-comments` for a specified review follow-up. Load their current instructions before using them.
+
+[CONFIRMED] PR #34 merged at `9ba80910aa41b6ff633a099c29251a0441c0e385`. The new reuse-first review prioritizes OSM source coverage, simpler observation ages and a short local fallback plan. The review branch adds the clean-checkout synthetic demo and optional private OSM preparation. The real-data legality and publication gates continue. [Development record](../DEVELOPMENT_STATUS.md#reuse-first-parking-pilot)

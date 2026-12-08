@@ -78,7 +78,7 @@ describe('private meter viewport', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     vi.mocked(send).mockResolvedValueOnce({
       inventorySHA256: 'a'.repeat(64), inventoryAsOf: '2026-01-01T00:00:00Z',
-      evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T01:00:00Z', freshSeconds: 300, truncated: false, zoomIn: false,
+      evidenceKind: 'SYNTHETIC', asOf: '2026-01-01T01:00:00Z', freshSeconds: 300, truncated: false, zoomIn: false, displayWindowSeconds: 3600,
       meters: [{
         id: 'old', point: [-118.25, 34.05], status: 'STALE', reported: 'VACANT', observedAt: '2026-01-01T00:00:21Z',
         blockface: '', meterType: '', rateType: '', rateRange: '', timeLimit: '',

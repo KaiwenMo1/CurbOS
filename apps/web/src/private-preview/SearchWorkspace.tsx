@@ -5,7 +5,7 @@ import type { Bounds } from '../discovery/client'
 import { TripModePicker, type TripMode } from '../TripModePicker'
 import { SourceEvidenceDetails } from '../discovery/SourceEvidenceDetails'
 import { qaStates } from './bundle'
-import { loadPrivateBasemap } from './basemap'
+import { demoBasemap, loadPrivateBasemap } from './basemap'
 import { PlaceInput } from './PlaceInput'
 import { countLoadedMeters, type MeterCounts } from './meterEvidence'
 import { MeterPanel, ProviderStatus } from './MeterPanel'
@@ -13,10 +13,10 @@ import { useMeterRoute, useMeterViewport, useSearchedMeters, type MeterReceipt }
 import { departureInstants, localTime } from './losAngelesTime'
 import { Preview } from './Preview'
 import { RouteDetails } from './RouteDetails'
-import { ParkingCard, RankedCandidates, RankingContext, RankingDiagnostics } from './RankedCandidates'
+import { ParkingCard, RankedCandidates, RankingContext, RankingDiagnostics, ParkingPlan } from './RankedCandidates'
 import { findCandidates, loadCandidatePath, loadSummary, rankModes, type Candidate, type CurbCandidate, type CandidatePath, type RankMode, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
-type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string }
+type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string; demo?: boolean }
 
 export function SearchWorkspace(capabilities: Capabilities) {
   const [inspection, inspect] = useState(false)
@@ -26,7 +26,7 @@ export function SearchWorkspace(capabilities: Capabilities) {
   </> : <DestinationSearch {...capabilities} inspect={() => inspect(true)} />
 }
 
-function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capabilities & { inspect(): void }) {
+function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo }: Capabilities & { inspect(): void }) {
   const [summary, setSummary] = useState<Summary>()
   const [failed, setFailed] = useState(false)
   const [journey, setJourney] = useState<TripMode>('home')
@@ -55,7 +55,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const [error, setError] = useState('')
   const pending = useRef<AbortController | null>(null)
   const [meterBounds, setMeterBounds] = useState<Bounds | null>(null)
-  const [meterLayer, setMeterLayer] = useState<'fresh' | 'all' | 'recent' | 'history' | 'legal'>('fresh')
+  const [meterLayer, setMeterLayer] = useState<'fresh' | 'reports' | 'all' | 'recent' | 'history' | 'legal'>('reports')
   const [selectedMeterId, setSelectedMeter] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [routeRequested, setRouteRequested] = useState(false)
@@ -65,7 +65,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const metersEnabled = Boolean(summary?.meterFeed)
   const showMeters = metersEnabled && meterLayer !== 'legal'
   const lastReported = meterLayer === 'recent' || meterLayer === 'history'
-  const browse = meterLayer === 'fresh' || meterLayer === 'recent' ? meterLayer : undefined
+  const browse = meterLayer === 'fresh' || meterLayer === 'reports' || meterLayer === 'recent' ? meterLayer : undefined
   const meterViewport = useMeterViewport(showMeters, meterBounds, browse)
   const last = result?.steps.at(-1)
   const searched = useSearchedMeters(initialMeters, last && submitted ? {
@@ -137,17 +137,21 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
   const destination = useMemo(() => coordinates(longitude, latitude), [longitude, latitude])
   const origin = useMemo(() => coordinates(originLongitude, originLatitude), [originLongitude, originLatitude])
   const curbs = useMemo(() => result?.candidates.filter((candidate) => candidate.kind === 'CURB_SEGMENT'), [result])
-  const features = useMemo(() => (curbs ?? summary?.overview ?? [])
-    .filter(({ id }) => !showMeters || meterLayer === 'all' || id === selected).map(({ id, geometry, qa }) => ({
+  const osmCurbs = useMemo(() => result?.candidates.flatMap((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.geometry
+    ? [{ id: candidate.id, geometry: candidate.osm.geometry, qa: 'REVIEW_REQUIRED' as const }] : []) ?? [], [result])
+  const features = useMemo(() => (curbs ? [...curbs, ...osmCurbs] : summary?.overview ?? [])
+    .filter(({ id }) => !showMeters || meterLayer === 'all' || id === selected || id.startsWith('osm:')).map(({ id, geometry, qa }) => ({
     type: 'Feature' as const, id, geometry, color: result && qa === 'REVIEW_REQUIRED' ? '#946621' : '#526573',
-  })), [curbs, result, summary, showMeters, meterLayer, selected])
+  })), [curbs, osmCurbs, result, summary, showMeters, meterLayer, selected])
   const fittedMeterRoute = meterRoute?.routing
   const resultBounds = useMemo<Bounds | undefined>(() => {
     if (!destination || !result?.candidates.length) return undefined
     let [west, south] = destination
     let [east, north] = destination
     const route = fittedMeterRoute ?? path?.routing
-    const points = [...result.candidates.flatMap<readonly number[]>((candidate) => candidate.kind === 'CURB_SEGMENT' ? candidate.geometry.coordinates : [candidate.meter.point]),
+    const points = [...result.candidates.flatMap<readonly number[]>((candidate) => candidate.kind === 'CURB_SEGMENT' ? candidate.geometry.coordinates :
+        candidate.kind === 'METER_SPACE' ? [candidate.meter.point] : candidate.osm.geometry?.coordinates ??
+          (candidate.osm.point ? [candidate.osm.point] : [])),
       ...(route?.driving.geometry ?? []), ...(route?.walking.geometry ?? [])]
     for (const [x, y] of points) {
       west = Math.min(west, x)
@@ -158,9 +162,12 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
     return east - west <= 0.5 ? [west, south, east, north] : undefined
   }, [destination, result, path, fittedMeterRoute])
   const mapBounds = (mapEnabled ? summary?.meterBrowseBounds : undefined) ?? summary?.bounds ?? resultBounds
-  const selectedCandidate = curbs?.find(({ id }) => id === selected)
+  const selectedCandidate = result?.candidates.find(({ id }) => id === selected)
+  const selectedOSM = selectedCandidate && 'osm' in selectedCandidate ? selectedCandidate.osm : undefined
+  const selectedCurb = selectedCandidate?.kind === 'CURB_SEGMENT' ? selectedCandidate : undefined
+  const selectedFacility = selectedCandidate?.kind === 'PARKING_FACILITY'
   const results = result?.candidates.map((candidate) => {
-    if (candidate.kind === 'CURB_SEGMENT') return candidate
+    if (candidate.kind !== 'METER_SPACE') return candidate
     const meter = meterStates.byID.get(candidate.meter.id) ?? { ...candidate.meter, status: 'UNKNOWN' as const }
     return { ...candidate, meter, occupancy: meter.status }
   })
@@ -175,7 +182,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
         meterViewport.view.zoomIn ? 'Zoom in to see all locations' :
           browse && mapReports && mapReports.total === mapReports.missing ? 'No sensor reports here' :
             browse === 'fresh' && mapCounts ? mapCounts.vacant + ' fresh vacancy reports' :
-              browse === 'recent' ? 'Older reports · Up to 60 min' : lastReported ? 'Last reported occupancy' : ''
+              browse === 'reports' ? 'Recently reported · Up to ' + (meterViewport.view.displayWindowSeconds ?? 1800) / 60 + ' min' :
+              browse === 'recent' ? 'Older reports · Up to ' + (meterViewport.view.displayWindowSeconds ?? 1800) / 60 + ' min' : lastReported ? 'Last reported occupancy' : ''
   const canRoute = Boolean(submitted && result?.routingGraphId) && (!selectedSearchMeter || !searched.changed)
   const emptyResults = submitted?.vacantOnly
     ? 'No fresh vacancy reports for this search. Try All locations.'
@@ -327,30 +335,31 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           {mapBounds && (!mapEnabled || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, onBounds: metersEnabled ? setMeterBounds : undefined,
               onSelect: (id) => { if (result && !picking) chooseCandidate(id) } }}
-              meters={showMeters ? { points: meterStates.points, lastReported, cluster: !!browse,
+              meters={showMeters ? { points: meterStates.points, lastReported, recentReports: browse === 'reports', cluster: !!browse,
                 selected: selectedMeterId, onSelect: chooseMeter } : undefined}
-              touchPan selectedId={selected} basemap={basemap} destination={{ point: destination, origin,
-                focus: meterFocus ?? focus, resultBounds: meterFocus && !activeRoute ? undefined : resultBounds, picking: !!picking,
+              touchPan selectedId={selected} basemap={demo ? demoBasemap : basemap} destination={{ point: destination, origin,
+                focus: meterFocus ?? focus, parkingPoint: selectedOSM?.point, resultBounds: meterFocus && !activeRoute ? undefined : resultBounds, picking: !!picking,
                 onPick: (point) => { if (picking) setPoint(picking, point, 'Map point selected') },
                 drivePath: activeRoute?.driving.geometry, walkPath: activeRoute?.walking.geometry }} /> :
             <p className="preview-empty" role="status">{mapBounds ? 'Loading the local map…' : 'Choose a destination to see parking.'}</p>}
           {(mapStatus || meterViewport.view?.truncated && browse) && <p className="map-status" role="status">
             {browse === 'fresh' && !meterViewport.failed && !!mapCounts?.vacant && <span className="map-status-dot" aria-hidden="true" />}
             {mapStatus}{meterViewport.view?.truncated && browse ? ' · Showing up to 500 reports' : ''}
-            {browse === 'recent' && mapReports && mapReports.total > mapReports.missing && !picking && !meterViewport.failed &&
-              <span className="older-key"><span>Vacant</span><span>Occupied</span></span>}
+            {(browse === 'recent' || browse === 'reports') && mapReports && mapReports.total > mapReports.missing && !picking && !meterViewport.failed &&
+              <span className={'older-key' + (browse === 'reports' ? ' older-key--recent' : '')}>
+                <span>{browse === 'reports' ? 'Older vacant' : 'Vacant'}</span><span>Occupied</span></span>}
           </p>}
           {(selectedMeter || selectedCandidate) && <div className="map-parking-card" aria-label="Selected parking" role="region">
             <button type="button" className="selection-close" aria-label="Close parking details" onClick={() => chooseMeter('')}>×</button>
-            <ParkingCard meter={selectedMeter} street={selectedCandidate?.street}
+            <ParkingCard meter={selectedMeter} street={selectedCurb?.street} osm={selectedOSM}
               asOf={selectedMeterTime} historical={lastReported}
               routing={activeRoute ?? selectedMeterCandidate?.routing ?? selectedCandidate?.routing}
               distance={selectedMeterCandidate?.distanceMeters ?? selectedCandidate?.distanceMeters}
-              action={canRoute ? (routeRequested ? undefined : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
+              action={canRoute ? (routeRequested ? undefined : selectedFacility ? 'Route to map point' : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
               onAction={pickRoute} onDetails={() => diagnostics.current?.showModal()} />
             <p className="selection-route-status">Rules unverified</p>
             {routeRequested && canRoute && <p className="selection-route-status" role="status">
-              {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? 'Route on map' :
+              {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? selectedFacility ? 'Route to mapped reference point' : 'Route on map' :
                 pathFailed || meterRoute ? 'Route unavailable' : 'Finding route…'}
             </p>}
           </div>}
@@ -368,6 +377,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           <div className="planner-top">
             <header className="search-header">
               <h1 aria-label="Find parking nearby">Curb<span>OS</span></h1>
+              {demo && <span className="demo-label">Synthetic demo</span>}
               <button type="button" className="planner-details" onClick={() => diagnostics.current?.showModal()}>Diagnostics</button>
             </header>
             <form className="search-controls" onSubmit={search} aria-label="Destination search">
@@ -428,9 +438,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
               </div>
             </form>
             {metersEnabled && <div className="parking-filter" role="group" aria-label="Parking availability">
-              <button type="button" aria-pressed={meterLayer === 'fresh'} disabled={waiting} onClick={() => changeAvailabilityFilter('fresh')}>Fresh vacancies</button>
+              <button type="button" aria-pressed={meterLayer === 'reports'} disabled={waiting} onClick={() => changeAvailabilityFilter('reports')}>Recent reports</button>
+              <button type="button" aria-pressed={meterLayer === 'fresh'} disabled={waiting} onClick={() => changeAvailabilityFilter('fresh')}>Fresh only</button>
               <button type="button" aria-pressed={meterLayer === 'all'} disabled={waiting} onClick={() => changeAvailabilityFilter('all')}>All locations</button>
-              <button type="button" aria-pressed={meterLayer === 'recent'} disabled={waiting} onClick={() => changeAvailabilityFilter('recent')}>Older reports</button>
             </div>}
             {error && <p className="planner-error" role="alert">{error}</p>}
           </div>
@@ -440,6 +450,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
               onClick={() => setSheetOpen(!sheetOpen)}>{result ? 'Search results' : 'Parking in view'}</button>
             <div className="sheet-content">
               <h2>{result ? 'Nearby parking' : 'Parking in view'}</h2>
+              {shown && <ParkingPlan candidates={shown} journey={journey} onSelect={chooseResult} />}
               {result ? <>
                 {shown?.length ? <RankedCandidates candidates={shown} historical={lastReported}
                   asOf={searched.asOf ?? searchMeterPin?.asOf} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected}
@@ -471,6 +482,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           {mapReports && <MeterStatistics label="Full clipped viewport" counts={mapCounts ?? mapReports} lastReported={!mapCounts || lastReported} />}
           {radiusCounts && last && <MeterStatistics label={'Search radius · ' + last.radiusMeters.toLocaleString() + ' m'}
             counts={radiusCounts} lastReported={lastReported} />}
+          <button type="button" aria-pressed={meterLayer === 'recent'} onClick={() => changeAvailabilityFilter(meterLayer === 'recent' ? 'reports' : 'recent')}>Older reports only</button>
           <button type="button" aria-pressed={meterLayer === 'history'} onClick={() => changeAvailabilityFilter(meterLayer === 'history' ? 'all' : 'history')}>All last reports</button>
           <button type="button" aria-pressed={meterLayer === 'legal'} onClick={() => changeAvailabilityFilter(meterLayer === 'legal' ? 'all' : 'legal')}>Source curb segments</button>
         </>}
@@ -478,6 +490,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           <h3>Destination search</h3>
           <p>{submitted?.origin ? 'Departure' : 'Intended curb arrival'} {localTime(result.departureAt)} · {result.stayMinutes ? result.stayMinutes + ' min planned' : 'Any duration'}</p>
           <p>{result.nearby.meterSpaces} nearby meter spaces · {result.nearby.curbSegments} nearby curb segments within {last.radiusMeters.toLocaleString()} m.</p>
+          <p>{result.nearby.osmCurbs ?? 0} OSM curb sides · {result.nearby.facilities ?? 0} mapped facilities</p>
           <p>{shown?.length ?? 0} shown. Counts describe each source. Physical overlap is unverified.</p>
           <RankingContext policy={result.ranking} />
           <RankingDiagnostics candidates={shown ?? []} policy={result.ranking} />
@@ -491,7 +504,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           pending={!meterRoute} canRoute={canRoute && routeRequested} close={() => diagnostics.current?.close()} />}
         {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
           waiting={canRoute && routeRequested && !path && !pathFailed} failed={pathFailed} />}
-        {selectedCandidate && <CandidateDetails candidate={selectedCandidate} source={summary} />}
+        {selectedCurb && <CandidateDetails candidate={selectedCurb} source={summary} />}
+        {selectedOSM && <section aria-label="OpenStreetMap evidence">
+          <h3>OpenStreetMap evidence</h3>
+          <p>{selectedOSM.ref} · {selectedOSM.side ?? 'Facility map anchor'} · {summary.osmSourceAsOf}</p>
+          <p>Way geometry describes the mapped street, with physical curb placement and legal rules unverified.</p>
+          <dl>{Object.entries(selectedOSM.tags).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+        </section>}
         <section aria-label="Source coverage and provenance">
           <h3>Source coverage and provenance</h3>
           <p>{summary.title}</p>
@@ -500,6 +519,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build }: Capa
           <p>Conditional CRS84. Source CRS and physical curb placement remain unverified.</p>
           <dl>
             <dt>Search snapshot SHA-256</dt><dd><code>{summary.snapshotSHA256}</code></dd>
+            {summary.osmSourceSHA256 && <><dt>OpenStreetMap PBF SHA-256 · {summary.osmSourceAsOf}</dt>
+              <dd><code>{summary.osmSourceSHA256}</code> · <a href="https://www.openstreetmap.org/copyright">OpenStreetMap ODbL</a></dd></>}
             {summary.routingGraphId && <><dt>Local OSRM graph</dt><dd><code>{summary.routingGraphId}</code></dd></>}
             {summary.areaId && <><dt>Source Area</dt><dd>{summary.areaId}</dd></>}
             <dt>Captured batch</dt><dd>{summary.batchId}</dd>
