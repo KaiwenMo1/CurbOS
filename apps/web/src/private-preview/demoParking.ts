@@ -1,5 +1,5 @@
 import type { Meter } from './meterClient'
-import type { OSMCandidate } from './searchClient'
+import type { Place, OSMCandidate } from './searchClient'
 
 const asOf = Date.parse('2026-12-07T17:00:00Z')
 export const demoReportTime = new Date(asOf).toISOString()
@@ -30,5 +30,11 @@ export const demoCurbs: OSMCandidate[] = [
 
 export const demoFacilities: OSMCandidate[] = [
   { kind: 'PARKING_FACILITY', id: 'demo-garage', osm: { ref: 'demo-facility-1', street: 'Demo Library Garage',
-    point: [-0.00195, -0.00043], tags: {} } },
+    point: [-0.00195, -0.00043], access: 'public', tags: {} } },
 ]
+
+export const demoPlaces: Place[] = [
+  { id: 'demo-library', name: 'Demo Library', point: [0, 0.00038] },
+  { id: 'demo-coffee', name: 'Demo Coffee', point: [0.0008, -0.00045] },
+  { id: 'demo-home', name: 'Demo Home', point: [-0.0012, 0.001] },
+].map(({ id, name, point }) => ({ id, name, label: name, kind: 'Place', approximate: false, point: point as [number, number] }))

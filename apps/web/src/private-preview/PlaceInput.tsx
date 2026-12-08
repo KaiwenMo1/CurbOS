@@ -3,13 +3,14 @@ import { suggestPlaces, type Place } from './searchClient'
 
 type Matches = { query: string; places: Place[]; unavailable?: boolean }
 
-export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }: {
+export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose, suggest = suggestPlaces }: {
   label: string
   value: string
   selected: boolean
   enabled: boolean
   onEdit(value: string): void
   onChoose(place: Place): void
+  suggest?: typeof suggestPlaces
 }) {
   const id = useId()
   const listId = id + '-places'
@@ -28,14 +29,14 @@ export function PlaceInput({ label, value, selected, enabled, onEdit, onChoose }
     if (!eligible) return
     const request = new AbortController()
     const timer = window.setTimeout(() => {
-      void suggestPlaces(query, request.signal).then((places) => {
+      void suggest(query, request.signal).then((places) => {
         if (!request.signal.aborted) setMatches({ query, places })
       }).catch(() => {
         if (!request.signal.aborted) setMatches({ query, places: [], unavailable: true })
       })
     }, 210)
     return () => { window.clearTimeout(timer); request.abort() }
-  }, [eligible, query, attempt])
+  }, [eligible, query, attempt, suggest])
 
   function choose(place: Place) {
     onChoose(place)
