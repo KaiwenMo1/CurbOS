@@ -145,3 +145,9 @@ These timings are medians of five warm local requests after a discarded first re
 [CONFIRMED] Real Chromium exercised Westwood facility routing, Sawtelle permit hint filtering, a Downtown meter route, and a Vinton Avenue parked-car save, reload, calendar download and clear. The return route received a 57.4-second OSRM walking estimate. The clipped permit view displayed 103 validated feature parts. The clean-source demo reached a loopback URL in 14 seconds on WSL2 with warm caches. Cold-network and alternate browser coverage remain unmeasured.
 
 [PARTIAL] CURB-derived records and municipal facility attributes still require the existing publisher confirmation. The permit visualization uses the same CC0 LADOT source and the shaded-area approach as a presentation reference. Directed lines use native MapLibre offsets. No upstream application code is included. [Publisher request](../../apps/web/PRIVATE_PREVIEW.md#publisher-confirmation-for-sweeping-and-municipal-facilities)
+
+## Static public demo
+
+[CONFIRMED] PR #37 merged at `63387ec91a40ccb2275b14121cfad1b51ba3c4c6`. The static demo review reuses the map and planner with fictional places and a frozen scenario. Chromium exercised desktop and narrow phone viewports under the Pages project path. Requests stayed within the static build, with no API or provider calls. The installation manifest and both icons were served successfully.
+
+[PARTIAL] The artifact is ready for Pages review. Public deployment, mobile home-screen installation, external-source approvals and real-data beta operation have separate evidence requirements. [Public demo runbook](../../apps/web/PUBLIC_DEMO.md)

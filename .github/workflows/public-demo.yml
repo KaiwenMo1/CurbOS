@@ -1,0 +1,53 @@
+name: Public parking demo
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Build and test the static demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - run: npm --prefix apps/web run build:demo
+      - run: npm --prefix apps/web exec -- playwright install --with-deps --only-shell chromium
+      - run: npm --prefix apps/web run test:demo
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: synthetic-parking-demo
+          path: apps/web/dist-demo
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v5.0.0
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: apps/web/dist-demo
+
+  deploy:
+    name: Deploy reviewed main to GitHub Pages
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the synthetic demo
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1

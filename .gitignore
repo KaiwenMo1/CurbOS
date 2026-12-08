@@ -23,6 +23,7 @@ coverage.out
 # Node/Vite output
 node_modules/
 dist/
+dist-demo/
 coverage/
 *.tsbuildinfo
 
