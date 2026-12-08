@@ -50,3 +50,21 @@ export async function loadPrivateBasemap(): Promise<StyleSpecification> {
     ],
   }
 }
+
+export const demoBasemap: StyleSpecification = {
+  version: 8,
+  sources: {
+    streets: { type: 'geojson', data: { type: 'MultiLineString', coordinates: [
+      ...[-0.0025, -0.0015, -0.0006, 0.0002, 0.001, 0.0019].map(x => [[x, -0.0025], [x, 0.0025]]),
+      ...[-0.0022, -0.001, -0.0002, 0.00065, 0.0014, 0.0022].map(y => [[-0.0039, y], [0.0039, y]]),
+    ] } },
+    park: { type: 'geojson', data: { type: 'Polygon', coordinates: [[
+      [0.00025, 0.0007], [0.00095, 0.0007], [0.00095, 0.00135], [0.00025, 0.00135], [0.00025, 0.0007],
+    ]] } },
+  },
+  layers: [
+    { id: 'ground', type: 'background', paint: { 'background-color': '#e9e9dc' } },
+    { id: 'park', source: 'park', type: 'fill', paint: { 'fill-color': '#b8d7b8' } },
+    { id: 'streets', source: 'streets', type: 'line', paint: { 'line-color': '#fbfcf5', 'line-width': 8 } },
+  ],
+}

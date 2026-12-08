@@ -4,6 +4,8 @@ package parkingsearch
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"time"
@@ -21,6 +23,7 @@ type Radius struct {
 type Options struct {
 	Home, Out                 Radius
 	HomeDrivePct, OutDrivePct int
+	MeterDisplayMinutes       int
 	Factor                    int
 	Target                    int
 	Cap                       int
@@ -28,12 +31,12 @@ type Options struct {
 
 func Defaults() Options {
 	return Options{Home: Radius{100, 600}, Out: Radius{200, 1000}, HomeDrivePct: 30, OutDrivePct: 50,
-		Factor: 2, Target: 20, Cap: 50}
+		MeterDisplayMinutes: 30, Factor: 2, Target: 20, Cap: 50}
 }
 
 func (o Options) valid() bool {
 	validRadius := func(r Radius) bool { return r.Initial >= 1 && r.Maximum >= r.Initial && r.Maximum <= 10_000 }
-	return validRadius(o.Home) && validRadius(o.Out) && o.Factor >= 2 && o.Factor <= 8 &&
+	return validRadius(o.Home) && validRadius(o.Out) && o.MeterDisplayMinutes >= 15 && o.MeterDisplayMinutes <= 120 && o.Factor >= 2 && o.Factor <= 8 &&
 		o.Target >= 1 && o.Target <= 100 && o.Cap >= 1 && o.Cap <= 100 &&
 		o.HomeDrivePct >= 1 && o.HomeDrivePct <= 99 && o.OutDrivePct >= 1 && o.OutDrivePct <= 99
 }
@@ -58,13 +61,15 @@ type Summary struct {
 	MeterFeed         bool              `json:"meterFeed,omitempty"`
 	MeterBrowseBounds *occupancy.Bounds `json:"meterBrowseBounds,omitempty"`
 	Provenance
-	SnapshotSHA256 string         `json:"snapshotSHA256"`
-	Bounds         *[4]float64    `json:"bounds"`
-	RoutingGraphID string         `json:"routingGraphId,omitempty"`
-	Overview       []OverviewLine `json:"overview"`
-	ScopedCount    int            `json:"scopedCount"`
-	Searchable     int            `json:"searchableCount"`
-	Excluded       int            `json:"excludedCount"`
+	SnapshotSHA256  string         `json:"snapshotSHA256"`
+	Bounds          *[4]float64    `json:"bounds"`
+	RoutingGraphID  string         `json:"routingGraphId,omitempty"`
+	OSMSourceAsOf   string         `json:"osmSourceAsOf,omitempty"`
+	OSMSourceSHA256 string         `json:"osmSourceSHA256,omitempty"`
+	Overview        []OverviewLine `json:"overview"`
+	ScopedCount     int            `json:"scopedCount"`
+	Searchable      int            `json:"searchableCount"`
+	Excluded        int            `json:"excludedCount"`
 }
 
 type Step struct {
@@ -74,6 +79,7 @@ type Step struct {
 
 type Candidate struct {
 	*Zone
+	OSM                          *OSMRecord        `json:"osm,omitempty"`
 	ID                           string            `json:"id"`
 	Kind                         string            `json:"kind"`
 	Meter                        *occupancy.Meter  `json:"meter,omitempty"`
@@ -91,11 +97,15 @@ type Candidate struct {
 const (
 	curbSegment = "CURB_SEGMENT"
 	meterSpace  = "METER_SPACE"
+	osmCurb     = "OSM_CURB"
+	facility    = "PARKING_FACILITY"
 )
 
 type SourceCounts struct {
 	MeterSpaces  int `json:"meterSpaces"`
 	CurbSegments int `json:"curbSegments"`
+	OSMCurbs     int `json:"osmCurbs,omitempty"`
+	Facilities   int `json:"facilities,omitempty"`
 }
 
 type Result struct {
@@ -122,12 +132,14 @@ type Engine struct {
 	summary           Summary
 	options           Options
 	zones             map[string]Zone
+	osm               map[string]OSMRecord
 }
 
 const tempSchema = `
 CREATE TEMP TABLE private_search_zones (
-	id uuid PRIMARY KEY,
-	line public.geography(LineString,4326) NOT NULL
+	id text PRIMARY KEY,
+ kind text NOT NULL,
+ line public.geography(Geometry,4326) NOT NULL
 		CHECK (public.ST_IsValid(line::public.geometry, 0))
 );
 CREATE INDEX ON private_search_zones USING gist (line);`
@@ -137,11 +149,11 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 		return nil, errCorpus
 	}
 	e := &Engine{
-		options: options, zones: make(map[string]Zone),
+		options: options, zones: make(map[string]Zone), osm: make(map[string]OSMRecord),
 		summary: Summary{Provenance: corpus.Provenance, SnapshotSHA256: digest,
 			ScopedCount: len(corpus.Zones), Overview: []OverviewLine{}},
 	}
-	type row struct{ id, geometry string }
+	type row struct{ id, geometry, kind string }
 	rows := make([]row, 0, len(corpus.Zones))
 	bounds := [4]float64{180, 85, -180, -85}
 	for _, z := range corpus.Zones {
@@ -154,7 +166,7 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 			return nil, errCorpus
 		}
 		e.zones[z.ID] = z
-		rows = append(rows, row{id: z.ID, geometry: string(raw)})
+		rows = append(rows, row{id: z.ID, geometry: string(raw), kind: curbSegment})
 		for _, p := range z.Geometry.Coordinates {
 			bounds = [4]float64{min(bounds[0], p[0]), min(bounds[1], p[1]), max(bounds[2], p[0]), max(bounds[3], p[1])}
 		}
@@ -174,6 +186,31 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 		e.summary.Overview = append(e.summary.Overview, OverviewLine{z.ID, z.Geometry, z.QA})
 	}
 
+	if corpus.osm != nil {
+		source := corpus.osm
+		e.summary.OSMSourceAsOf, e.summary.OSMSourceSHA256 = source.SourceAsOf, source.SourceSHA256
+		sum := sha256.Sum256([]byte(digest + ":" + source.digest))
+		e.summary.SnapshotSHA256 = hex.EncodeToString(sum[:])
+		for _, record := range source.Records {
+			id := record.identity()
+			kind := osmCurb
+			var geometry any = record.Geometry
+			if record.Point != nil {
+				kind = facility
+				geometry = struct {
+					Type        string `json:"type"`
+					Coordinates Point  `json:"coordinates"`
+				}{"Point", *record.Point}
+			}
+			raw, err := json.Marshal(geometry)
+			if err != nil {
+				return nil, errCorpus
+			}
+			e.osm[id] = record
+			rows = append(rows, row{id, string(raw), kind})
+		}
+	}
+
 	cfg = cfg.Copy()
 	cfg.MaxConns = 2
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
@@ -190,8 +227,8 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 		var batch pgx.Batch
 		for _, row := range rows {
 			batch.Queue(`INSERT INTO pg_temp.private_search_zones VALUES
-				($1::uuid, public.ST_SetSRID(public.ST_GeomFromGeoJSON($2::text),4326)::public.geography)`,
-				row.id, row.geometry)
+				($1, $2, public.ST_SetSRID(public.ST_GeomFromGeoJSON($3::text),4326)::public.geography)`,
+				row.id, row.kind, row.geometry)
 		}
 		if err := tx.SendBatch(ctx, &batch).Close(); err != nil {
 			return err
@@ -227,11 +264,15 @@ const radiusSQL = `
 WITH point AS (
 	SELECT public.ST_SetSRID(public.ST_MakePoint($1,$2),4326)::public.geography AS location
 )
-SELECT id::text, public.ST_Distance(line,location) AS distance, count(*) OVER()
-FROM pg_temp.private_search_zones CROSS JOIN point
-WHERE public.ST_DWithin(line,location,$3)
-ORDER BY distance, id
-LIMIT $4`
+SELECT id, kind, distance, total FROM (
+	SELECT id, kind, distance, count(*) OVER (PARTITION BY kind) AS total,
+		row_number() OVER (PARTITION BY kind ORDER BY distance, id) AS position
+	FROM (
+		SELECT id, kind, public.ST_Distance(line,location) AS distance
+		FROM pg_temp.private_search_zones CROSS JOIN point
+		WHERE public.ST_DWithin(line,location,$3)
+	) AS hits
+) AS ranked WHERE position <= $4 ORDER BY distance,id`
 
 func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 	r := e.options.Home
@@ -274,20 +315,39 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		}
 		var counts SourceCounts
 		candidates := make([]Candidate, 0, e.options.Cap)
-		var id string
+		var id, kind string
 		var distance float64
-		_, err = pgx.ForEachRow(hits, []any{&id, &distance, &counts.CurbSegments}, func() error {
-			zone, ok := e.zones[id]
-			if !ok {
+		var total int
+		_, err = pgx.ForEachRow(hits, []any{&id, &kind, &distance, &total}, func() error {
+			candidate := Candidate{ID: id, Kind: kind, DistanceMeters: distance,
+				Group: incompleteDiscovery, LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN",
+				Occupancy: "UNKNOWN", PredictedArrivalAvailability: "UNKNOWN"}
+			switch kind {
+			case curbSegment:
+				zone, ok := e.zones[id]
+				if !ok {
+					return errCorpus
+				}
+				counts.CurbSegments = total
+				candidate.Zone = &zone
+				if zone.QA == "ACCEPTED" {
+					candidate.Group = potentialDiscovery
+				}
+			case osmCurb, facility:
+				record, ok := e.osm[id]
+				if !ok {
+					return errCorpus
+				}
+				candidate.OSM = &record
+				if kind == osmCurb {
+					counts.OSMCurbs = total
+				} else {
+					counts.Facilities = total
+				}
+			default:
 				return errCorpus
 			}
-			group := potentialDiscovery
-			if zone.QA == "REVIEW_REQUIRED" {
-				group = incompleteDiscovery
-			}
-			candidates = append(candidates, Candidate{Zone: &zone, ID: id, Kind: curbSegment, DistanceMeters: distance, Group: group,
-				LegalEligibility: "UNKNOWN", Cost: "UNKNOWN", VehicleFit: "UNKNOWN", Occupancy: "UNKNOWN",
-				PredictedArrivalAvailability: "UNKNOWN"})
+			candidates = append(candidates, candidate)
 			return nil
 		})
 		if err != nil {
@@ -303,12 +363,15 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			counts.MeterSpaces = meterCounts.Total
 			result.MeterCounts = &meterCounts
 		}
-		matched := counts.CurbSegments + counts.MeterSpaces
+		matched := counts.CurbSegments + counts.OSMCurbs + counts.Facilities + counts.MeterSpaces
 		if req.VacantOnly {
 			matched = meterCounts.Vacant
 		}
 		result.Steps = append(result.Steps, Step{radius, matched})
-		if matched < e.options.Target && radius < r.Maximum {
+		// The nearby meter count alone must not stop a residential search
+		// before any mapped curb side has been found.
+		lookForCurb := req.Journey == "home" && !req.VacantOnly && len(e.osm) != 0 && counts.OSMCurbs == 0
+		if (matched < e.options.Target || lookForCurb) && radius < r.Maximum {
 			continue
 		}
 		result.StopReason = "RADIUS_LIMIT"
@@ -320,7 +383,7 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 			candidates = candidates[:0]
 			meters = meters[:min(len(meters), meterCounts.Vacant)]
 		} else {
-			candidates, meters = shortlist(candidates, meters, e.options.Cap)
+			candidates, meters = shortlist(prioritizeFallback(candidates), meters, e.options.Cap)
 		}
 		for _, meter := range meters {
 			candidates = append(candidates, Candidate{ID: "meter:" + meter.ID, Kind: meterSpace, DistanceMeters: meter.Distance,
@@ -339,6 +402,23 @@ func (e *Engine) Search(ctx context.Context, req Request) (Result, error) {
 		}
 		return result, nil
 	}
+}
+
+// Reserve the first mapped curb and facility within the chosen search radius.
+func prioritizeFallback(candidates []Candidate) []Candidate {
+	first := 0
+	for _, kind := range []string{osmCurb, facility} {
+		for i := first; i < len(candidates); i++ {
+			if candidates[i].Kind == kind {
+				row := candidates[i]
+				copy(candidates[first+1:i+1], candidates[first:i])
+				candidates[first] = row
+				first++
+				break
+			}
+		}
+	}
+	return candidates
 }
 
 func shortlist(curbs []Candidate, meters []occupancy.NearbyMeter, cap int) ([]Candidate, []occupancy.NearbyMeter) {

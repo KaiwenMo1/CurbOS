@@ -26,6 +26,14 @@ func main() {
 	digest := flag.String("snapshot", "", "expected corpus SHA-256")
 	socket := flag.String("socket", "", "owner-only Unix socket path")
 	options := parkingsearch.Defaults()
+	if display := os.Getenv("CURBOS_PRIVATE_METER_DISPLAY_MINUTES"); display != "" {
+		value, err := strconv.Atoi(display)
+		if err != nil || value < 15 || value > 120 {
+			fmt.Fprintln(os.Stderr, "Choose a report display window from 15 to 120 minutes.")
+			os.Exit(2)
+		}
+		options.MeterDisplayMinutes = value
+	}
 	flag.IntVar(&options.Home.Initial, "home-initial", options.Home.Initial, "Going Home initial radius in meters")
 	flag.IntVar(&options.Home.Maximum, "home-max", options.Home.Maximum, "Going Home maximum radius in meters")
 	flag.IntVar(&options.Out.Initial, "out-initial", options.Out.Initial, "Going Out initial radius in meters")
@@ -65,6 +73,11 @@ func run(ctx context.Context, path, digest, socket string, options parkingsearch
 	corpus, err := parkingsearch.LoadCorpus(path, digest)
 	if err != nil {
 		return err
+	}
+	if overlay, pin := os.Getenv("CURBOS_PRIVATE_OSM"), os.Getenv("CURBOS_PRIVATE_OSM_SHA256"); overlay != "" || pin != "" {
+		if err := corpus.AttachOSM(overlay, pin); err != nil {
+			return errors.New("private OSM snapshot validation failed")
+		}
 	}
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

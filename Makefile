@@ -1,7 +1,13 @@
 PYTHON ?= python3
 RUFF ?= ruff
 
-.PHONY: private-dev meter-test bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test rules-test api-test e2e-test cds-unit cds-lint cds-test
+.PHONY: demo setup-live private-dev meter-test bootstrap fmt fmt-check lint typecheck test build check db-migrate db-status db-test rules-test api-test e2e-test cds-unit cds-lint cds-test
+
+demo:
+	bash tools/demo.sh
+
+setup-live:
+	bash tools/prepare-live-osm.sh
 
 private-dev:
 	bash tools/private-dev.sh
@@ -30,6 +36,7 @@ typecheck:
 test:
 	cd backend && go test -race ./...
 	npm --prefix apps/web run test -- --run
+	PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s tests/fixtures -p test_private_osm.py
 
 build:
 	mkdir -p backend/bin

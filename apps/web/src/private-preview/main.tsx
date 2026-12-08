@@ -8,5 +8,5 @@ import './preview.css'
 const root = document.getElementById('root')
 if (!root) throw new Error('Private preview root is missing')
 createRoot(root).render(<StrictMode>{root.hasAttribute('data-private-search') ?
-  <SearchWorkspace mapEnabled={root.hasAttribute('data-basemap')} geocoderEnabled={root.hasAttribute('data-geocoder')} build={root.dataset.build} /> :
+  <SearchWorkspace mapEnabled={root.hasAttribute('data-basemap')} geocoderEnabled={root.hasAttribute('data-geocoder')} build={root.dataset.build} demo={root.hasAttribute('data-demo')} /> :
   <Preview />}</StrictMode>)

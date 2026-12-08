@@ -76,3 +76,7 @@ When a new decision is accepted, record its date, owner/approval reference, the 
 ## Private map-first product preference
 
 [CONFIRMED] The owner requested a map-first private workspace with a compact destination planner, lightweight parking and route cards, and technical evidence available through one diagnostics panel. Fresh vacancy reports should be discoverable before choosing a destination. Preserve the five-minute green policy and expose older reports separately with ages. These choices govern presentation of retained evidence. New feeds require verified access and permitted reuse. Facility counts and street-meter states represent distinct resources. [Runtime plan and evidence](DEVELOPMENT_STATUS.md#map-first-private-planner-review) · [ADR-005, ADR-006 and ADR-019](../architecture/DECISION_REGISTER.md)
+
+## Reuse-first product direction
+
+[CONFIRMED] The owner prioritizes product coverage, maintainability and developer setup, with mature components preferred over new abstractions. The proposed selective reuse keeps the existing private planner, exact LADOT projection and routing, and prepares source-tagged OSM sides and facilities offline. The configurable 30-minute browsing window is a presentation choice. The five-minute freshness and legal evidence contracts continue. [Comparative evidence and engineering scope](DEVELOPMENT_STATUS.md#reuse-first-parking-pilot) · [ADR-005, ADR-006 and ADR-028](../architecture/DECISION_REGISTER.md)

@@ -122,6 +122,29 @@ func TestPostGISSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer engine.Close()
+	t.Run("mapped curb discovery extends the home radius and preserves source identities", func(t *testing.T) {
+		withOSM := sample()
+		withOSM.osm = &osmOverlay{digest: strings.Repeat("f", 64), Records: []OSMRecord{
+			{Ref: "way/101", Street: "Synthetic side", Side: "RIGHT",
+				Geometry: &Line{"LineString", []Point{{0.002, 0}, {0.003, 0}}}},
+			{Ref: "way/102", Street: "Synthetic facility", Point: &Point{0.001, 0}},
+		}}
+		osmOptions := Defaults()
+		osmOptions.Target, osmOptions.Cap = 2, 3
+		projection, err := Open(ctx, cfg, withOSM, sha, osmOptions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer projection.Close()
+		got, err := projection.Search(ctx, Request{Destination: &Point{0, 0}, Journey: "home"})
+		if err != nil || len(got.Steps) != 3 || got.Steps[2].RadiusMeters != 400 ||
+			got.Nearby.OSMCurbs != 1 || got.Nearby.Facilities != 1 || got.SnapshotSHA256 == sha ||
+			len(got.Candidates) != 3 || got.Candidates[0].Kind != osmCurb || got.Candidates[1].Kind != facility ||
+			got.Candidates[0].ID != "osm:way/101:RIGHT" || got.Candidates[0].LegalEligibility != "UNKNOWN" ||
+			got.Candidates[1].Occupancy != "UNKNOWN" || got.Candidates[1].OSM.Point[0] != 0.001 {
+			t.Fatalf("unexpected mapped candidates: %+v %v", got, err)
+		}
+	})
 	for _, tc := range []struct {
 		mode  string
 		steps []Step

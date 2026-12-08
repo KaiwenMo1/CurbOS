@@ -42,8 +42,17 @@ func anchor(candidate Candidate) routing.Point {
 	if candidate.Meter != nil {
 		return routing.Point(candidate.Meter.Point)
 	}
-	points := make([]routing.Point, len(candidate.Geometry.Coordinates))
-	for i, point := range candidate.Geometry.Coordinates {
+	var geometry *Line
+	if candidate.OSM != nil {
+		if candidate.OSM.Point != nil {
+			return routing.Point(*candidate.OSM.Point)
+		}
+		geometry = candidate.OSM.Geometry
+	} else {
+		geometry = candidate.Geometry
+	}
+	points := make([]routing.Point, len(geometry.Coordinates))
+	for i, point := range geometry.Coordinates {
 		points[i] = routing.Point(point)
 	}
 	return routing.Midpoint(points)

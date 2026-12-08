@@ -138,10 +138,10 @@ try {
     method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
   })
   assert.equal(disabledMeter.status, 404)
-  const disabledExplorer = await fetch(`${origin}/private/explorer`, {
+  const retiredExplorer = await fetch(`${origin}/private/explorer`, {
     method: 'POST', body: '{}', headers: { ...meterHeaders, origin },
   })
-  assert.equal(disabledExplorer.status, 404)
+  assert.equal(retiredExplorer.status, 405)
   const invalidRanking = await fetch(`${origin}/private/search`, {
     method: 'POST', body: JSON.stringify({ destination: [0, 0], journey: 'home', rankMode: 'UNSUPPORTED' }), headers: {
       'content-type': 'application/json', 'x-curbos-private-search': '1', origin,

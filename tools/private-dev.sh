@@ -10,6 +10,10 @@ if [[ ! -f "$config" || -L "$config" || ! -O "$config" || "$(stat -c '%a' "$conf
 fi
 set -a
 source "$config"
+if [[ -z "${CURBOS_PRIVATE_OSM:-}" && -e "$config.osm" ]]; then
+  [[ -f "$config.osm" && ! -L "$config.osm" && -O "$config.osm" && "$(stat -c '%a' "$config.osm")" == 600 ]]
+  source "$config.osm"
+fi
 set +a
 : "${CURBOS_PRIVATE_WORKSPACE_DIR:?Select your existing persistent workspace}"
 : "${CURBOS_PRIVATE_METER_INVENTORY:?Select your approved inventory}"

@@ -153,10 +153,11 @@ type Snapshot struct {
 
 type View struct {
 	Snapshot
-	Nearby    *NearbyCounts `json:"nearby,omitempty"`
-	Truncated bool          `json:"truncated"`
-	ZoomIn    bool          `json:"zoomIn"`
-	Meters    []Meter       `json:"meters"`
+	Nearby               *NearbyCounts `json:"nearby,omitempty"`
+	Truncated            bool          `json:"truncated"`
+	ZoomIn               bool          `json:"zoomIn"`
+	Meters               []Meter       `json:"meters"`
+	DisplayWindowSeconds int           `json:"displayWindowSeconds,omitempty"`
 }
 
 const viewLimit = 500
@@ -247,58 +248,6 @@ func readNearby(rows pgx.Rows, snapshot Snapshot, cap int) ([]NearbyMeter, Nearb
 	return hits, counts, err
 }
 
-// Explore uses the approved central LA basemap extent and the active
-// inventory. It returns at most 30 fresh candidates in newest-first order.
-func (s Store) Explore(ctx context.Context, freshSeconds int) (View, error) {
-	const cap = 30
-	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return View{}, err
-	}
-	defer tx.Rollback(ctx)
-	out := View{Meters: []Meter{}}
-	out.Snapshot, err = ReadSnapshot(ctx, tx, freshSeconds)
-	if err != nil {
-		return out, err
-	}
-	region := RegionalBrowseBounds()
-	rows, err := tx.Query(ctx, `
-		WITH matches AS (
-			SELECT s.space_id,0::double precision AS distance,o.observed_at,o.state,
-				CASE WHEN o.observed_at>$6 THEN o.state END AS fresh
-			FROM meter_feed.space s LEFT JOIN meter_feed.latest o USING (inventory_sha256,space_id)
-			WHERE s.inventory_sha256=$3 AND s.geom && public.ST_MakeEnvelope($1,$2,$4,$7,4326)
-		)`+nearbyTotals+` ORDER BY (fresh IS NOT DISTINCT FROM 'VACANT') DESC,observed_at DESC NULLS LAST,space_id LIMIT $5`,
-		region[0], region[1], out.InventorySHA256, region[2], cap, out.freshCutoff(), region[3])
-	if err != nil {
-		return out, err
-	}
-	hits, counts, err := readNearby(rows, out.Snapshot, cap)
-	if err != nil {
-		return out, err
-	}
-	out.Nearby = &counts
-	ids := make([]string, min(len(hits), counts.Vacant))
-	for i := range ids {
-		ids[i] = hits[i].ID
-	}
-	if len(ids) > 0 {
-		meters, err := ReadMeters(ctx, tx, out.Snapshot, ids)
-		if err != nil {
-			return out, err
-		}
-		byID := make(map[string]Meter, len(meters))
-		for _, m := range meters {
-			byID[m.ID] = m
-		}
-		for _, id := range ids {
-			out.Meters = append(out.Meters, byID[id])
-		}
-	}
-	out.Truncated = counts.Vacant > cap
-	return out, tx.Commit(ctx)
-}
-
 func ReadMeters(ctx context.Context, tx pgx.Tx, snapshot Snapshot, ids []string) ([]Meter, error) {
 	return meterRows(ctx, tx, snapshot, `s.space_id=ANY($2::text[])`, ids)
 }
@@ -366,7 +315,7 @@ func (s Store) View(ctx context.Context, b Bounds, freshSeconds int, selected, p
 
 // Browse returns a viewport subset of the approved region, with reports ahead
 // of the display cap. It never needs to load the surrounding meter inventory.
-func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, recent bool) (View, error) {
+func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, display string, window time.Duration) (View, error) {
 	out := View{Meters: []Meter{}, Nearby: &NearbyCounts{}}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -398,11 +347,16 @@ func (s Store) Browse(ctx context.Context, b Bounds, freshSeconds int, recent bo
 		return out, err
 	}
 	out.Nearby = &counts
-	if recent {
+	if display != "fresh" {
+		out.DisplayWindowSeconds = int(window.Seconds())
+		upper := out.AsOf
+		if display == "recent" {
+			upper = cutoff
+		}
 		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
 			AND o.observed_at<=$6 AND o.observed_at>$7 AND o.state IN ('VACANT','OCCUPIED')
-			ORDER BY o.observed_at DESC,s.space_id LIMIT $8`,
-			b[0], b[1], b[2], b[3], cutoff, out.AsOf.Add(-time.Hour), viewLimit+1)
+			ORDER BY (o.state = 'VACANT') DESC,o.observed_at DESC,s.space_id LIMIT $8`,
+			b[0], b[1], b[2], b[3], upper, out.AsOf.Add(-window), viewLimit+1)
 	} else {
 		out.Meters, err = meterRows(ctx, tx, out.Snapshot, envelope+`
 			AND o.observed_at>$6 AND o.state='VACANT' ORDER BY o.observed_at DESC,s.space_id LIMIT $7`,

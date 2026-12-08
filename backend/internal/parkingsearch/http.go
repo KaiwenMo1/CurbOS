@@ -73,7 +73,7 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 			return
 		}
 		for _, candidate := range out.Candidates {
-			if candidate.Kind == curbSegment && candidate.ID == input.CandidateID {
+			if candidate.Kind != meterSpace && candidate.ID == input.CandidateID {
 				input.DepartureAt = &out.DepartureAt
 				writeJSON(w, http.StatusOK, routeDetails{candidate.ID, out.SnapshotSHA256, router.GraphID(), out.DepartureAt,
 					selectedPaths(r.Context(), router, input.Request, candidate)})
@@ -84,7 +84,6 @@ func (e *Engine) Handler(router routing.Router) http.Handler {
 	})
 	if e.meterFreshSeconds > 0 {
 		mux.HandleFunc("POST /private/meters", e.meterView)
-		mux.HandleFunc("POST /private/explorer", e.meterExplorer)
 		mux.HandleFunc("POST /private/meter-route", func(w http.ResponseWriter, r *http.Request) {
 			e.meterRoutes(router, w, r)
 		})

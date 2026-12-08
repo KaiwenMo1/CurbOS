@@ -52,6 +52,7 @@ function historicalStatus(meter: MeterPoint) {
 type MeterOverlay = {
   points: MeterPoint[]
   lastReported?: boolean
+  recentReports?: boolean
   cluster?: boolean
   selected: string
   onSelect(id: string): void
@@ -60,6 +61,7 @@ type MeterOverlay = {
 type DestinationTool = {
   point?: MapPoint
   origin?: MapPoint
+  parkingPoint?: MapPoint
   drivePath?: MapPoint[]
   walkPath?: MapPoint[]
   focus?: MapPoint
@@ -112,6 +114,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   const showMeters = meters !== undefined
   const meterPoints = meters?.points
   const lastReported = meters?.lastReported
+  const recentReports = meters?.recentReports
   const selectedMeter = meters?.selected
   const clusterMeters = meters?.cluster ?? false
   useLayoutEffect(() => {
@@ -124,7 +127,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     if (clusterMeters) {
       map.addLayer({
         id: clusters, source: meterLayer, type: 'circle', filter: ['has', 'point_count'],
-        paint: { 'circle-color': lastReported ? '#8a5220' : '#13745a', 'circle-radius': 18,
+        paint: { 'circle-color': lastReported ? '#8a5220' : recentReports ? '#49675b' : '#13745a', 'circle-radius': 18,
           'circle-stroke-color': '#fff', 'circle-stroke-width': 2 },
       })
       map.addLayer({
@@ -139,7 +142,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       paint: {
         'circle-radius': ['case', ['get', 'selected'], 11, ['==', ['get', 'status'], 'VACANT'], 7, 5],
         'circle-color': ['match', ['get', 'status'], 'VACANT', '#079667', 'OCCUPIED', '#c33935',
-          'REPORTED_VACANT', '#996017', 'REPORTED_OCCUPIED', '#7948a0', '#646f78'],
+          'OLDER_VACANT', '#9ac7a6', 'OLDER_OCCUPIED', '#ab7b77', 'REPORTED_VACANT', '#996017', 'REPORTED_OCCUPIED', '#7948a0', '#646f78'],
         'circle-stroke-width': 1.5, 'circle-stroke-color': '#fff',
       },
     })
@@ -156,7 +159,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       if (map.getLayer(clusters)) map.removeLayer(clusters)
       if (map.getSource(meterLayer)) map.removeSource(meterLayer)
     }
-  }, [status, showMeters, clusterMeters, lastReported])
+  }, [status, showMeters, clusterMeters, lastReported, recentReports])
   useLayoutEffect(() => {
     if (!meterPoints || status !== 'ready') return
     const source = mapRef.current?.getSource<GeoJSONSource>(meterLayer)
@@ -166,12 +169,13 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       features: meterPoints.map((meter) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [...meter.point] },
         properties: {
-          space_id: meter.id, status: lastReported ? historicalStatus(meter) : meter.status,
+          space_id: meter.id, status: lastReported ? historicalStatus(meter) :
+            recentReports && meter.status === 'STALE' ? 'OLDER_' + reportedMeterState(meter) : meter.status,
           selected: meter.id === selectedMeter,
         },
       })),
     })
-  }, [status, meterPoints, selectedMeter, lastReported, clusterMeters])
+  }, [status, meterPoints, selectedMeter, lastReported, recentReports, clusterMeters])
   const point = destination?.point
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds
@@ -186,6 +190,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     }
   }, [focus, resultBounds, status])
   const origin = destination?.origin
+  const parkingPoint = destination?.parkingPoint
   const drivePath = destination?.drivePath
   const walkPath = destination?.walkPath
   useLayoutEffect(() => {
@@ -200,7 +205,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       })
       layers.push(id)
     }
-    for (const [id, location, color] of [['curbos-destination', point, '#172d25'], ['curbos-origin', origin, '#1557a0']] as const) {
+    for (const [id, location, color] of [['curbos-destination', point, '#172d25'], ['curbos-origin', origin, '#1557a0'], ['curbos-facility', parkingPoint, '#795629']] as const) {
       if (!location) continue
       map.addSource(id, { type: 'geojson', data: { type: 'Point', coordinates: [...location] } })
       map.addLayer({ id, source: id, type: 'circle',
@@ -214,7 +219,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
         if (map.getSource(id)) map.removeSource(id)
       }
     }
-  }, [point, origin, drivePath, walkPath, status])
+  }, [point, origin, parkingPoint, drivePath, walkPath, status])
 
   useLayoutEffect(() => {
     const map = mapRef.current

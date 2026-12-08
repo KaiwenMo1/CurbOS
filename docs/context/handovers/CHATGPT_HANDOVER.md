@@ -28,3 +28,5 @@ Use this document to start a new conversation about CurbOS product design, engin
 ## Suggested skills
 
 When a design really needs structured questioning, use a design-review or requirements-grilling skill if available. Keep its output aligned with the ADRs and record approvals in the repository.
+
+[CONFIRMED] PR #34 merged at `9ba80910aa41b6ff633a099c29251a0441c0e385`. The new reuse-first review prioritizes OSM source coverage, simpler observation ages and a short local fallback plan. The review branch adds the clean-checkout synthetic demo and optional private OSM preparation. The real-data legality and publication gates continue. [Development record](../DEVELOPMENT_STATUS.md#reuse-first-parking-pilot)

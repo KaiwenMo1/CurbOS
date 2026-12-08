@@ -32,6 +32,7 @@ export type MeterView = MeterSnapshot & {
   truncated: boolean
   zoomIn: boolean
   meters: Meter[]
+  displayWindowSeconds?: number
 }
 
 type SearchArea = { destination: MapPoint; radiusMeters: number }
@@ -48,8 +49,8 @@ export type MeterReceipt = { view: MeterView; started: number; received: number 
 type Loaded = MeterReceipt & { key: string }
 const emptyMeters: Meter[] = []
 
-export function useMeterViewport(enabled: boolean, bounds: Bounds | null, display?: 'fresh' | 'recent') {
-  return useMeterView(enabled && bounds ? JSON.stringify({ bounds, display }) : undefined, undefined, display)
+export function useMeterViewport(enabled: boolean, bounds: Bounds | null, display?: 'fresh' | 'recent' | 'reports') {
+  return useMeterView(enabled && bounds ? JSON.stringify({ bounds, display }) : undefined)
 }
 
 export function useSearchedMeters(initial: MeterReceipt | undefined, area?: SearchArea) {
@@ -60,7 +61,7 @@ export function useSearchedMeters(initial: MeterReceipt | undefined, area?: Sear
   return useMeterView(key, initial)
 }
 
-function useMeterView(key?: string, initial?: MeterReceipt, display?: 'fresh' | 'recent') {
+function useMeterView(key?: string, initial?: MeterReceipt) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState<string>()
   const [invalidated, setInvalidated] = useState<{ key: string; started: number }>()
@@ -102,22 +103,24 @@ function useMeterView(key?: string, initial?: MeterReceipt, display?: 'fresh' | 
     // Charge the full local request duration against freshness.
     const clock = Date.parse(current.view.asOf) + Math.max(tick, current.received) - current.started
     // tick invalidates the snapshot for the next local expiry even if polling fails.
+    const displayTime = (current.view.displayWindowSeconds ?? 0) * 1000
     const meters = current.view.meters.map((meter): Meter => {
       if (changed) return { ...meter, status: 'UNKNOWN', reported: undefined, observedAt: undefined,
         ingestedAt: undefined, expiresAt: undefined }
       return meter.status !== 'STALE' && meter.expiresAt && Date.parse(meter.expiresAt) <= clock
         ? { ...meter, status: 'STALE' } : meter
-    }).filter((meter) => display !== 'recent' || (meter.observedAt && Date.parse(meter.observedAt) + 3_600_000 > clock))
+    }).filter((meter) => !displayTime || (meter.observedAt && Date.parse(meter.observedAt) + displayTime > clock))
     const nextExpiry = meters.reduce((first, meter) => {
-      if (display === 'recent' && meter.observedAt) return Math.min(first, Date.parse(meter.observedAt) + 3_600_000)
-      return meter.status !== 'STALE' && meter.expiresAt ? Math.min(first, Date.parse(meter.expiresAt)) : first
+      const reportEnd = displayTime && meter.observedAt ? Date.parse(meter.observedAt) + displayTime : Infinity
+      const freshEnd = meter.status !== 'STALE' && meter.expiresAt ? Date.parse(meter.expiresAt) : Infinity
+      return Math.min(first, reportEnd, freshEnd)
     }, Infinity)
     const counts = current.view.nearby
     const countsExpiry = counts?.expiresAt ? Date.parse(counts.expiresAt) : Infinity
     const nearby = !changed && countsExpiry > clock ? counts : undefined
     return { meters, nearby, asOf: new Date(clock).toISOString(), reportedNearby: changed ? undefined : counts,
       nextExpiry: nearby ? Math.min(nextExpiry, countsExpiry) : nextExpiry }
-  }, [current, changed, tick, display])
+  }, [current, changed, tick])
 
   useEffect(() => {
     if (!current || !expired || !Number.isFinite(expired.nextExpiry)) return

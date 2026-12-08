@@ -88,6 +88,7 @@ type Corpus struct {
 	Provenance
 	Version int    `json:"version"`
 	Zones   []Zone `json:"zones"`
+	osm     *osmOverlay
 }
 
 func LoadCorpus(path, expected string) (Corpus, error) {

@@ -420,3 +420,11 @@
   .sheet-content { padding: 0.4rem 0.65rem; }
   .results-sheet .rules-note { padding-block-end: max(0.52rem, env(safe-area-inset-bottom)); }
 }
+
+.parking-plan { display: grid; gap: 0.32rem; margin-block: 0.55rem 0.8rem; }
+.parking-plan h3 { margin: 0; font-size: 0.87rem; }
+.parking-plan button { text-align: start; font-size: 0.76rem; padding: 0.3rem 0.5rem; }
+.parking-plan button span { color: var(--planner-accent); margin-inline-end: 0.28rem; }
+.older-key--recent span::before { background: #9ac7a6; }
+.older-key--recent span + span::before { background: #ab7b77; }
+.demo-label { color: var(--planner-muted); font-size: 0.7rem; }
