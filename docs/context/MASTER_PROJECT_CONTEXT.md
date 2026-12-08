@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-07. **Code baseline** `867e8d0cdb9a3d40768a0e054ee879b6ff16b6b3`, the PR #35 merge. This index links the runtime, measured evidence and open approvals.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-08. **Code baseline** `8481e74952d04c6e79c33574d70185d40d800d4c`, the PR #36 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 

@@ -1,6 +1,6 @@
 # Codex handover
 
-Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `867e8d0cdb9a3d40768a0e054ee879b6ff16b6b3` from [PR #35](https://github.com/KaiwenMo1/CurbOS/pull/35). Check current Git and draft status before making changes.
+Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `8481e74952d04c6e79c33574d70185d40d800d4c` from [PR #36](https://github.com/KaiwenMo1/CurbOS/pull/36). Check current Git and draft status before making changes.
 
 ## Baseline and execution
 
@@ -37,3 +37,5 @@ make cds-test
 Use available skills when the work calls for them. For example, `diagnose` for a reproducible defect, `playwright` for real browser behavior and `gh-address-comments` for a specified review follow-up. Load their current instructions before using them.
 
 [CONFIRMED] The unified map review uses regional known-report clustering, source-tagged OSM curbs, sweeping and facility layers, and optional CC0 LADOT district hints. Run `make private-dev` with an isolated review workspace. `make demo` needs no private data. Keep the City inputs to CURB out of the app until their terms are confirmed. [Development record](../DEVELOPMENT_STATUS.md#unified-parking-map)
+
+[CONFIRMED] The parking polish review keeps the original shortlist and routing pinning. Its daily private preview uses a stable loopback origin for browser-local saved parking. Set a separate review port and workspace when testing alongside main. The foot route requires a user-selected start. The calendar event contains schedule times without coordinates. Keep the existing publisher request for CURB. [Polish validation](../DEVELOPMENT_STATUS.md#parking-product-polish)

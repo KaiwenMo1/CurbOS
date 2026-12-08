@@ -51,10 +51,13 @@ def candidate_rows(feature):
             anchor = coordinates[0][0][0]
         else:
             return
+        fallback = {"multi-storey": "Mapped parking garage", "underground": "Mapped underground parking",
+                    "surface": "Mapped parking lot"}.get(tags.get("parking"), "Mapped parking facility")
         yield {
-            "ref": ref, "street": (tags.get("name") or "Mapped parking facility").strip()[:160],
+            "ref": ref, "street": (tags.get("name") or tags.get("official_name") or fallback).strip()[:160] or fallback,
             "point": anchor, "tags": {k: v[:300] for k, v in tags.items() if k in
-                                      {"parking", "fee", "access", "charge", "maxstay", "opening_hours", "fee:conditional", "access:conditional"}},
+                                      {"parking", "fee", "access", "charge", "maxstay", "opening_hours", "fee:conditional", "access:conditional",
+                                       "operator", "addr:housenumber", "addr:street", "maxstay:conditional"}},
         }
         return
     if source_type != "way" or tags.get("highway") not in HIGHWAYS or geometry["type"] != "LineString":

@@ -36,8 +36,13 @@ class PrivateOSMTest(unittest.TestCase):
                    "geometry": {"type": "Point", "coordinates": [1, 2]}}
         self.assertEqual(list(prepare.candidate_rows(feature)), [])
         feature["properties"]["access"] = "yes"
+        feature["properties"].update({"official_name": "Synthetic Garage", "opening_hours": "Mo-Fr 08:00-18:00",
+                                      "operator": "Synthetic Operator", "addr:street": "Demo Street", "charge": "3 USD/hour"})
         row, = prepare.candidate_rows(feature)
         self.assertEqual(row["point"], [1, 2])
+        self.assertEqual(row["street"], "Synthetic Garage")
+        self.assertEqual(row["tags"]["opening_hours"], "Mo-Fr 08:00-18:00")
+        self.assertEqual(row["tags"]["operator"], "Synthetic Operator")
         self.assertNotIn("capacity", row)
 
 

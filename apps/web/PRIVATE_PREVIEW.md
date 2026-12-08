@@ -174,6 +174,8 @@ make private-dev
 
 Run `make bootstrap` once with the pinned Node/npm toolchain if frontend dependencies are absent. Open the fresh loopback URL printed by the command. The terminal and page display the checkout's full build commit, with an annotation when the working tree has edits. The sibling review worktree is for draft testing with a separate workspace.
 
+Daily launch uses IPv4 loopback port 4174 so browser-local saved parking survives restarts. For a simultaneous review session use a distinct `CURBOS_PRIVATE_WEB_PORT` in its private config. The demo keeps its ephemeral port. The same browser profile and loopback address are needed to recover a save.
+
 The launcher reads a trusted, owner-only shell file at `${XDG_CONFIG_HOME:-$HOME/.config}/curbos/private-dev.env`. The current owner workspace is already configured. A new operator can create the directory outside Git and save this template with permissions `0600`, replacing the paths and digests with the recorded values for approved assets. `CURBOS_PRIVATE_CONFIG` selects an alternate owner-only file for isolated tests.
 
 ```bash
@@ -200,6 +202,10 @@ Destination search applies the same adaptive radius to the authorized LADOT mete
 **Parking**, **Curbs**, **Sweeping**, and **Garages** control the map layers independently of destination searches. The known-report projection is clipped to the approved Central LA extent and bounded by the pinned inventory size. It does not truncate to 500. **All locations** in the search controls retains neighboring inventory spaces with no report. Search radius and routing budgets are separate from map coverage. These views refresh from private PostgreSQL. Only the existing worker polls LADOT.
 
 The desktop planner makes the map the main surface. On mobile, open the bottom sheet for results and close it to explore. Use the trip settings beside Search for origin, scheduling, duration, sort and map-point or coordinate entry. Selecting a reported location opens a compact card. Use its route action after a trip search or Details for full evidence. The Diagnostics dialog also holds provider checks, the full attribution, hashes, release, route and ranking evidence, search-radius steps, and the optional all-ages historical layer.
+
+Expand **Filters** on the shortlist for source-listed price, parking type, historical permit district hints and known sweeping overlaps. **Fresh only** runs the existing adaptive vacancy-only search. The map retains its own exploration layers. The permit polygon outline reflects the validated historical district snapshot. The plan can use supported source-listed maximum stays and sweeping conflicts to order options. Missing or unsupported restrictions supply no positive eligibility evidence.
+
+After selecting a point, use **I parked here** to save it on this browser. The saved point uses the meter coordinate, route anchor or mapped reference from the selected record. Use **Walk back** and tap your walking start for the local OSRM foot route. The saved card can show the next supported sweeping window for a mapped curb. **Calendar reminder** downloads one event for that window without including the saved coordinates. Use **Clear car** to remove the browser entry.
 
 Stop the workspace with Ctrl+C. The default disposable mode removes its private database and volume. The daily launcher reuses the configured owner-only workspace and inventory pin.
 

@@ -1,5 +1,7 @@
 import { observationAge, reportedMeterState } from './meterEvidence'
+import { mappedFee, overListedStay, sourceFee } from './parkingOptions'
 import type { Meter } from './meterClient'
+import type { ReactNode } from 'react'
 import { rankModes, type Candidate, type CandidateRank, type RankPolicy, type CandidateRouting, type OSMCandidate, type SweepingInfo } from './searchClient'
 
 const criterionLabels: Record<RankPolicy['criterion'], string> = {
@@ -42,7 +44,7 @@ const sweepDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 's
   hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 const sweepTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 
-export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, permitDistrictSourceAsOf, asOf, historical = false, routing, distance, action, selected, onAction, onDetails }: {
+export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, permitDistrictSourceAsOf, asOf, historical = false, routing, distance, action, selected, onAction, onDetails, stayConflict }: {
   meter?: Meter
   street?: string
   osm?: OSMCandidate['osm']
@@ -55,6 +57,7 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
   distance?: number
   action?: string
   selected?: boolean
+  stayConflict?: boolean
   onAction?(): void
   onDetails?(): void
 }) {
@@ -70,8 +73,13 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
   const walk = routing?.walking
   const drive = routing?.driving
   const mins = (seconds: number) => Math.ceil(seconds / 60) + ' min'
+  const fee = osm && mappedFee(osm)
+  const maximum = osm && (osm.maxStay || osm.tags.maxstay)
   return <article className={'parking-card' + (selected ? ' parking-card--selected' : '')}>
     <h3>{address}</h3>
+    {osm?.point && (osm.tags['addr:street'] || osm.tags.operator) && <p className="parking-attributes">
+      {[[osm.tags['addr:housenumber'], osm.tags['addr:street']].filter(Boolean).join(' '), osm.tags.operator].filter(Boolean).join(' · ')}
+    </p>}
     <p className={'parking-state' + (fresh ? ' parking-state--fresh' : knownReport && past ? ' parking-state--last' : '')}>
       {label}{age && <> · <time dateTime={meter?.observedAt}>{age} ago</time></>}
     </p>
@@ -82,13 +90,16 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
             distance !== undefined ? `${Math.round(distance)} m away` : ''}
         {drive?.seconds !== undefined && <span>Drive {mins(drive.seconds)}</span>}
       </p>}
-    {osm && (osm.fee || osm.maxStay || osm.access) && <p className="parking-attributes">
-      {[osm.fee === 'no' ? 'OSM lists no fee' : osm.fee === 'yes' ? 'OSM lists a fee' : '',
-        osm.maxStay ? 'OSM lists max ' + osm.maxStay : '', osm.access ? 'Access: ' + osm.access : ''].filter(Boolean).join(' · ')}
+    {osm && (fee || maximum || osm.access || osm.tags.access || osm.tags.charge || osm.tags.opening_hours) && <p className="parking-attributes">
+      {[fee === 'no' ? 'OSM lists no fee' : fee === 'yes' ? 'OSM lists a fee' : '',
+        maximum && `Max ${maximum} listed`, osm.tags.charge && `Charge ${osm.tags.charge}`,
+        osm.tags.opening_hours && `Hours ${osm.tags.opening_hours}`,
+        (osm.access || osm.tags.access) && `Access ${osm.access || osm.tags.access}`].filter(Boolean).join(' · ')}
     </p>}
     {(meter?.rateRange || meter?.timeLimit) && <p className="parking-attributes">
       {[meter.rateRange, meter.timeLimit].filter(Boolean).join(' · ')} <span>Source listed</span>
     </p>}
+    {stayConflict && <p className="parking-attributes sweeping-warning">Planned stay exceeds the listed maximum.</p>}
     {sweeping && <p className="parking-attributes sweeping-warning">
       {sweeping.overlapsStay && <strong>Planned stay may overlap sweeping. </strong>}
       {sweeping.nextStart && sweeping.nextEnd ? <>
@@ -107,13 +118,32 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
   </article>
 }
 
-export function RankedCandidates({ candidates, asOf, historical, routeAvailable, selected, permitDistrictSourceAsOf, onSelect }: {
+export function GroupedParkingCards<T extends { id: string }>({ items, address, render, limit }: {
+  items: T[]; address(item: T): string | undefined; render(item: T): ReactNode; limit?: number
+}) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const name = address(item)?.trim().replace(/\s+/g, ' ').toLowerCase()
+    const key = name ? `meter:${name}` : `candidate:${item.id}`
+    const group = groups.get(key)
+    if (group) group.push(item)
+    else groups.set(key, [item])
+  }
+  return [...groups.values()].slice(0, limit ?? groups.size).map(([first, ...rest]) => <div key={first.id}>
+    {render(first)}
+    {!!rest.length && <details className="grouped-meters"><summary>{rest.length} more {rest.length === 1 ? 'meter' : 'meters'} at this address</summary>
+      {rest.map(render)}</details>}
+  </div>)
+}
+
+export function RankedCandidates({ candidates, asOf, historical, routeAvailable, selected, permitDistrictSourceAsOf, stay, onSelect }: {
   candidates: Candidate[]
   asOf?: string
   historical: boolean
   routeAvailable: boolean
   selected: string
   permitDistrictSourceAsOf?: string
+  stay?: number
   onSelect(id: string): void
 }) {
   return <div className="browse-results">{['POTENTIAL_DISCOVERY', 'INCOMPLETE_DISCOVERY'].flatMap((group) => {
@@ -123,26 +153,30 @@ export function RankedCandidates({ candidates, asOf, historical, routeAvailable,
       ...compatible.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position !== undefined),
       ...compatible.filter(({ occupancy, rank }) => occupancy !== 'VACANT' && rank.position === undefined),
     ]
-    return ordered.map((candidate) => <ParkingCard key={candidate.id} asOf={asOf} historical={historical}
+    return <GroupedParkingCards key={group} items={ordered} address={(candidate) => candidate.kind === 'METER_SPACE' ? candidate.meter.blockface : undefined}
+      render={(candidate) => <ParkingCard key={candidate.id} asOf={asOf} historical={historical}
       meter={candidate.kind === 'METER_SPACE' ? candidate.meter : undefined}
       street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined}
       osm={'osm' in candidate ? candidate.osm : undefined} distance={candidate.distanceMeters}
       sweeping={candidate.sweeping} permitDistrict={candidate.permitDistrict} permitDistrictSourceAsOf={permitDistrictSourceAsOf}
+      stayConflict={overListedStay(candidate, stay)}
       routing={candidate.routing} selected={candidate.id === selected}
       action={routeAvailable ? candidate.kind === 'PARKING_FACILITY' ? 'Route to map point' : 'Route' : 'Show on map'}
-      onAction={() => onSelect(candidate.id)} />)
+      onAction={() => onSelect(candidate.id)} />} />
   })}</div>
 }
 
-export function ParkingPlan({ candidates, journey, onSelect }: {
+export function ParkingPlan({ candidates, journey, stay, onSelect }: {
   candidates: Candidate[]
   journey: 'home' | 'out'
+  stay?: number
   onSelect(id: string): void
 }) {
   const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' &&
     (candidate.kind !== 'METER_SPACE' || candidate.meter.status !== 'OCCUPIED') &&
     (!('osm' in candidate) || !candidate.osm.access || ['yes', 'public', 'permissive'].includes(candidate.osm.access)))
-  const withoutConflict = streets.filter((candidate) => !candidate.sweeping?.overlapsStay)
+  const conflicts = (candidate: Candidate) => candidate.sweeping?.overlapsStay || overListedStay(candidate, stay)
+  const withoutConflict = streets.filter((candidate) => !conflicts(candidate))
   const preferred = withoutConflict.length ? withoutConflict : streets
   const lowestCost = preferred.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.fee === 'no' && !candidate.osm.maxStay)
   const residential = preferred.find((candidate) => candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential')
@@ -151,13 +185,24 @@ export function ParkingPlan({ candidates, journey, onSelect }: {
     candidate.kind === 'CURB_SEGMENT' ? candidate.street : candidate.meter.blockface || 'Metered space'
   const isBackup = (candidate: Candidate) => primary && candidate.id !== primary.id && name(candidate) !== name(primary)
   const backup = withoutConflict.find(isBackup) ?? streets.find(isBackup)
-  const facility = candidates.find(({ kind }) => kind === 'PARKING_FACILITY')
+  const facilities = candidates.filter(({ kind }) => kind === 'PARKING_FACILITY')
+  const facility = facilities.find((candidate) => !conflicts(candidate)) ?? facilities[0]
+  const reason = (candidate: Candidate) => {
+    if (candidate.sweeping?.overlapsStay) return 'Sweeping overlap'
+    if (overListedStay(candidate, stay)) return 'Exceeds listed maximum'
+    if (candidate.kind === 'METER_SPACE' && candidate.meter.status === 'VACANT') return 'Fresh vacancy report'
+    if (sourceFee(candidate) === 'no') return 'Source lists no fee'
+    if (candidate.kind === 'PARKING_FACILITY') return 'Mapped facility'
+    if (candidate.kind === 'OSM_CURB' && candidate.osm.tags.highway === 'residential') return 'Mapped residential curb'
+    const walk = candidate.routing?.walking.seconds
+    return walk !== undefined ? `${Math.max(1, Math.ceil(walk / 60))} min walk estimate` : 'Nearby street option'
+  }
   if (!primary && !facility) return null
   return <section className="parking-plan" aria-label="Parking plan">
     <h3>Parking plan</h3>
     {([[primary?.occupancy === 'VACANT' ? 'Start here' : 'Try first', primary],
       [backup?.occupancy === 'VACANT' ? 'Backup' : 'Also try', backup], ['Facility', facility]] as const).map(([label, candidate]) => candidate &&
       <button key={candidate.id} type="button" onClick={() => onSelect(candidate.id)}><span>{label}</span> {name(candidate)}
-        {candidate.sweeping?.overlapsStay && <small>Sweeping overlap</small>}</button>)}
+        <small>{reason(candidate)}</small></button>)}
   </section>
 }

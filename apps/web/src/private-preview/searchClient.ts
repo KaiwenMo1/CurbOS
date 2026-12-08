@@ -23,6 +23,7 @@ export type Summary = {
   osmSourceAsOf?: string
   osmSourceSHA256?: string
   permitDistrictSourceAsOf?: string
+  permitDistrictMap?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   batchId: string
   reportSHA256: string
   snapshotSHA256: string
@@ -205,8 +206,10 @@ export type CandidatePath = {
   routing: CandidateRouting
 }
 
-export function findCandidates(input: SearchInput, signal: AbortSignal) {
-  return send<SearchResult>('/private/search', signal, input)
+export async function findCandidates(input: SearchInput, signal: AbortSignal) {
+  const started = performance.now()
+  const found = await send<SearchResult>('/private/search', signal, input)
+  return { found, started, received: performance.now() }
 }
 
 export function loadCandidatePath(input: SearchInput, selection: Pick<CandidatePath, 'candidateId' | 'snapshotSHA256' | 'routingGraphId'>, signal: AbortSignal) {

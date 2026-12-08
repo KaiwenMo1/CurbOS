@@ -76,6 +76,7 @@ type Summary struct {
 	PermitDistrictSourceAsOf string              `json:"permitDistrictSourceAsOf,omitempty"`
 	PermitDistrictFeatures   int                 `json:"permitDistrictFeatures,omitempty"`
 	PermitDistrictExcluded   int                 `json:"permitDistrictExcluded,omitempty"`
+	PermitDistrictMap        json.RawMessage     `json:"permitDistrictMap,omitempty"`
 	Overview                 []OverviewLine      `json:"overview"`
 	MapCurbs                 []MapParkingFeature `json:"mapCurbs,omitempty"`
 	MapFacilities            []MapParkingFeature `json:"mapFacilities,omitempty"`
@@ -283,6 +284,17 @@ func Open(ctx context.Context, cfg *pgxpool.Config, corpus Corpus, digest string
 			return nil, err
 		}
 		e.summary.PermitDistrictExcluded = len(corpus.ppd.Records) - e.summary.PermitDistrictFeatures
+		bounds := occupancy.RegionalBrowseBounds()
+		if err := pool.QueryRow(ctx, `WITH extent AS (SELECT public.ST_MakeEnvelope($1,$2,$3,$4,4326) AS shape),
+			visible AS (SELECT id, public.ST_CollectionExtract(public.ST_Intersection(area,shape),3) AS geometry
+				FROM pg_temp.private_permit_districts CROSS JOIN extent WHERE area && shape)
+			SELECT jsonb_build_object('type','FeatureCollection','features',coalesce(jsonb_agg(
+				jsonb_build_object('type','Feature','geometry',public.ST_AsGeoJSON(geometry)::jsonb,
+				'properties',jsonb_build_object('district','PPD ' || id)) ORDER BY id), '[]'::jsonb))
+			FROM visible WHERE NOT public.ST_IsEmpty(geometry)`, bounds[0], bounds[1], bounds[2], bounds[3]).Scan(&e.summary.PermitDistrictMap); err != nil {
+			pool.Close()
+			return nil, err
+		}
 	}
 	e.pool = pool
 	return e, nil
