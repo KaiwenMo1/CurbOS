@@ -317,10 +317,12 @@ func TestPostGISSearch(t *testing.T) {
 		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
 			t.Fatal(err)
 		}
-		var plan json.RawMessage
-		if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+radiusSQL, 0, 0, 100, 20).Scan(&plan); err != nil ||
-			!strings.Contains(string(plan), "private_search_zones_line_idx") {
-			t.Fatalf("missing GiST plan: %s, %v", plan, err)
+		for _, kind := range []string{"", "street", "garage"} {
+			var plan json.RawMessage
+			if err := tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+radiusSQL, 0, 0, 100, 20, kind).Scan(&plan); err != nil ||
+				!strings.Contains(string(plan), "private_search_zones_line_idx") {
+				t.Fatalf("missing GiST plan for %q: %s, %v", kind, plan, err)
+			}
 		}
 	})
 
