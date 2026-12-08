@@ -1,6 +1,8 @@
 # Codex handover
 
-Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The last verified main baseline is `8481e74952d04c6e79c33574d70185d40d800d4c` from [PR #36](https://github.com/KaiwenMo1/CurbOS/pull/36). Check current Git and draft status before making changes.
+Start with [AGENTS.md](../../../AGENTS.md), the [master context](../MASTER_PROJECT_CONTEXT.md), the [development record](../DEVELOPMENT_STATUS.md) and the [decision log](../DECISION_LOG.md). The Greater LA review starts from main at `63387ec91a40ccb2275b14121cfad1b51ba3c4c6`, the [PR #37](https://github.com/KaiwenMo1/CurbOS/pull/37) merge. Check current Git and draft status before making changes.
+
+[CONFIRMED] Greater LA draft PR #39 built the paired map, geocoder and OSRM profiles. The local nine-area probe established separate source coverage and small-sample latency and memory measurements. The primary daily configuration still uses its approved artifacts. Keep municipal data and public-release permissions separate. Use the 25-face worksheet for residential field labels before scoring any forecast. [Regional runbook](../../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map) · [Residential evidence](../../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
 
 ## Baseline and execution
 
@@ -39,5 +41,3 @@ Use available skills when the work calls for them. For example, `diagnose` for a
 [CONFIRMED] The unified map review uses regional known-report clustering, source-tagged OSM curbs, sweeping and facility layers, and optional CC0 LADOT district hints. Run `make private-dev` with an isolated review workspace. `make demo` needs no private data. Keep the City inputs to CURB out of the app until their terms are confirmed. [Development record](../DEVELOPMENT_STATUS.md#unified-parking-map)
 
 [CONFIRMED] The parking polish review keeps the original shortlist and routing pinning. Its daily private preview uses a stable loopback origin for browser-local saved parking. Set a separate review port and workspace when testing alongside main. The foot route requires a user-selected start. The calendar event contains schedule times without coordinates. Keep the existing publisher request for CURB. [Polish validation](../DEVELOPMENT_STATUS.md#parking-product-polish)
-
-[PARTIAL] The Greater LA review verified the dated public OSM crop and measured its source overlay. Finish the paired map/graph build on a healthy WSL volume and run real browser and resource acceptance before claiming broader coverage. Private LADOT scope and the CURB license blocker still apply. Use the 25-face worksheet to establish residential labels before assessing prediction quality. [Regional runbook](../../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map) · [Residential evidence](../../milestones/M5_RESIDENTIAL_FEASIBILITY.md)

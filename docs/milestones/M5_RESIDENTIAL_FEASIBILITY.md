@@ -13,6 +13,17 @@ Visual screening found distinguishable vehicle-like shapes alongside an unobscur
 | [Geo-Trax](https://huggingface.co/rfonod/geo-trax) | Model card lists CC BY 4.0 and drone-video vehicle detections. Check the specific weights and validate on NAIP before relying on it for static curb imagery. |
 | [UC Berkeley SpaceChase](https://www.ischool.berkeley.edu/projects/2025/spacechase) | Uses LADOT meter history for Downtown LA parking forecasts. A useful temporal-baseline comparator. Its public project description does not establish generalization to uninstrumented residential blocks. |
 
+## Bounded detector run
+
+The same Westwood crop was tested offline on CPU with the Geo-Trax YOLOv8s ONNX checkpoint, revision `de9de9ac6d7a61dfe24359c2554851541b47e981`, SHA-256 `85fd9e0558618b283d5925ffe4484922f33685ac481009ee611c593feceee05b`. The publisher's model card lists CC BY 4.0, and the downloaded ONNX metadata embeds an Ultralytics AGPL-3.0 label. Keep the checkpoint out of product distribution pending license reconciliation. The experiment distributed neither the model nor the imagery. [Exact checkpoint revision](https://huggingface.co/rfonod/geo-trax/tree/de9de9ac6d7a61dfe24359c2554851541b47e981)
+
+| Input to a 1920 px padded frame | Retained car, bus and truck boxes | CPU inference |
+| --- | ---: | ---: |
+| Native 385 × 296 crop | 0 | 1.040 s |
+| Same crop enlarged 4× with bicubic resampling | 37 (35 labeled car, 2 labeled bus) | 1.004 s |
+
+ONNX Runtime 1.25.1 used four intra-op threads, a 0.25 class-score floor and 0.45 overlap suppression across vehicle classes. Combined wall time was 2.92 s and peak RSS was 1,106,396 KiB. A qualitative inspection of the enlarged crop saw candidates near a curb, across the roadway interior and beside buildings on off-street pavement. Some boxes overlap shadows or structures, and trees obscure parts of the curb. The same static image has no motion or authoritative parking-lane labels. The 37 count measures model proposals. There is no independent annotation denominator for precision, recall, or curb assignment. Upsampling added zero source detail. Hold the detector and all numerical availability estimates out of the product.
+
 ## Ground truth and smallest model
 
 Pick 25 block faces across the worksheet's five local strata. Record signed street endpoints, direction and side in a private inventory before field work. Repeat in matched weekday and weekend windows, including morning, midday, evening and late evening across different dates. Record real start/end times and America/Los_Angeles offsets. Survey each face curb-to-curb on foot from a safe location. Use predefined vehicle-length/clearance criteria to identify a usable empty gap between physical boundaries. Document marked bays, driveways, occlusions, cones and accessibility. Keep legal applicability and signage review in a separate evidence column. Use an independent second reader for a sample of complete faces. Collect no license plates, faces or household identifiers.
