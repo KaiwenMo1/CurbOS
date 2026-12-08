@@ -131,6 +131,12 @@ func decodeJSON(r io.Reader, target any) error {
 }
 
 func (c Corpus) validate() error {
+	if c.Kind == "OSM_BETA" {
+		if c.Version != 1 || c.osm == nil || c.ppd != nil || len(c.Zones) != 0 {
+			return errCorpus
+		}
+		return nil
+	}
 	if c.Version != 1 || (c.Kind != "REAL_SOURCE" && c.Kind != "SYNTHETIC_FIXTURE") ||
 		(c.DatasetWide && (c.AreaID != "" || c.Kind != "REAL_SOURCE")) ||
 		(!c.DatasetWide && !uuidPattern.MatchString(c.AreaID)) || !uuidPattern.MatchString(c.BatchID) ||

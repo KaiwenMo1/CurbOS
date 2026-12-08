@@ -476,3 +476,13 @@
 .saved-car button, .save-parked-button { font-size: 0.75rem; padding: 0.3rem 0.45rem; }
 .save-parked-button { margin: 0 0.65rem 0.35rem; }
 .demo-label { color: var(--planner-muted); font-size: 0.7rem; }
+
+.parking-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.75rem;
+}
+.parking-navigation a { color: inherit; text-underline-offset: 0.15em; }
+.locate-origin { justify-self: start; }

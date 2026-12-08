@@ -6,7 +6,12 @@ if [[ $# -lt 2 || ! "$2" =~ ^[a-f0-9]{64}$ ]]; then
   printf 'Usage: bash tools/private-search.sh <private corpus.json> <SHA-256> [search flags]\n' >&2
   exit 2
 fi
-corpus=$(realpath -e -- "$1")
+if [[ -n "${CURBOS_BETA_ORIGIN:-}" ]]; then
+  [[ "$1" == --osm-beta && -z "${CURBOS_PRIVATE_WORKSPACE_DIR:-}${CURBOS_PRIVATE_METER_INVENTORY:-}${CURBOS_PRIVATE_PPD:-}${CURBOS_LADOT_APP_TOKEN:-}" ]]
+  corpus=$1
+else
+  corpus=$(realpath -e -- "$1")
+fi
 digest=$2
 shift 2
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -91,6 +96,12 @@ if [[ -n "${CURBOS_OSRM_GRAPHS_DIR:-}" ]]; then
     CURBOS_PRIVATE_MAP_BOUNDS=$(sed -n 's/^bounds=//p' "$graph_dir/recipe.txt")
     [[ -n "$CURBOS_PRIVATE_MAP_BOUNDS" ]]
     export CURBOS_PRIVATE_MAP_BOUNDS
+    if [[ -n "${CURBOS_BETA_ORIGIN:-}" ]]; then
+      CURBOS_BETA_CROP_SHA256=$(sed -n 's/^crop_sha256=//p' "$graph_dir/recipe.txt")
+      [[ "$CURBOS_BETA_CROP_SHA256" =~ ^[a-f0-9]{64}$ ]]
+      export CURBOS_BETA_CROP_SHA256
+      export CURBOS_BETA_TILE_SHA256="$map_sha"
+    fi
   fi
   export CURBOS_OSRM_GRAPHS_DIR="$graph_dir"
   export CURBOS_OSRM_UID="$(id -u)" CURBOS_OSRM_GID="$(id -g)"
@@ -295,7 +306,9 @@ for _ in {1..150}; do
   sleep 0.1
 done
 test -S "$scratch/api.sock"
-curl --fail --silent --show-error --max-time 3 --unix-socket "$scratch/api.sock" -o /dev/null http://127.0.0.1/private/corpus
+api_namespace=private
+if [[ -n "${CURBOS_BETA_ORIGIN:-}" ]]; then api_namespace=beta; fi
+curl --fail --silent --show-error --max-time 3 --unix-socket "$scratch/api.sock" -o /dev/null "http://127.0.0.1/$api_namespace/corpus"
 printf 'Go search API ready.\n'
 CURBOS_PRIVATE_SEARCH_SOCKET="$scratch/api.sock" env -u POSTGRES_PASSWORD -u CURBOS_SEARCH_PASSWORD -u CURBOS_SEARCH_PORT \
   -u CURBOS_METER_WRITER_PASSWORD -u CURBOS_LADOT_APP_TOKEN -u CURBOS_OSRM_CAR_ORIGIN -u CURBOS_OSRM_FOOT_ORIGIN node apps/web/tools/private-preview.mjs &

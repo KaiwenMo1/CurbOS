@@ -4,6 +4,8 @@ Use this document to start a new conversation about CurbOS product design, engin
 
 [CONFIRMED] Greater LA draft PR #39 built the paired map, geocoder and OSRM profiles. The local nine-area probe established separate source coverage and small-sample latency and memory measurements. The primary daily configuration still uses its approved artifacts. Keep municipal data and public-release permissions separate. Use the 25-face worksheet for residential field labels before scoring any forecast. [Regional runbook](../../../apps/web/PRIVATE_PREVIEW.md#prepare-a-greater-la-map) · [Residential evidence](../../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
 
+[CONFIRMED] Main is synchronized at PR #39 merge `ba2f798c4184f27c175954376351d77276a23bd4`. Both daily and Greater LA private launches were verified. The synthetic website is live. The OSM-only real beta is staged locally with opt-in origin and navigation links. The next release decisions are the host budget, DNS and approved exact ODbL distribution. The LADOT/CDS release, CURB and CurbIQ permissions and residential field labels remain separate. [Public demo and beta status](../DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
+
 ## A concise starting brief
 
 [CONFIRMED] CurbOS is a street-parking-first map product with two planned journeys, Going Home and Going Out, sharing one search engine. It distinguishes potential Discovery from evidence-backed Verified Recommendations. Full-stay legality is scoped to curb, arrival and duration, vehicle, permits and local time. Keep legality, cost, fit, observation and forecast separate. Unknown evidence stays unknown. [Project overview](../PROJECT_OVERVIEW.md) · [Product requirements](../PRODUCT_REQUIREMENTS.md)

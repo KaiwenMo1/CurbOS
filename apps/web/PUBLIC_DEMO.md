@@ -2,6 +2,8 @@
 
 ## Static site
 
+The synthetic site is live at [kaiwenmo1.github.io/CurbOS](https://kaiwenmo1.github.io/CurbOS/).
+
 The demo uses a fictional street grid, sample destinations and frozen sample reports. The map supports autocomplete, curb and garage layers, adaptive nearby search, sample vacancy filtering, and a parked location saved on this browser. Search uses approximate map distance. Live routing and live parking data are available only through their separately authorized workflows. The manifest supports browser installation where available. Offline operation and installation on a physical device remain unverified.
 
 ```sh
@@ -21,13 +23,60 @@ gh run list --workflow public-demo.yml --repo KaiwenMo1/CurbOS --limit 3
 
 The resulting deployment job reports the public URL. Draft PRs produce a downloadable `synthetic-parking-demo` artifact for reviewers. For rollback, disable Pages to withdraw the site immediately, or revert the reviewed change and rerun the workflow on main. [GitHub Pages deployment](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
-## Real-data beta gate
+## OSM Web Beta
 
-The first eligible beta is read-only Discovery. Its API must have its own allowlisted operations and read role restricted to public-eligible projections. Connect it to a separate beta database and check the released artifact, current rights, attribution and scope. Require withdrawal to remove public visibility, including caches, while retaining the evidence history. Keep the private Unix socket, upload endpoints, sample APIs, local asset paths and owner records outside the deployment. No source-to-law inference or numerical availability forecasts belong in this release.
+The first real-data staging build uses only the exact dated Greater LA OSM projection, basemap, geocoder and two OSRM profiles. It runs the same React map and Go/PostGIS search against a disposable database with a limited search login. It has an anonymous read-only HTTP surface under `/beta`. Search and routes use bounded JSON POSTs and return no-store responses. Static hashed files are immutable, and tile slices cache for one minute. The beta caps search operations at 12 concurrent and 360 per minute across the instance. The existing result, radius, request-body and timeout bounds still apply. Sample reports, the private LADOT worker and inventory, CDS, permit overlays, raw private assets and all `/private` endpoints are outside this build. The beta retains no user coordinates or sensor observations. OSRM request logging is off. [Regional pack and attribution](PRIVATE_PREVIEW.md#prepare-a-greater-la-map)
 
-Use one centrally scheduled LADOT worker, conditional polling where the provider supports it, existing transaction-based updates and HTTP cache lifetimes bounded by observation expiry and release eligibility. Configure small per-IP and global traffic budgets, bounded radius and response size, request and SQL deadlines, and no logging of submitted locations. Restrict DB networking to service-to-service connections, manage credentials with platform secrets, terminate HTTPS at the edge and keep only the approved rolling observation window. Check service readiness and separately surface feed reachability and observation age. Exercise backup/restore, rights withdrawal, rollback to a prior permitted release and certificate renewal on staging before public exposure. The existing private CLI and server are not deployment entry points.
+### Stage locally
 
-Railway is usage-priced, with private service networking, HTTPS and deployment rollback. Example arithmetic at its posted rates is roughly $34/month for 2.5 GB average RAM, 0.3 vCPU average, 10 GB volume and 20 GB egress, before taxes and backups. Those are scenario inputs, with no load-measurement claim. Account volume limits may require a different plan. A small Docker Compose VPS gives predictable fixed capacity and makes reuse of the two pinned OSRM profiles straightforward. The owner must operate upgrades, HTTPS, backups and alerting. Compare a concrete quote only after memory, CPU, storage and egress are measured for the regional workload. Neither plan has been provisioned. [Railway pricing](https://docs.railway.com/pricing/plans) · [Example cloud VPS plans](https://www.hetzner.com/cloud/)
+Create a new mode-0600 configuration outside Git. Use the matching artifacts from a single regional build and its pinned parking overlay.
+
+```bash
+CURBOS_BETA_ORIGIN=http://127.0.0.1:4177
+CURBOS_PRIVATE_MAP_DIR="/path/to/verified/region-map"
+CURBOS_OSRM_GRAPHS_DIR="/path/to/verified/region-graphs"
+CURBOS_PRIVATE_GEOCODER="/path/to/verified/open-geocode"
+CURBOS_PRIVATE_OSM="/path/to/verified/osm-overlay.json"
+CURBOS_PRIVATE_OSM_SHA256="<recorded overlay SHA-256>"
+```
+
+Then run:
+
+```bash
+make bootstrap
+env -u CURBOS_LADOT_APP_TOKEN CURBOS_PRIVATE_CONFIG=/path/to/beta.env make private-dev
+curl --fail -H 'X-CurbOS-Private-Search: 1' http://127.0.0.1:4177/beta/ready
+```
+
+Culver City City Hall has mapped OSM curb sides for a real-data smoke test. An optional local HTTPS proxy can use `CURBOS_BETA_ORIGIN=https://localhost:4443` with Caddy's `tls internal`. Verify the certificate using the local Caddy CA and leave the application bound to IPv4 loopback.
+
+### Host after review
+
+A single regular DigitalOcean Basic VM with 2 vCPUs, 4 GiB RAM and 80 GiB SSD lists at $24/month. Weekly backups add $4.80 at the published rate, before taxes and domain registration. The measured larger private workload used roughly 1.4 GiB for services with about 1.08 GB of runtime map and routing assets. Build the regional pack off-host. The 4 GiB size leaves headroom for the host and low traffic. Sustained CPU and connection load remain staging checks. Railway gives managed HTTPS and private networking. Assuming 2 GB average RAM, 0.3 vCPU, 10 GB volume and 20 GB egress, the published container rates imply about $28.50/month. Those are planning inputs. The Compose host reuses the tested topology. [DigitalOcean regular pricing](https://www.digitalocean.com/pricing/droplets) · [Railway pricing](https://docs.railway.com/pricing/plans) · [Measured Greater LA services](../../docs/context/DEVELOPMENT_STATUS.md#greater-la-private-coverage-review)
+
+1. Approve the budget and the exact ODbL distribution, including attribution and a public HTTPS download of the corresponding regional database and overlay or the complete inputs and modifications required by the license. Keep the release download on a documented static path. Private CDS, LADOT and unresolved third-party inputs stay out of the distribution.
+2. Provision the VM after approval, install the [pinned tools](../../docs/codex/DEVELOPMENT_RUNBOOK.md#prerequisites), set DNS and permit HTTPS, HTTP for certificate issuance and restricted administrative SSH. Keep PostGIS and OSRM published only on IPv4 loopback. Copy the approved immutable artifacts and check their hashes before starting. Do not transfer the ordinary private workspace.
+3. Set `CURBOS_BETA_ORIGIN` to the canonical HTTPS origin and provide `CURBOS_BETA_RELEASE_FILE` with a mode-0600 owner record. The record records an operator decision. The app checks configured identity and artifact hashes and relies on the authorized operator for rights verification.
+
+```json
+{
+  "origin": "https://beta.example.org",
+  "scope": "OSM_ONLY",
+  "license": "ODbL-1.0",
+  "approvedBy": "<authorized owner>",
+  "approvedAt": "<RFC3339 approval time>",
+  "crop": "<crop_sha256 from graph recipe>",
+  "overlay": "<approved overlay SHA-256>",
+  "tiles": "<SHA-256 from BASEMAP_SHA256SUMS>",
+  "graph": "<graph.id>",
+  "databaseDownload": "https://beta.example.org/data/greater-la-osm.tar.gz"
+}
+```
+
+4. Start the same launcher under a dedicated service account and process supervisor with the approved config. Configure Caddy with a site block for the real hostname and `reverse_proxy 127.0.0.1:4177`. Keep the default absence of HTTP access logging. Use a separate static download path or host for the approved OSM package. Check the live certificate, download and license, then probe `/beta/ready` with the header above and exercise search and routing over HTTPS. Verify that the ordinary private path, meter path and foreign-origin POSTs are denied.
+5. To withdraw, disable the site at Caddy first, then stop the launcher. Search and route responses have no cache, regional map ranges may live in a browser cache for up to 60 seconds, and lawful downloaded packages can persist independently. Roll back by restoring the previous approved artifact set, receipt and application SHA before re-enabling the proxy.
+
+A future LADOT release needs exact public-serving approval and its own reviewed retention settings. It can reuse one existing centralized poller with expiry-aware projections and batched pruning. This beta has zero observation retention because it reads and collects no observations. Full-stay legal claims, residential probabilities and independent legal releases remain outside the beta.
 
 ## Software and source licenses
 

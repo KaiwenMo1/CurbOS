@@ -37,6 +37,19 @@ type osmOverlay struct {
 	digest       string
 }
 
+// LoadOSMBeta loads a standalone OSM projection without the private CDS corpus.
+func LoadOSMBeta(path, digest, crop string) (Corpus, error) {
+	c := Corpus{Version: 1, Provenance: Provenance{Kind: "REAL_SOURCE"}}
+	if err := c.AttachOSM(path, digest); err != nil || c.osm.SourceSHA256 != crop || len(c.osm.Records) == 0 {
+		return Corpus{}, errCorpus
+	}
+	c.Provenance = Provenance{
+		Kind: "OSM_BETA", Title: "Greater LA parking discovery", Publisher: "OpenStreetMap contributors",
+		Attribution: "© OpenStreetMap contributors · ODbL", Artifacts: []Artifact{},
+	}
+	return c, nil
+}
+
 func (c *Corpus) AttachOSM(path, digest string) error {
 	if c.Kind != "REAL_SOURCE" || !shaPattern.MatchString(digest) {
 		return errCorpus

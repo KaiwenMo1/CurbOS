@@ -6,12 +6,13 @@ export async function loadPrivateBasemap(): Promise<StyleSpecification> {
   const { addProtocol } = await import('maplibre-gl')
   addProtocol('pmtiles', new Protocol().tile)
 
+  const namespace = document.getElementById('root')?.hasAttribute('data-beta') ? '/beta' : '/private'
   // Fixed source and font paths keep every map asset on the private loopback server.
   return {
     version: 8,
     'font-faces': { 'DM Sans': new URL(labelFont, location.origin).href },
     sources: {
-      osm: { type: 'vector', url: 'pmtiles://' + location.origin + '/private/basemap.pmtiles' },
+      osm: { type: 'vector', url: 'pmtiles://' + location.origin + namespace + '/basemap.pmtiles' },
     },
     layers: [
       { id: 'base', type: 'background', paint: { 'background-color': '#ebe9e0' } },

@@ -16,6 +16,8 @@
 | `[PARTIAL]` | A specific subset exists or has evidence, with the missing scope stated. |
 | `[UNKNOWN]` | The available records cannot establish the answer. |
 
+[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta is an isolated staging build. Its public launch and all other real serving gates remain separate. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
+
 ## System at a glance
 
 | Area | Recovered state |

@@ -17,10 +17,11 @@ import { Preview } from './Preview'
 import { RouteDetails } from './RouteDetails'
 import { GroupedParkingCards, ParkingCard, RankedCandidates, RankingContext, RankingDiagnostics, ParkingPlan } from './RankedCandidates'
 import { matchesParkingFilters, overListedStay, type ParkingFilters } from './parkingOptions'
+import { navigationLinks } from './navigationLinks'
 import { loadParkedCar, storeParkedCar, sweepingReminder, type ParkedCar } from './parkedCar'
 import { findCandidates, loadCandidatePath, loadSummary, rankModes, send, type Candidate, type CurbCandidate, type CandidatePath, type RankMode, type RoutingLeg, type SearchInput, type SearchResult, type Summary } from './searchClient'
 
-type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string; demo?: boolean; staticDemo?: StaticDemo }
+type Capabilities = { mapEnabled: boolean; geocoderEnabled: boolean; build?: string; demo?: boolean; beta?: boolean; betaDownload?: string; staticDemo?: StaticDemo }
 
 export function SearchWorkspace(capabilities: Capabilities) {
   const [inspection, inspect] = useState(false)
@@ -30,7 +31,7 @@ export function SearchWorkspace(capabilities: Capabilities) {
   </> : <DestinationSearch {...capabilities} inspect={() => inspect(true)} />
 }
 
-function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, staticDemo }: Capabilities & { inspect(): void }) {
+function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, beta, betaDownload, staticDemo }: Capabilities & { inspect(): void }) {
   const [summary, setSummary] = useState<Summary>()
   const [failed, setFailed] = useState(false)
   const [journey, setJourney] = useState<TripMode>('home')
@@ -42,6 +43,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const [originLatitude, setOriginLatitude] = useState('')
   const [destinationName, setDestinationName] = useState('')
   const [originName, setOriginName] = useState('')
+  const [locationStatus, setLocationStatus] = useState('')
+  const locationRequest = useRef({ id: 0 })
   const [focus, setFocus] = useState<MapPoint>()
   const [basemap, setBasemap] = useState<Awaited<ReturnType<typeof loadPrivateBasemap>>>()
   const [basemapFailed, setBasemapFailed] = useState(false)
@@ -62,7 +65,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const [meterLayer, setMeterLayer] = useState<'fresh' | 'known' | 'all'>('known')
   const [layers, setLayers] = useState({ Parking: true, Curbs: true, Sweeping: true, Garages: true, Districts: false })
   const [filters, setFilters] = useState<ParkingFilters>({ price: '', kind: '', permits: false, hideSweeping: false })
-  const parkedKey = demo ? 'curbos.demo.parked' : 'curbos.private.parked'
+  const parkedKey = demo ? 'curbos.demo.parked' : beta ? 'curbos.beta.parked' : 'curbos.private.parked'
   const [parked, setParked] = useState(() => loadParkedCar(parkedKey))
   const [parkedStatus, setParkedStatus] = useState('')
   const [walkBack, setWalkBack] = useState<RoutingLeg>()
@@ -130,7 +133,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true)
     })
-    return () => { controller.abort(); pending.current?.abort(); pendingPath.current?.abort(); pendingWalk.current?.abort() }
+    const location = locationRequest.current
+    return () => { location.id++; controller.abort(); pending.current?.abort(); pendingPath.current?.abort(); pendingWalk.current?.abort() }
   }, [staticDemo])
 
   useEffect(() => {
@@ -232,6 +236,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     : 'No parking locations covered by these sources in this search.'
 
   function resetResults() {
+    locationRequest.current.id++
+    setLocationStatus('')
     pending.current?.abort()
     pendingPath.current?.abort()
     pendingWalk.current?.abort()
@@ -275,7 +281,32 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     setPicking(null)
   }
 
+  function useLocation() {
+    if (!navigator.geolocation) {
+      setLocationStatus('Location is unavailable. Enter an origin or pick one on the map.')
+      return
+    }
+    const request = ++locationRequest.current.id
+    setLocationStatus('Waiting for location permission…')
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (request !== locationRequest.current.id) return
+      const { longitude, latitude } = coords
+      if (!Number.isFinite(longitude) || Math.abs(longitude) > 180 || !Number.isFinite(latitude) || Math.abs(latitude) > 85) {
+        setLocationStatus('That location is outside the supported map.')
+        return
+      }
+      setPoint('origin', [longitude, latitude], 'Current location')
+      setLocationStatus('Origin set for this search.')
+    }, (error) => {
+      if (request !== locationRequest.current.id) return
+      setLocationStatus(error.code === 1 ? 'Location permission was denied. Enter an address or pick on the map.' :
+        'Could not determine your location. Enter an address or pick on the map.')
+    }, { maximumAge: 0, timeout: 10000 })
+  }
+
   function togglePick(which: 'destination' | 'origin') {
+    locationRequest.current.id++
+    setLocationStatus('')
     const next = picking === which ? null : which
     setPicking(next)
     if (next) setSheetOpen(false)
@@ -473,18 +504,23 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               action={canRoute ? (routeRequested ? undefined : selectedFacility ? 'Route to map point' : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
               onAction={pickRoute} onDetails={() => diagnostics.current?.showModal()} />
             {parkingPoint && <button type="button" className="save-parked-button" onClick={saveSelection}>I parked here</button>}
-            <p className="selection-route-status">Rules unverified</p>
+            {!demo && parkingPoint && <div className="parking-navigation" aria-label="Open selected parking in a maps app">
+              {navigationLinks(parkingPoint).map(([provider, url]) =>
+                <a key={provider} href={url} target="_blank" rel="noopener noreferrer">{provider}</a>)}
+            </div>}
+            <p className="selection-route-status">Rules unverified{!demo && ' · Arrival availability unknown'}</p>
             {routeRequested && canRoute && <p className="selection-route-status" role="status">
               {activeRoute?.driving.geometry || activeRoute?.walking.geometry ? selectedFacility ? 'Route to mapped reference point' : 'Route on map' :
                 pathFailed || meterRoute ? 'Route unavailable' : 'Finding route…'}
             </p>}
           </div>}
           <div className="map-attribution">
-            {summary.kind === 'REAL_SOURCE' ?
+            {beta ? <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a> : summary.kind === 'REAL_SOURCE' ?
               <button type="button" onClick={() => diagnostics.current?.showModal()}>LADOT CDS · Campos et al. · CC BY 4.0</button> :
               <span>{summary.attribution}</span>}
+            {betaDownload && <a href={betaDownload}>Download OSM data</a>}
             {metersEnabled && summary.kind === 'REAL_SOURCE' && <span> · LADOT meters</span>}
-            {!demo && (mapEnabled || geocoderEnabled || summary.routingGraphId || summary.osmSourceSHA256) &&
+            {!demo && !beta && (mapEnabled || geocoderEnabled || summary.routingGraphId || summary.osmSourceSHA256) &&
               <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
           </div>
         </section>
@@ -494,6 +530,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
             <header className="search-header">
               <h1 aria-label="Find parking nearby">Curb<span>OS</span></h1>
               {demo && <span className="demo-label">Synthetic demo</span>}
+              {beta && <span className="demo-label">Map beta</span>}
               <button type="button" className="planner-details" onClick={() => diagnostics.current?.showModal()}>Diagnostics</button>
             </header>
             <form className="search-controls" onSubmit={search} aria-label="Destination search">
@@ -509,6 +546,10 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
                       enabled={geocoderEnabled}
                       onEdit={(name) => { resetResults(); setOriginName(name); setOriginLongitude(''); setOriginLatitude('') }}
                       onChoose={(place) => setPoint('origin', place.point, place.label + (place.approximate ? ' (approximate)' : ''))} />}
+                    {!demo && summary.routingGraphId && <>
+                      <button type="button" className="locate-origin" onClick={useLocation}>Use my location for origin</button>
+                      {locationStatus && <small role="status">{locationStatus}</small>}
+                    </>}
                     <label>Scheduled time (Los Angeles)
                       <input type="datetime-local" value={departure}
                         onChange={(event) => { resetResults(); setDeparture(event.target.value); setOccurrence('') }} />
@@ -623,7 +664,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
           <h2 id="diagnostics-title">Diagnostics</h2>
           <form method="dialog"><button>Close</button></form>
         </header>
-        {!staticDemo && <button type="button" onClick={inspect}>Evidence inspector</button>}
+        {!staticDemo && !beta && <button type="button" onClick={inspect}>Evidence inspector</button>}
         {staticDemo && <p>Sample observations are frozen at {localTime(demoReportTime)}. Routes and live observations are unavailable in this demo.</p>}
         {build && <p>Build <code>{build}</code></p>}
         {metersEnabled && <>
