@@ -1,0 +1,7 @@
+services:
+  db:
+    image: curbos/oci-postgis:pg17.12-postgis3.7.0
+    pull_policy: never
+    build:
+      context: infra
+      dockerfile: oci-postgis.Dockerfile

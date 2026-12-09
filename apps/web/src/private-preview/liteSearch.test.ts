@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
-import { createLiteSearch } from './liteSearch'
+import { createLiteSearch, historicalMeterData } from './liteSearch'
 import { meterMarkerAppearance } from './meterEvidence'
 import type { SearchInput } from './searchClient'
 
 const signal = new AbortController().signal
-const search = createLiteSearch({
+const pack: Parameters<typeof createLiteSearch>[0] = {
   version: 1, region: { label: 'Synthetic Lite fixture', bounds: [-119, 33, -118, 35], timeZone: 'America/Los_Angeles' },
   sourceSHA256: 'synthetic-fixture', sourceAsOf: '2026-01-01T00:00:00Z',
   records: [
@@ -14,7 +14,8 @@ const search = createLiteSearch({
   ],
   leads: [['way/3', 'Unverified street', [-118.5, 34.002]]],
   places: [['node/4', 'Plazá', [-118.5, 34], 'Place']],
-})
+}
+const search = createLiteSearch(pack)
 const query: SearchInput = { destination: [-118.5, 34.0002], journey: 'home', rankMode: 'NEAREST_GEOGRAPHICALLY' }
 
 it('matches site names and ranks tagged curbs using the closest point on their geometry', async () => {
@@ -43,4 +44,28 @@ it('draws a missing report differently from a faded historical report', () => {
     reported: 'VACANT', observedAt: '2026-01-01T00:00:00Z' }, asOf, false)
   expect(missing).toMatchObject({ state: 'UNKNOWN', visible: true, hollow: false })
   expect(history).toMatchObject({ state: 'VACANT', visible: true, hollow: true })
+})
+
+it('joins a dated meter snapshot to geographic discovery without promoting any report to live occupancy', async () => {
+  const capture = {
+    version: 1 as const,
+    capturedAt: '2026-01-03T00:00:01Z',
+    inventoryAsOf: '2026-01-01T00:00:00Z',
+    inventorySHA256: '0'.repeat(64), responseSHA256: '1'.repeat(64),
+    meters: [
+      { id: 'A', point: [-118.5, 34] as const, blockface: 'Synthetic', meterType: '', rateType: 'TOD',
+        rateRange: '$1.00', timeLimit: '2HR', report: { state: 'VACANT' as const, observedAt: '2026-01-03T00:00:00Z' } },
+      { id: 'B', point: [-118.5, 34.0003] as const, blockface: 'Synthetic', meterType: '', rateType: '', rateRange: '', timeLimit: '' },
+    ],
+  }
+  const snapshotSearch = createLiteSearch(pack, capture)
+  const { found } = await snapshotSearch.findCandidates(query, signal)
+  expect(found.nearby.meterSpaces).toBe(2)
+  expect(found.meterCounts).toMatchObject({ vacant: 0, occupied: 0, stale: 1, missing: 1, reported: { vacant: 1 } })
+  const reported = found.candidates.find(({ id }) => id === 'meter:A')
+  expect(reported).toMatchObject({ legalEligibility: 'UNKNOWN', predictedArrivalAvailability: 'UNKNOWN',
+    meter: { timeLimit: '2HR', rateRange: '$1.00', status: 'STALE', reported: 'VACANT', observedAt: capture.meters[0].report?.observedAt } })
+  expect((await snapshotSearch.findCandidates({ ...query, vacantOnly: true }, signal)).found.candidates).toEqual([])
+  expect(() => historicalMeterData({ ...capture, meters: [capture.meters[0], capture.meters[0]] }, pack.region.bounds))
+    .toThrow('Invalid meter inventory.')
 })

@@ -77,14 +77,22 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const [meterFocus, setMeterFocus] = useState<MapPoint>()
   const diagnostics = useRef<HTMLDialogElement>(null)
   const tripOptions = useRef<HTMLDetailsElement>(null)
-  const metersEnabled = Boolean(summary?.meterFeed)
+  const staticMeters = staticSearch?.meterData
+  const metersEnabled = Boolean(summary?.meterFeed || staticMeters)
   const showMeters = !!(metersEnabled || demo) && layers.Parking
   const knownOnly = meterLayer !== 'all'
   const meterRegion = summary?.meterBrowseBounds
-  const meterViewport = useMeterViewport(metersEnabled && showMeters,
+  const meterViewport = useMeterViewport(!!summary?.meterFeed && showMeters,
     knownOnly ? meterRegion ?? meterBounds : meterBounds, knownOnly ? 'known' : undefined)
-  const visibleMeterData = demo ? demoMeters : meterViewport.meters
-  const meterAsOf = demo ? demoReportTime : meterViewport.asOf
+  const localMeters = useMemo(() => {
+    if (!staticMeters) return undefined
+    if (knownOnly || !meterBounds) return { points: staticMeters.meters.filter(m => !!m.observedAt), limited: false }
+    const points = staticMeters.meters.filter(({ point }) => containsPoint(meterBounds, point))
+    if (points.length <= 1500) return { points, limited: false }
+    return { points: points.filter(m => !!m.observedAt), limited: true }
+  }, [staticMeters, knownOnly, meterBounds])
+  const visibleMeterData = localMeters?.points ?? (demo ? demoMeters : meterViewport.meters)
+  const meterAsOf = staticMeters ? new Date().toISOString() : demo ? demoReportTime : meterViewport.asOf
   const last = result?.steps.at(-1)
   const searched = useSearchedMeters(initialMeters, last && submitted ? {
     destination: submitted.destination, radiusMeters: last.radiusMeters,
@@ -110,9 +118,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   }, [visibleMeterData, meterViewport.view, searched.meters, searched.view, searched.changed, searchMeterPin, knownOnly, meterLayer, meterRegion])
   const selectedSearchMeter = meterStates.byID.get(selectedMeterId)
   const selectedMeterCandidate = result?.candidates.find((candidate) => candidate.kind === 'METER_SPACE' && candidate.meter.id === selectedMeterId)
-  const viewportMeter = visibleMeterData.find(({ id }) => id === selectedMeterId)
+  const viewportMeter = (staticMeters?.meters ?? visibleMeterData).find(({ id }) => id === selectedMeterId)
   const selectedMeter = selectedSearchMeter ?? viewportMeter
-  const selectedMeterView = selectedSearchMeter ? searched.view ?? searchMeterPin : viewportMeter ? meterViewport.view : undefined
+  const selectedMeterView = staticMeters?.view ?? (selectedSearchMeter ? searched.view ?? searchMeterPin : viewportMeter ? meterViewport.view : undefined)
   const selectedMeterTime = selectedSearchMeter ? searched.asOf : meterAsOf
   const meterRoute = useMeterRoute(!routeRequested || (searched.changed && selectedSearchMeter) ? undefined : selectedMeter,
     selectedMeterView, submitted, result?.routingGraphId)
@@ -225,14 +233,14 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     return { ...candidate, meter, occupancy: meter.status }
   })
   const viewportCounts = useMemo(() => countLoadedMeters(meterViewport.meters), [meterViewport.meters])
-  const radiusCounts = searched.nearby
+  const radiusCounts = staticMeters ? result?.meterCounts : searched.nearby
   const shown = results?.filter((candidate) => (!submitted?.vacantOnly || candidate.occupancy === 'VACANT') && matchesParkingFilters(candidate, filters))
   const inView = useMemo(() => meterBounds && showMeters ? meterStates.points.filter(({ point }) =>
     containsPoint(meterBounds, point)).slice(0, 60) : [],
   [meterBounds, meterStates.points, showMeters])
   const hasSweeping = !!(mapCurbs?.some(({ sweeping }) => sweeping) || result?.candidates.some(({ sweeping }) => sweeping))
   const mapStatus = picking ? picking === 'walk' ? 'Tap your walking start.' : 'Tap the map to set your ' + picking + '.' :
-    !showMeters ? '' : meterViewport.failed ? 'Meter updates unavailable' :
+    !showMeters ? '' : localMeters ? localMeters.limited ? 'Zoom in to see all meter points' : '' : meterViewport.failed ? 'Meter updates unavailable' :
       !demo && !meterViewport.view ? 'Loading parking reports…' :
         meterViewport.view?.zoomIn ? 'Zoom in to see all locations' : ''
   const canRoute = Boolean(submitted && result?.routingGraphId && (selectedMeter || selectedCandidate)) &&
@@ -338,7 +346,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     }
     if (tripOptions.current) tripOptions.current.open = false
     void fetchResults({ destination, journey, origin, rankMode, stayMinutes: minutes, parkingType: filters.kind || undefined,
-      departureAt, vacantOnly: metersEnabled && meterLayer === 'fresh' })
+      departureAt, vacantOnly: metersEnabled && !staticMeters && meterLayer === 'fresh' })
   }
 
   function changeRanking(mode: RankMode) {
@@ -463,7 +471,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
       <div className="search-workspace">
         <section className="search-map" id="trip-map" aria-label="Parking map">
           {mapBounds && (!mapEnabled || demo || basemap || basemapFailed) ?
-            <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, garages, streetLeads, onDistrict: selectDistrict, permitDistricts: layers.Districts ? summary.permitDistrictMap : undefined,
+            <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, garages, streetLeads, onDistrict: selectDistrict, permitDistricts: layers.Districts ? summary.permitDistrictMap : undefined, curbReview: staticSearch?.curbReview,
               onBounds: metersEnabled || demo ? setMeterBounds : undefined,
               onSelect: (id) => { if (!picking && (result?.candidates.some((candidate) => candidate.id === id) ||
                 mapCurbs?.some((candidate) => candidate.id === id) || mapFacilities?.some((candidate) => candidate.id === id))) chooseCandidate(id) } }}
@@ -480,7 +488,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
             <div className="map-layers" role="group" aria-label="Map layers">
               {(Object.keys(layers) as (keyof typeof layers)[]).map((layer) => {
                 if ((layer === 'Districts' && !summary.permitDistrictMap?.features.length) ||
-                    (liteTiles && (layer === 'Parking' || (layer === 'Sweeping' && !hasSweeping)))) return null
+                    (liteTiles && ((layer === 'Parking' && !staticMeters) || (layer === 'Sweeping' && !hasSweeping)))) return null
                 const available = layer === 'Parking' ? metersEnabled || demo : layer === 'Sweeping' ? hasSweeping :
                   layer === 'Garages' ? !!(mapFacilities?.length || result?.nearby.facilities) : true
                 return <button key={layer} type="button" disabled={!available} aria-pressed={!!available && layers[layer]}
@@ -488,7 +496,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               })}
             </div>
             {showMeters && <div className="map-legend" role="group" aria-label="Last reported occupancy legend">
-              <strong>Last reported</strong><span className="legend-vacant">Vacant</span><span className="legend-occupied">Occupied</span>
+              <strong>{staticMeters ? 'Snapshot reports' : 'Last reported'}</strong><span className="legend-vacant">Vacant</span><span className="legend-occupied">Occupied</span>
               <span className="legend-older">Older report</span>
               {meterLayer === 'all' && <span className="legend-missing">No report</span>}
               <span className="legend-note">Availability may change</span>
@@ -497,6 +505,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               {layers.Curbs && <span className="legend-curb">Mapped curb</span>}
               {layers.Sweeping && hasSweeping && <span className="legend-sweep">Sweeping</span>}
               {layers.Garages && !!mapFacilities?.length && <span className="legend-facility">Facility</span>}
+              {staticSearch?.curbReview && <><span className="legend-physical-curb">City curb · 2014 imagery</span><span className="legend-driveway">Mapped driveway</span></>}
               {!!streetLeads.length && <span className="legend-lead">Unverified street lead</span>}
               {layers.Districts && !!districtNames.length && <span className="legend-district">Historical permit district</span>}
             </div>
@@ -536,7 +545,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               <button type="button" onClick={() => diagnostics.current?.showModal()}>LADOT CDS · Campos et al. · CC BY 4.0</button> :
               <span>{summary.attribution}</span>}
             {betaDownload && <a href={betaDownload}>Download OSM data</a>}
-            {metersEnabled && summary.kind === 'REAL_SOURCE' && <span> · LADOT meters</span>}
+            {staticMeters ? <a href="https://data.lacity.org/d/e7h6-4a3e">LADOT · LA ExpressPark</a> :
+              metersEnabled && summary.kind === 'REAL_SOURCE' && <span> · LADOT meters</span>}
+            {staticSearch?.curbReview && <span>City of LA Bureau of Engineering · Local review</span>}
             {!demo && !beta && !liteTiles && (mapEnabled || geocoderEnabled || summary.routingGraphId || summary.osmSourceSHA256) &&
               <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
           </div>
@@ -621,7 +632,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
             </form>
             {(metersEnabled || demo) && <div className="parking-filter" role="group" aria-label="Parking availability">
               <button type="button" aria-pressed={meterLayer === 'known'} disabled={waiting} onClick={() => changeAvailabilityFilter('known')}>Last reported</button>
-              <button type="button" aria-pressed={meterLayer === 'fresh'} disabled={waiting} onClick={() => changeAvailabilityFilter('fresh')}>Fresh only</button>
+              {!staticMeters && <button type="button" aria-pressed={meterLayer === 'fresh'} disabled={waiting} onClick={() => changeAvailabilityFilter('fresh')}>Fresh only</button>}
               <button type="button" aria-pressed={meterLayer === 'all'} disabled={waiting} onClick={() => changeAvailabilityFilter('all')}>All locations</button>
             </div>}
             {error && <p className="planner-error" role="alert">{error}</p>}
@@ -645,7 +656,11 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
                 </>}
                 {parkedStatus && <p role="status">{parkedStatus}</p>}
               </section>}
-              {liteTiles && <p className="sheet-note">Mapped options and street leads. No meter reports in Lite.</p>}
+              {staticMeters ? <p className="sheet-note">
+                LADOT snapshot <time dateTime={staticMeters.view.asOf}>{localTime(staticMeters.view.asOf)}</time>.
+                {' '}Check availability on arrival.
+                {result && last && <> {result.nearby.meterSpaces} meter spaces within {last.radiusMeters} m.</>}
+              </p> : liteTiles && <p className="sheet-note">Mapped options and street leads. No meter snapshot in this build.</p>}
               {result && <details className="result-filters">
                 <summary>Filters{activeFilters ? ` · ${activeFilters}` : ''}</summary>
                 <div>
@@ -661,7 +676,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               {shown && <ParkingPlan candidates={shown} journey={journey} stay={result?.stayMinutes} onSelect={chooseResult} />}
               {result ? <>
                 {shown?.length ? <RankedCandidates candidates={shown} historical={false}
-                  asOf={searched.asOf ?? searchMeterPin?.asOf} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected}
+                  asOf={staticMeters ? meterAsOf : searched.asOf ?? searchMeterPin?.asOf} selected={selectedMeterId ? 'meter:' + selectedMeterId : selected}
                   routeAvailable={Boolean(result.routingGraphId)}
                   permitDistrictSourceAsOf={summary.permitDistrictSourceAsOf} stay={result.stayMinutes}
                   onSelect={chooseResult} /> : <p className="sheet-note" role="status">{emptyResults}</p>}
@@ -686,12 +701,13 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
         {!staticSearch && !beta && !liteTiles && <button type="button" onClick={inspect}>Evidence inspector</button>}
         {demo && staticSearch && <p>Sample observations are frozen at {localTime(demoReportTime)}. Routes and live observations are unavailable in this demo.</p>}
         {build && <p>Build <code>{build}</code></p>}
+        {liteTiles && betaDownload && <p><a href="./demo/">Open synthetic demo</a></p>}
         {metersEnabled && <>
-          <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />
+          {!staticMeters && <ProviderStatus provider={(meterViewport.view ?? searched.view)?.provider} />}
           {meterViewport.view && <MeterStatistics label={knownOnly ? 'Regional map reports' : 'Loaded map points'}
             counts={viewportCounts} lastReported={meterLayer !== 'fresh'} />}
           {radiusCounts && last && <MeterStatistics label={'Search radius · ' + last.radiusMeters.toLocaleString() + ' m'}
-            counts={radiusCounts} lastReported={false} />}
+            counts={radiusCounts} lastReported={!!staticMeters} />}
         </>}
         {result && last && <section aria-label="Search diagnostics">
           <h3>Destination search</h3>
@@ -707,7 +723,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
           <ol>{result.steps.map((step) => <li key={step.radiusMeters}>{step.radiusMeters} m · {step.matchCount} matches</li>)}</ol>
         </section>}
         {selectedMeter && selectedMeterView && <MeterPanel meter={selectedMeter} view={selectedMeterView}
-          routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={selectedMeter.status === 'STALE'}
+          routing={meterRoute?.routing} estimate={selectedMeterCandidate?.routing} lastReported={!!staticMeters || selectedMeter.status === 'STALE'} snapshot={!!staticMeters}
           pending={!meterRoute} canRoute={canRoute && routeRequested} close={() => diagnostics.current?.close()} />}
         {selectedCandidate?.routing && <RouteDetails estimate={selectedCandidate.routing} path={path?.routing}
           waiting={canRoute && routeRequested && !path && !pathFailed} failed={pathFailed} />}

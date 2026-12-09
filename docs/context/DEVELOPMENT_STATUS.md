@@ -1,6 +1,6 @@
 # Development status
 
-**Current merged baseline** `481ec3b173e9a544b77853e61a325a8ac7f9c6cd` after PR #40. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
+**Current merged baseline** `4f0fc68f1b446387f614103968888ccebcfcc12f` after PR #41. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -18,9 +18,19 @@
 
 [CONFIRMED] PR #40 merged at `481ec3b173e9a544b77853e61a325a8ac7f9c6cd` after exact-head Foundation, Database and Static Demo checks passed on `00b58f717ebf88f8dad4edf95483a4ab45fd2f9f`. The OSM Web Beta is merged for staging. The Pages root remains the synthetic demo. [PR #40](https://github.com/KaiwenMo1/CurbOS/pull/40) · [Live synthetic demo](https://kaiwenmo1.github.io/CurbOS/)
 
-[PARTIAL] The Lite build reuses the map, search controls, result cards, browser-local saved parking and external navigation from the merged app. It prepares a separate versioned OSM pack and a bounded approximate place index. Meter snapshots, CDS and permit layers are excluded from the Lite pack. The improved historical district and missing-report UX stays on the private planner. Review the exact built assets and a corresponding-data package before serving Lite. [Lite build and hosting](../../apps/web/PUBLIC_DEMO.md#greater-la-lite) · [Lite review branch](https://github.com/KaiwenMo1/CurbOS/tree/product/lite-parking)
+[CONFIRMED] PR #41 merged after its exact head `4caa61c6965ce08b0f84aa5c3663cd79f04783fe` passed Foundation, Database and Static Demo CI. [PR #41](https://github.com/KaiwenMo1/CurbOS/pull/41)
+
+[CONFIRMED] The original Lite build reuses the map, search controls, result cards, browser-local saved parking and external navigation from the merged app. It prepares a separate versioned OSM pack and a bounded approximate place index. Meter snapshots, CDS and permit layers are excluded from the Lite pack. The improved historical district and missing-report UX stays on the private planner. That foundation excluded meter snapshots, CDS and permit layers. The current release candidate changes that boundary only for a dated Public Domain LADOT snapshot and optional historical CC0 permit districts. [Lite build and hosting](../../apps/web/PUBLIC_DEMO.md#greater-la-lite) · [Lite review branch](https://github.com/KaiwenMo1/CurbOS/tree/product/lite-parking)
 
 [CONFIRMED] The local Chromium review used the dated regional OSM pack. A desktop Westwood search found mapped candidates and separately identified street leads, allowed saving and clearing a location after reload and exposed Apple and Google directions. A narrow mobile search selected Santa Monica Pier with no horizontal overflow. All requests in both contexts stayed on loopback. The desktop initial map made seven byte-range requests totaling 264,081 tile bytes in that run. `make check` passed with 79 frontend tests. `make e2e-test`, the synthetic demo build and Chromium smoke, and the real Lite production build passed locally. Firefox, Safari and public Lite serving remain unassessed.
+
+## Public Lite meter and Westwood curb review
+
+[CONFIRMED] The December 9 capture at `2026-12-09T06:06:36Z` projected 34,519 inventory spaces inside the exact Lite crop. Of 3,514 provider rows, 3,240 matched one usable in-crop SpaceID. It retained 1,010 last vacant, 2,052 last occupied and 178 unknown. The candidate keeps all these observations historical. The inventory is dated December 6. The optional PPD release contains 154 district IDs across 155 source records dated August 13, 2015. Real Chromium acceptance exercised Weyburn Avenue search, selection and exact event time, rates and time limit, local saving, permit selection and a 390-pixel viewport with same-origin requests. [Public review runbook](../../apps/web/PUBLIC_DEMO.md#greater-la-lite)
+
+[PARTIAL] The City publisher returned 359 curb and 28 driveway source polygons within the Westwood review envelope. PostGIS found all 387 polygons valid and 78 curb polygons within one metre of a driveway. The private map preserves raw geometry and distinguishes driveways visually. It establishes physical mapping leads for field verification. The source is 2014 imagery digitized in 2017. Downstream derivative rights, current side alignment, paint and sign coverage, proper driveway exclusions, and independent legal proof remain open. Mapillary Westwood sampling needs a permitted image or detection export. [City pilot procedure](../../apps/web/PUBLIC_DEMO.md#review-the-westwood-city-geometry-locally)
+
+[PARTIAL] Pages can build an exact approved Lite package with a separate synthetic demo, but real hosted serving and native Oracle capacity are unverified. The real assets remain local pending approval. The optional PostgreSQL 17.12/PostGIS 3.7 OSM-only Compose path booted on AMD64. Go commands cross-compiled for ARM64. Under ARM emulation, PostGIS initialized and ran a spatial query, both existing regional OSRM graphs loaded, and the checksum-pinned geocoder executable started. Native OCI execution remains unverified. [Pages release](../../apps/web/PUBLIC_DEMO.md#publish-approved-files-to-github-pages) · [OCI readiness](../../apps/web/PUBLIC_DEMO.md#oracle-always-free-arm-candidate)
 
 ## PR-04 synthetic rule storage
 

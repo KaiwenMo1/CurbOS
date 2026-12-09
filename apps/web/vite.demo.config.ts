@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,8 +16,21 @@ async function packFile(folder: string, name: string, limit: number) {
 }
 
 export default defineConfig(({ mode }) => {
-  const lite = mode === 'lite'
+  const review = mode === 'lite-review'
+  const lite = mode === 'lite' || review
+  const folder = process.env.CURBOS_LITE_DATA_DIR
+  const hasFile = (name: string) => !!folder && existsSync(resolve(folder, name))
+  const meters = lite && hasFile('meters.json')
+  const permits = lite && hasFile('permit-districts.json')
+  const release = mode === 'lite' && process.env.CURBOS_LITE_RELEASE === '1'
+  const out = review ? 'dist-lite-review' : lite ? 'dist-lite' : 'dist-demo'
   return {
+    define: {
+      'import.meta.env.CURBOS_LITE_METERS': JSON.stringify(meters),
+      'import.meta.env.CURBOS_LITE_PERMITS': JSON.stringify(permits),
+      'import.meta.env.CURBOS_LITE_REVIEW': JSON.stringify(review),
+      'import.meta.env.CURBOS_LITE_RELEASE': JSON.stringify(release),
+    },
     root: fileURLToPath(new URL('./public-demo', import.meta.url)),
     publicDir: fileURLToPath(new URL('./public', import.meta.url)),
     envDir: false,
@@ -24,12 +38,18 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), ...(lite ? [{
       name: 'curbos-pinned-lite-inputs',
       async writeBundle() {
-        const folder = process.env.CURBOS_LITE_DATA_DIR
         if (!folder) throw new Error('Set CURBOS_LITE_DATA_DIR to the prepared review pack.')
-        const manifest = (await packFile(folder, 'SHA256SUMS', 512)).toString()
-        const target = fileURLToPath(new URL('./dist-lite/data/', import.meta.url))
+        const manifest = (await packFile(folder, 'SHA256SUMS', 1024)).toString()
+        const target = fileURLToPath(new URL('./' + out + '/data/', import.meta.url))
         const files = [['parking.json', 8 * 1024 * 1024], ['basemap.pmtiles', 128 * 1024 * 1024]] as const
-        const checked = await Promise.all(files.map(async ([name, limit]) => {
+        if (!review && hasFile('curb-review.geojson')) throw new Error('City curb review cannot be built in public Lite mode.')
+        if (release && !meters) throw new Error('Public Lite requires the approved LADOT snapshot.')
+        const extra: [string, number][] = [
+          ...(meters ? [['meters.json', 12 * 1024 * 1024] as [string, number]] : []),
+          ...(permits ? [['permit-districts.json', 4 * 1024 * 1024] as [string, number]] : []),
+          ...(review ? [['curb-review.geojson', 4 * 1024 * 1024] as [string, number]] : []),
+        ]
+        const checked = await Promise.all([...files, ...extra].map(async ([name, limit]) => {
           const body = await packFile(folder, name, limit)
           const pin = createHash('sha256').update(body).digest('hex')
           if (!manifest.split('\n').includes(pin + '  ' + name)) throw new Error('Lite checksum mismatch: ' + name)
@@ -46,7 +66,7 @@ export default defineConfig(({ mode }) => {
       },
     }] : [])],
     build: {
-      outDir: lite ? '../dist-lite' : '../dist-demo',
+      outDir: '../' + out,
       emptyOutDir: true,
       assetsInlineLimit: 0,
     },

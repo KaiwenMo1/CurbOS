@@ -8,7 +8,7 @@
 
 [Desktop screenshot](docs/context/media/parking-demo.png) · [Mobile screenshot](docs/context/media/parking-demo-mobile.png)
 
-The live demo uses fictional streets and fixed sample reports. Type **Demo Library**, select it and search. The browser needs no account or installation.
+The live demo uses fictional streets and fixed sample reports. Type **Demo Library**, select it and search. The real-map Lite release is in review with a dated LADOT snapshot and local Westwood curb evidence. [Lite preview and release status](apps/web/PUBLIC_DEMO.md#greater-la-lite)
 
 ## Run locally
 
