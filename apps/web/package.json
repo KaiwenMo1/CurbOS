@@ -16,7 +16,8 @@
     "test": "vitest",
     "private-preview": "node tools/private-preview.mjs",
     "build:demo": "tsc --noEmit && vite build --config vite.demo.config.ts",
-    "test:demo": "node tests/public-demo.e2e.mjs"
+    "test:demo": "node tests/public-demo.e2e.mjs",
+    "build:lite": "tsc --noEmit && vite build --config vite.demo.config.ts --mode lite"
   },
   "dependencies": {
     "maplibre-gl": "6.19.0",

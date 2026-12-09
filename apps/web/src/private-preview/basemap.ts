@@ -2,7 +2,7 @@ import type { StyleSpecification } from 'maplibre-gl'
 import { Protocol } from 'pmtiles'
 import labelFont from '../fonts/dm-sans-latin.woff2?url'
 
-export async function loadPrivateBasemap(): Promise<StyleSpecification> {
+export async function loadPrivateBasemap(tileURL?: string): Promise<StyleSpecification> {
   const { addProtocol } = await import('maplibre-gl')
   addProtocol('pmtiles', new Protocol().tile)
 
@@ -12,7 +12,7 @@ export async function loadPrivateBasemap(): Promise<StyleSpecification> {
     version: 8,
     'font-faces': { 'DM Sans': new URL(labelFont, location.origin).href },
     sources: {
-      osm: { type: 'vector', url: 'pmtiles://' + location.origin + namespace + '/basemap.pmtiles' },
+      osm: { type: 'vector', url: 'pmtiles://' + (tileURL ?? location.origin + namespace + '/basemap.pmtiles') },
     },
     layers: [
       { id: 'base', type: 'background', paint: { 'background-color': '#ebe9e0' } },

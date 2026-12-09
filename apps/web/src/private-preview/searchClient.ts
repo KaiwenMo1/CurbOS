@@ -12,7 +12,7 @@ type OverviewLine = {
 }
 
 export type Summary = {
-  kind: 'REAL_SOURCE' | 'SYNTHETIC_FIXTURE' | 'OSM_BETA'
+  kind: 'REAL_SOURCE' | 'SYNTHETIC_FIXTURE' | 'OSM_BETA' | 'OSM_LITE'
   title: string
   publisher: string
   attribution: string
@@ -85,7 +85,7 @@ export type SweepingInfo = {
 }
 
 export type OSMCandidate = {
-  kind: 'OSM_CURB' | 'PARKING_FACILITY'
+  kind: 'OSM_CURB' | 'PARKING_FACILITY' | 'RESIDENTIAL_LEAD'
   id: string
   sweeping?: SweepingInfo
   osm: {
@@ -125,7 +125,7 @@ export type SearchResult = {
   truncated: boolean
   stayMinutes?: number
   departureAt: string
-  nearby: { meterSpaces: number; curbSegments: number; osmCurbs?: number; facilities?: number }
+  nearby: { meterSpaces: number; curbSegments: number; osmCurbs?: number; facilities?: number; streetLeads?: number }
   meterSnapshot?: MeterSnapshot
   meterCounts?: MeterCounts
   steps: { radiusMeters: number; matchCount: number }[]

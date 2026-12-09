@@ -1,5 +1,12 @@
 # Open questions and human decisions
 
+## Next owner decisions
+
+- Approve the exact paired Lite map and corresponding ODbL database package, attribution and operating scope before enabling a public URL. Decide whether the synthetic demo remains the entry page with a separate Lite link.
+- Authorize a specific labelled LADOT snapshot, if desired, with distinct source and retrieval times, expiry display, exact joins and approved retention. Keep feed credentials and provider requests away from the browser.
+- Choose the 25 block faces and observation windows from the existing Westwood worksheet. Review any no-account feedback consent and retention once the field baseline exists.
+- After the LA pilot, select the first small San Francisco test and its permitted sources. Capture city-specific work before choosing additional configuration.
+
 ## Current private availability decisions
 
 - [UNKNOWN] Obtain dated, exact-SpaceID charging schedules and any exception coverage from LADOT or CurbIQ. The public inventory supplies rates and limits with no operating windows. [Verified schema](../milestones/M5_AVAILABILITY_FEASIBILITY.md#meter-charging-schedules)

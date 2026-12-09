@@ -35,3 +35,5 @@ __pycache__/
 # Local logs and temporary files
 *.log
 *.tmp
+
+dist-lite/

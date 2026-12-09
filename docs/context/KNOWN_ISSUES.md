@@ -1,5 +1,12 @@
 # Known issues, evidence gaps and limitations
 
+## Current Lite and residential limits
+
+- The public site currently serves the synthetic demo. GitHub Pages returned byte ranges on a deployed asset. Actual public PMTiles delivery awaits the exact Lite ODbL distribution approval.
+- Lite place search indexes approximate OSM points and named streets. It has no address resolver or OSRM service. A residential lead retains a source point and no vacancy, legal or capacity claim.
+- LADOT metadata lists public-domain meter sources, but the committed private worker and retained observations are still outside Lite. Authorize and bound any released snapshot separately.
+- Residential arrival labels and independent holdout evaluation are missing. The CURB publisher terms and CurbIQ access are still pending. Keep model and city-expansion work sequenced after the current review.
+
 ## Publication blockers
 
 | Area | Recovered limitation |
