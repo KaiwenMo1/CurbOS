@@ -76,6 +76,8 @@ jobs:
             --pattern greater-la-lite-corresponding-data.tar.gz
           python3 tools/verify-lite-release.py dist-input "$RECEIPT_SHA256"
       - name: Build the real site and install the synthetic demo under /demo/
+        env:
+          CURBOS_LITE_FEED_URL: ${{ vars.CURBOS_LITE_FEED_URL }}
         run: |
           npm --prefix apps/web ci
           CURBOS_LITE_DATA_DIR="$PWD/dist-input" CURBOS_LITE_RELEASE=1 npm --prefix apps/web run build:lite

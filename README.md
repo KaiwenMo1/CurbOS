@@ -2,13 +2,13 @@
 
 **Make a parking plan before you leave.** CurbOS brings source-tagged street parking, facilities and driving and walking estimates into one Los Angeles map.
 
-[**Try the live synthetic demo**](https://kaiwenmo1.github.io/CurbOS/) · [Greater LA coverage and measurements](docs/context/DEVELOPMENT_STATUS.md#greater-la-private-coverage-review) · [CI](https://github.com/KaiwenMo1/CurbOS/actions/workflows/ci.yml)
+[**Explore Greater LA Lite**](https://kaiwenmo1.github.io/CurbOS/) · [Synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) · [Greater LA coverage and measurements](docs/context/DEVELOPMENT_STATUS.md#greater-la-private-coverage-review) · [CI](https://github.com/KaiwenMo1/CurbOS/actions/workflows/ci.yml)
 
-![CurbOS synthetic demo showing autocomplete, parking search and the sample vacancy filter](docs/context/media/parking-demo.gif)
+![Public Greater LA Lite showing Westwood destination search, a dated meter report and the permit district layer](docs/context/media/parking-live.gif)
 
-[Desktop screenshot](docs/context/media/parking-demo.png) · [Mobile screenshot](docs/context/media/parking-demo-mobile.png)
+[Desktop screenshot](docs/context/media/parking-live.png) · [Mobile screenshot](docs/context/media/parking-live-mobile.png)
 
-The live demo uses fictional streets and fixed sample reports. Type **Demo Library**, select it and search. The real-map Lite release is in review with a dated LADOT snapshot and local Westwood curb evidence. [Lite preview and release status](apps/web/PUBLIC_DEMO.md#greater-la-lite)
+The public site uses real Greater LA OSM and LADOT data. Search **Weyburn Avenue** to explore the map. The Dec. 9 LADOT snapshot displays historical reports with their original times, and the source-dated permit layer is contextual. The separate demo uses fictional streets and illustrative observations. [Public data and attribution](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) · [Lite runbook](apps/web/PUBLIC_DEMO.md#greater-la-lite)
 
 ## Run locally
 

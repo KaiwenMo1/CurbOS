@@ -62,6 +62,38 @@ function inRegion([x, y]: MapPoint, [west, south, east, north]: Bounds) {
   return west <= x && x <= east && south <= y && y <= north
 }
 
+export function nearbyLiteMeters(meters: Meter[], center: MapPoint, radius: number) {
+  const metersPerLongitudeDegree = 111_195 * Math.cos(center[1] * Math.PI / 180)
+  return meters.flatMap(meter => {
+    const distanceMeters = Math.hypot((meter.point[0] - center[0]) * metersPerLongitudeDegree,
+      (meter.point[1] - center[1]) * 111_195)
+    return distanceMeters <= radius ? [{ meter, distanceMeters }] : []
+  })
+}
+
+export function surfaceLiteVacancies(candidates: Candidate[], nearby: ReturnType<typeof nearbyLiteMeters>,
+  limit: number, matches: (candidate: Candidate) => boolean) {
+  const shownIDs = new Set(candidates.map(candidate => candidate.id))
+  const additions: Candidate[] = nearby.filter(({ meter }) => meter.status === 'VACANT' && !shownIDs.has('meter:' + meter.id))
+    .sort((a, b) => a.distanceMeters - b.distanceMeters || a.meter.id.localeCompare(b.meter.id))
+    .map(({ meter, distanceMeters }): Candidate => ({
+      id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters,
+      rank: { value: distanceMeters }, group: 'INCOMPLETE_DISCOVERY', occupancy: 'VACANT',
+      legalEligibility: 'UNKNOWN', cost: 'UNKNOWN', vehicleFit: 'UNKNOWN', predictedArrivalAvailability: 'UNKNOWN',
+    })).filter(matches).slice(0, Math.min(3, limit))
+  if (additions.length === 0) return candidates
+
+  // Keep the visible list bounded while reserving room for current reports anywhere in the radius.
+  const displaced = new Set(candidates.filter(candidate => candidate.occupancy !== 'VACANT'
+    && candidate.kind !== 'RESIDENTIAL_LEAD')
+    .sort((a, b) => b.distanceMeters - a.distanceMeters || a.id.localeCompare(b.id))
+    .slice(0, Math.max(0, candidates.length + additions.length - limit)).map(candidate => candidate.id))
+  const kept = candidates.filter(candidate => !displaced.has(candidate.id))
+  return [...kept, ...additions.slice(0, Math.max(0, limit - kept.length))]
+    .sort((a, b) => a.distanceMeters - b.distanceMeters || a.id.localeCompare(b.id))
+    .map((candidate, index) => ({ ...candidate, rank: { ...candidate.rank, position: index + 1 } }))
+}
+
 export function historicalMeterData(pack: MeterPack, bounds: Bounds): StaticSearch['meterData'] {
   const captured = Date.parse(pack.capturedAt)
   if (pack.version !== 1 || !Number.isFinite(captured) || !Number.isFinite(Date.parse(pack.inventoryAsOf)) ||
@@ -142,11 +174,8 @@ export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: 
           if (distanceMeters <= max) hits.push({ ...item, distanceMeters })
         }
         if (input.parkingType !== 'garage') {
-          const xScale = 111_195 * Math.cos(input.destination[1] * Math.PI / 180)
-          for (const meter of meterData?.meters ?? []) {
-            const distanceMeters = Math.hypot((meter.point[0] - input.destination[0]) * xScale,
-              (meter.point[1] - input.destination[1]) * 111_195)
-            if (distanceMeters <= max) hits.push({ id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters })
+          for (const { meter, distanceMeters } of nearbyLiteMeters(meterData?.meters ?? [], input.destination, max)) {
+            hits.push({ id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters })
           }
         }
       }

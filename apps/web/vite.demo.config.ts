@@ -23,9 +23,16 @@ export default defineConfig(({ mode }) => {
   const meters = lite && hasFile('meters.json')
   const permits = lite && hasFile('permit-districts.json')
   const release = mode === 'lite' && process.env.CURBOS_LITE_RELEASE === '1'
+  const configuredFeed = lite ? process.env.CURBOS_LITE_FEED_URL : undefined
+  const feed = configuredFeed ? new URL(configuredFeed) : undefined
+  if (feed && (feed.username || feed.password || feed.hash || feed.search || feed.pathname !== '/v1/occupancy' ||
+      (feed.protocol !== 'https:' && !(feed.protocol === 'http:' && feed.hostname === '127.0.0.1' && !release)))) {
+    throw new Error('Configure an HTTPS Lite feed endpoint, or IPv4 loopback for local review.')
+  }
   const out = review ? 'dist-lite-review' : lite ? 'dist-lite' : 'dist-demo'
   return {
     define: {
+      'import.meta.env.CURBOS_LITE_FEED_URL': JSON.stringify(feed?.href ?? ''),
       'import.meta.env.CURBOS_LITE_METERS': JSON.stringify(meters),
       'import.meta.env.CURBOS_LITE_PERMITS': JSON.stringify(permits),
       'import.meta.env.CURBOS_LITE_REVIEW': JSON.stringify(review),
@@ -59,7 +66,8 @@ export default defineConfig(({ mode }) => {
         await Promise.all(checked.map(({ name, body }) => writeFile(resolve(target, name), body)))
       },
       transformIndexHtml(html: string) {
-        return html.replace('<link rel="manifest" href="./demo/manifest.webmanifest">', '')
+        const withFeed = feed ? html.replace("connect-src 'self';", "connect-src 'self' " + feed.origin + ';') : html
+        return withFeed.replace('<link rel="manifest" href="./demo/manifest.webmanifest">', '')
           .replace('Interactive parking demo', 'Greater LA Lite')
           .replace('Explore a fictional parking map with sample curb, garage and meter reports.',
             'Explore Greater Los Angeles driving destinations, mapped parking and residential street leads.')

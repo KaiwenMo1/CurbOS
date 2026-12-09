@@ -35,29 +35,30 @@ func (s Sample) SpaceReport(id string) *SpaceReport {
 }
 
 func CaptureSample(ctx context.Context, client *http.Client, token string) (Sample, error) {
-	return captureSample(ctx, client, token, "")
+	sample, _, err := captureSample(ctx, client, token, "")
+	return sample, err
 }
 
 // CaptureRetainedSample preserves the original publisher response before returning its projection.
-func CaptureRetainedSample(ctx context.Context, client *http.Client, token, directory string) (Sample, error) {
+func CaptureRetainedSample(ctx context.Context, client *http.Client, token, directory string) (Sample, time.Duration, error) {
 	return captureSample(ctx, client, token, directory)
 }
 
-func captureSample(ctx context.Context, client *http.Client, token, directory string) (Sample, error) {
-	raw, _, err := fetch(ctx, client, token)
+func captureSample(ctx context.Context, client *http.Client, token, directory string) (Sample, time.Duration, error) {
+	raw, delay, err := fetch(ctx, client, token)
 	if err != nil {
-		return Sample{}, err // Stop on a failed request, including throttling.
+		return Sample{}, delay, err
 	}
 	sample, err := measureSample(raw, time.Now().UTC())
 	if err != nil {
-		return Sample{}, err
+		return Sample{}, 0, err
 	}
 	if directory != "" {
 		if err := retainPoll(directory, raw); err != nil {
-			return Sample{}, err
+			return Sample{}, 0, err
 		}
 	}
-	return sample, nil
+	return sample, 0, nil
 }
 
 func ReplaySample(path string, at time.Time) (Sample, error) {

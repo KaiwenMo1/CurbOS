@@ -2,7 +2,7 @@
 
 ## Static site
 
-The synthetic site is live at [kaiwenmo1.github.io/CurbOS](https://kaiwenmo1.github.io/CurbOS/).
+The real site is live at [Greater LA Lite](https://kaiwenmo1.github.io/CurbOS/). The fictional [synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) remains available separately.
 
 The demo uses a fictional street grid, sample destinations and frozen sample reports. The map supports autocomplete, curb and garage layers, adaptive nearby search, sample vacancy filtering, and a parked location saved on this browser. Search uses approximate map distance. Live routing and live parking data are available only through their separately authorized workflows. The manifest supports browser installation where available. Offline operation and installation on a physical device remain unverified.
 
@@ -25,9 +25,9 @@ The resulting deployment job reports the public URL. Draft PRs produce a downloa
 
 ## Greater LA Lite
 
-The staged real-site build includes a bounded LADOT inventory and last-reported snapshot, with optional historical LADOT permit district boundaries. Only OSM, approved LADOT data and the corresponding ODbL database package are eligible for Pages. The City physical curb and driveway review follows a separate local build.
+The published Lite build includes a bounded LADOT inventory and last-reported snapshot, with optional historical LADOT permit district boundaries. Only OSM, approved LADOT data and the corresponding ODbL database package are eligible for Pages. The City physical curb and driveway review follows a separate local build.
 
-Lite is an OSM-only static build for the Greater LA region. It uses the existing React and MapLibre planner. Search uses nearby place and named-street references in the browser, and orders mapped parking by approximate straight-line distance. Residential leads are road reference points for exploration. Parking legality, occupancy, capacity and arrival availability are unverified. The place index has no comprehensive address or house-number lookup. Select a map point for an exact destination. Directions open in Apple Maps or Google Maps and the parked location stays in this browser.
+Lite is a static Greater LA application with an OSM basemap and approved LADOT data. It uses the existing React and MapLibre planner. Search uses nearby place and named-street references in the browser, and orders mapped parking by approximate straight-line distance. Residential leads are road reference points for exploration. Parking legality, occupancy, capacity and arrival availability are unverified. The place index has no comprehensive address or house-number lookup. Select a map point for an exact destination. Directions open in Apple Maps or Google Maps and the parked location stays in this browser.
 
 ### Build and verify locally
 
@@ -80,6 +80,28 @@ install -m 600 "$LADOT_PPD" "$LITE_PACK/permit-districts.json"
 
 When omitting PPD, leave the last filename out of the checksum command. Copy the ODbL corresponding-data archive from the reviewed pack, keeping it separate from the LADOT source projection. Review dates and checksums for each selected file.
 
+### Automatic occupancy refresh
+
+Pages can use one optional read-only Go cache. The map, approved inventory and dated fallback stay on Pages. The cache sends only SpaceIDs, original event times, states and the latest check and source timestamps. It joins against one checksum-pinned `meters.json` and retains each exact ID’s latest known observation. Missing IDs and timestamp regressions keep their previous report with confirmation cleared. The latest response checksum identifies the last accepted upstream body. Historic rows keep their event times. Superseded raw bodies are removed from the process-owned spool after a successful projection. After a cache restart the browser starts from the dated Pages fallback until a usable sample arrives. The API does not accept destination, viewport or user location data.
+
+Use a single upstream poller. It checks every two minutes and honors a longer publisher `Retry-After`. Browsers check the shared response every 30 seconds and HTTP clients can cache it for 15 seconds. The interface treats a report as fresh only if the most recent successful poll confirms that exact report, the provider check is recent, and the original event is under five minutes old. The search looks for these reports across its full radius and can surface up to three beyond the original shortlist. An outage or age limit downgrades the last report without changing its event time. CORS from DataLA was verified for bounded individual calls. Shared anonymous throttles and the traffic cost of a provider request per visitor favor the central cache. [Socrata throttling](https://dev.socrata.com/docs/app-tokens) · [DataLA terms](https://data.lacity.org/terms-of-use)
+
+Run the cache from the existing repository with the exact approved snapshot and an explicit site origin:
+
+```sh
+(cd backend && go build -trimpath -o /tmp/curbos-lite-occupancy ./cmd/lite-occupancy)
+/tmp/curbos-lite-occupancy --meters "$LITE_PACK/meters.json" \
+  --sha256 "$LITE_METERS_SHA256" --origin http://127.0.0.1:4195 --listen 127.0.0.1:4196
+```
+
+In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LITE_PACK"` and `CURBOS_LITE_FEED_URL=http://127.0.0.1:4196/v1/occupancy`. Run the usual Lite preview on port 4195. The default release has the feed URL unset, so Pages works with just the five approved files.
+
+For an eligible Oracle VM, reuse the [OCI Compose setup](#oracle-always-free-arm-candidate). Run the optional cache on IPv4 loopback with `--origin https://kaiwenmo1.github.io`. If publishing the cache, use the owner's HTTPS hostname and the existing Caddy installation to reverse proxy only `/v1/occupancy` to port 4188. Set an optional `CURBOS_LADOT_APP_TOKEN` server-side through the service manager. Keep PostGIS and OSRM on loopback. On Render Free, use one Go web service with build command `cd backend && go build -trimpath -o ../lite-occupancy ./cmd/lite-occupancy`. Fetch the approved static `meters.json` into the service's temporary filesystem during start and run the same command with its recorded SHA-256 and `--listen "0.0.0.0:$PORT"`. Use `/v1/occupancy` for the HTTP check. Render supplies HTTPS. Idle sleep and an ephemeral filesystem make the retained Pages snapshot essential during wake-up and restart. [Render Free](https://render.com/docs/free)
+
+After the chosen endpoint is approved and verified, set the repository Actions variable `CURBOS_LITE_FEED_URL` to its HTTPS `/v1/occupancy` URL. Dispatch the approved Lite package once to enable that exact origin in the site's CSP. Reports refresh independently afterward. To turn off future refresh requests, clear the variable and dispatch the approved package again. If the cache goes offline before that, the application retains its last reports and dated fallback.
+
+Local HTTPS verification used the exact released inventory and the production site origin. The Go process peaked at 22,568 KiB RSS and averaged 0.016% of one CPU core over a 125-second interval that crossed an upstream poll. A 3,240-report body was 264,662 bytes uncompressed and 27,721 bytes on the wire through Caddy gzip. At one refresh every 30 seconds, that body is about 3.33 MB per continuously open tab-hour with gzip, before headers. Restart acquired a new valid poll. The proxy returned HTTP 403 for an unrelated origin. These are loopback measurements. Hosted service performance and public cache availability remain unverified.
+
 ### Publish approved files to GitHub Pages
 
 After independent scope review and an owner approval that names the exact files, create `lite-release.json` outside Git. Use version `1`, distribution `PUBLIC_LITE`, the responsible owner as `approvedBy` and an RFC3339 `approvedAt`. Set `assets` to the exact filename-to-SHA-256 mapping for `basemap.pmtiles`, `parking.json`, `meters.json`, `greater-la-lite-corresponding-data.tar.gz` and, if approved, `permit-districts.json`. This is an operator record checked against exact bytes. It relies on the operator and review for the identity and scope of permission.
@@ -94,7 +116,7 @@ gh workflow run public-demo.yml --ref main -f distribution=lite \
 gh run list --workflow public-demo.yml --limit 2
 ```
 
-Probe the root and `/demo/` before sharing. Download the receipt and ODbL archive, compare the approved checksums, use an HTTP Range request for `data/basemap.pmtiles`, and check desktop and mobile meter search. Use `gh workflow run public-demo.yml --ref main -f distribution=demo` to restore the separately tested demo at the root. Real Pages deployment remains pending the exact distribution decision.
+Probe the root and `/demo/` before sharing. Download the receipt and ODbL archive, compare the approved checksums, use an HTTP Range request for `data/basemap.pmtiles`, and check desktop and mobile meter search. Use `gh workflow run public-demo.yml --ref main -f distribution=demo` to restore the separately tested demo at the root. The owner approved manifest `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe` on December 9. [The exact release](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) deployed from `efbb7a91ce952f94461561ba72ccea19a38fe439`. The [Pages workflow](https://github.com/KaiwenMo1/CurbOS/actions/runs/48246253314) verified the hashes before publishing. Desktop and mobile Chromium, the separate demo, the complete public asset hashes and PMTiles byte ranges passed. The published root uses the dated snapshot while the optional cache remains in review.
 
 ### Review the Westwood City geometry locally
 
@@ -109,9 +131,9 @@ CURBOS_LITE_DATA_DIR="$LITE_REVIEW_PACK" ./node_modules/.bin/vite build --config
   --base /CurbOS/ --host 127.0.0.1 --port 4185 --strictPort
 ```
 
-Center the map near longitude −118.4474 and latitude 34.0584 to compare the City curb strips and driveway polygons. Field-check which side the geometry physically represents and whether modern imagery shows changes. A later exploration segment can be clipped at driveway mouths and corners after those bindings and reuse rights are verified. Keep City geometry, any derived leads and legal evidence distinct.
+Center the map near longitude −118.4474 and latitude 34.0584 to compare the City curb strips and driveway polygons. An owner-only eight-target worksheet samples actual curb and driveway pairs within one metre from this envelope. Each target carries both feature IDs, a representative map link and fields for dated imagery, paint, signs, a confirmed street side and a reviewer. The distance is an inspection aid. In the eight pairs, a private PostGIS pass found eight positive clips of an original curb boundary within 0.30 metres of its mapped driveway polygon. The derived geometry can include both edges of a six-inch strip. It supplies driveway-adjacency inspection leads. The source polygons, clips and worksheet carry no verified restrictions, paint, current condition or street-side findings. Field-check which side the geometry physically represents and whether modern imagery shows changes. A later exploration segment can be clipped at driveway mouths and corners after those bindings and reuse rights are verified. Keep City geometry, any derived leads and legal evidence distinct.
 
-For Mapillary, the documented web export requires login. Export traffic signs for the same envelope from the map data tab, separately from point features. First review parking and prohibition signs, passenger and commercial loading signs, visible painted curbs and driveway edges in ten dated images. Traffic sign detections supply candidates. Paint and driveway classification need image review or a separately verified model, plus examples for shadows, occlusion and faded paint. Bind to the City curb only after reviewing the approach view and side. Retain the image ID, contributor, capture time, attribution, classification, geometry side and unresolved cases. Imagery is CC BY-SA per Mapillary guidance, and export of derived map data also follows Mapillary terms. Westwood image and sign extraction remains unrun pending a permitted export. [Map data export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image attribution and license](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
+For Mapillary, the documented web export requires login. Export traffic signs for the same envelope from the map data tab, separately from point features. First review parking and prohibition signs, passenger and commercial loading signs, visible painted curbs and driveway edges in ten dated images. Traffic sign detections supply candidates. Paint and driveway classification need image review or a separately verified model, plus examples for shadows, occlusion and faded paint. Bind to the City curb only after reviewing the approach view and side. Retain the image ID, contributor, capture time, attribution, classification, geometry side and unresolved cases. Imagery is CC BY-SA per Mapillary guidance, and export of derived map data also follows Mapillary terms. Westwood image and sign extraction remains unrun pending a permitted export. Ask the [BOE GIS and Mapping Division](https://engineering.lacity.gov/about-us/divisions/gis-and-mapping) for written reuse terms for item `10854b6040a74950abeab5502c69fe77`, layers 3 and 4. Request confirmation that the source permits extracting curb segments, subtracting driveway and corner approaches, combining the result with OSM, and sharing the derived geometry. Ask for required attribution and any LARIAC restrictions. Keep the retained source and the dated independent street-side checks linked to each candidate. [Map data export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image attribution and license](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
 
 ## OSM Web Beta
 
