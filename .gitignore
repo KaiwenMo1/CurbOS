@@ -37,3 +37,4 @@ __pycache__/
 *.tmp
 
 dist-lite/
+dist-lite-review/

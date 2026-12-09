@@ -498,3 +498,6 @@
   font-size: 0.75rem;
 }
 .district-inspector p { margin: 0.35rem 0 0; }
+
+.map-feature-legend .legend-physical-curb::before { background: #a05200; }
+.map-feature-legend .legend-driveway::before { background: #6e55a0; }

@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `481ec3b173e9a544b77853e61a325a8ac7f9c6cd`, the PR #40 merge. This index links the runtime, measured evidence and open approvals.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `4f0fc68f1b446387f614103968888ccebcfcc12f`, the PR #41 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 
@@ -16,11 +16,11 @@
 | `[PARTIAL]` | A specific subset exists or has evidence, with the missing scope stated. |
 | `[UNKNOWN]` | The available records cannot establish the answer. |
 
-[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta code is merged and its real-data staging remains local. Lite is under review on `product/lite-parking`. Its OSM data pack is prepared for review and has no public distribution approval. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
+[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta code is merged and its real-data staging remains local. PR #41 merged the Lite foundation. The next review adds dated LADOT meters, a restricted Pages release workflow and a separate local City curb and driveway pilot. The exact real distribution awaits approval. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
 
 ## Current direction
 
-The owner set a roughly 70% LA residential depth and 30% city breadth direction on 2026-12-08. The immediate review is a browser-only Lite planner with actual mapped leads and free-hosting feasibility. The everyday private command is `make private-dev`. The existing [public synthetic site](https://kaiwenmo1.github.io/CurbOS/) remains the deployed website while the owner reviews the exact Lite distribution. Follow the residential worksheet after the public UX slice, then measure a small second-city configuration. [Status and launch checks](DEVELOPMENT_STATUS.md#depth-first-lite-review) · [Roadmap](ROADMAP.md#depth-first-breadth-ready)
+The owner set a roughly 70% LA residential depth and 30% city breadth direction on 2026-12-08. The current review is a browser-only Lite planner with actual mapped leads and dated meter reports, plus a local physical-curb pilot. The everyday private command is `make private-dev`. The existing [public synthetic site](https://kaiwenmo1.github.io/CurbOS/) remains the deployed website while the owner reviews the exact Lite distribution. Follow the residential worksheet after the public UX slice, then measure a small second-city configuration. [Status and launch checks](DEVELOPMENT_STATUS.md#depth-first-lite-review) · [Roadmap](ROADMAP.md#depth-first-breadth-ready)
 
 ## System at a glance
 

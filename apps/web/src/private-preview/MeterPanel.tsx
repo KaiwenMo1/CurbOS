@@ -40,7 +40,7 @@ export function ProviderStatus({ provider }: Pick<MeterSnapshot, 'provider'>) {
   </p>
 }
 
-export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, lastReported, close }: {
+export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, lastReported, snapshot = false, close }: {
   meter: Meter
   view: MeterSnapshot
   routing?: CandidateRouting
@@ -48,6 +48,7 @@ export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, 
   canRoute: boolean
   pending: boolean
   lastReported: boolean
+  snapshot?: boolean
   close(): void
 }) {
   const details = routing ?? estimate
@@ -61,8 +62,9 @@ export function MeterPanel({ meter, view, routing, estimate, canRoute, pending, 
     {lastReported && <p>This view shows historical sensor reports. Current occupancy may have changed.</p>}
     <dl>
       <dt>Observed</dt><dd>{timestamp(meter.observedAt)}</dd>
-      {age && <><dt>Age at last refresh</dt><dd>{age}</dd></>}
-      <dt>Freshness limit</dt><dd>{Math.round(view.freshSeconds / 60 * 10) / 10} min</dd>
+      {age && <><dt>{snapshot ? 'Age when captured' : 'Age at last refresh'}</dt><dd>{age}</dd></>}
+      {snapshot ? <><dt>Snapshot captured</dt><dd>{timestamp(view.asOf)}</dd></> :
+        <><dt>Freshness limit</dt><dd>{Math.round(view.freshSeconds / 60 * 10) / 10} min</dd></>}
       <dt>Source-reported rate</dt><dd>{[meter.rateType, meter.rateRange].filter(Boolean).join(' · ') || 'Unknown'}</dd>
       <dt>Source-reported time limit</dt><dd>{meter.timeLimit || 'Unknown'}</dd>
       <dt>Charging hours</dt><dd>Unknown charging schedule</dd>

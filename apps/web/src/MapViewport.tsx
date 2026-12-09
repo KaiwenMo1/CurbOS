@@ -1,6 +1,6 @@
 import { meterMarkerAppearance } from './private-preview/meterEvidence'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { ErrorEvent as MapErrorEvent, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
+import type { ErrorEvent as MapErrorEvent, ExpressionSpecification, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import labelFont from './fonts/dm-sans-latin.woff2?url'
 import workerURL from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url&no-inline'
 import type { Bounds, Zone } from './discovery/client'
@@ -39,6 +39,7 @@ type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string; sid
 
 type Evidence = {
   features: MapFeature[]
+  curbReview?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   permitDistricts?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   garages?: { id: string; point: MapPoint }[]
   streetLeads?: { id: string; point: MapPoint }[]
@@ -255,6 +256,22 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       map.removeSource(id)
     }
   }, [districts, status])
+  const curbReview = evidence?.curbReview
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !curbReview?.features.length) return
+    const id = 'curbos-city-curb-review'
+    map.addSource(id, { type: 'geojson', data: curbReview })
+    const color: ExpressionSpecification = ['match', ['get', 'kind'], 'driveway', '#6e55a0', '#a05200']
+    map.addLayer({ id: id + '-fill', source: id, type: 'fill', paint: { 'fill-color': [...color], 'fill-opacity': 0.35 } })
+    map.addLayer({ id, source: id, type: 'line', paint: { 'line-color': [...color], 'line-width': 1.4 } })
+    return () => {
+      if (mapRef.current !== map) return
+      map.removeLayer(id)
+      map.removeLayer(id + '-fill')
+      map.removeSource(id)
+    }
+  }, [curbReview, status])
   const streetLeads = evidence?.streetLeads
   useLayoutEffect(() => {
     const map = mapRef.current

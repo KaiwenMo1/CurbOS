@@ -2,6 +2,11 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+
+## Dated meter reports and physical curb review
+
+The owner prioritized a real Pages product with an exact LADOT snapshot and physical residential curb mapping. The candidate uses Public Domain inventory and occupancy with exact SpaceID joins, pinned raw evidence and preserved event times. Pages approval binds exact assets and keeps the City curb and driveway pilot local while downstream terms are reviewed. Ordinances, posted signs, current curb geometry and approved legal evaluation remain separate evidence. [Release and City pilot runbook](../../apps/web/PUBLIC_DEMO.md#greater-la-lite)
+
 ## Depth first, breadth ready
 
 [CONFIRMED] The owner set approximately 70% LA residential depth and 30% breadth. Prioritize an OSM-only Lite browser experience and free hosting, while retaining the full private and HTTPS staging paths. An untagged public-looking residential road can supply a mapped exploration lead, with legal eligibility, capacity and vacancy unresolved. Publish data only with the owner's right-specific approval. Keep forecasts and city expansion behind measured pilot results. [Roadmap](ROADMAP.md#depth-first-breadth-ready)

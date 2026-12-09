@@ -17,13 +17,15 @@ Open the resulting site, type **Demo Library** and select it. Run `npm --prefix 
 After independent review and merge, select **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. Run **Public parking demo** on `main` from the Actions tab or run:
 
 ```sh
-gh workflow run public-demo.yml --ref main --repo KaiwenMo1/CurbOS
+gh workflow run public-demo.yml --ref main --repo KaiwenMo1/CurbOS -f distribution=demo
 gh run list --workflow public-demo.yml --repo KaiwenMo1/CurbOS --limit 3
 ```
 
 The resulting deployment job reports the public URL. Draft PRs produce a downloadable `synthetic-parking-demo` artifact for reviewers. For rollback, disable Pages to withdraw the site immediately, or revert the reviewed change and rerun the workflow on main. [GitHub Pages deployment](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 ## Greater LA Lite
+
+The staged real-site build includes a bounded LADOT inventory and last-reported snapshot, with optional historical LADOT permit district boundaries. Only OSM, approved LADOT data and the corresponding ODbL database package are eligible for Pages. The City physical curb and driveway review follows a separate local build.
 
 Lite is an OSM-only static build for the Greater LA region. It uses the existing React and MapLibre planner. Search uses nearby place and named-street references in the browser, and orders mapped parking by approximate straight-line distance. Residential leads are road reference points for exploration. Parking legality, occupancy, capacity and arrival availability are unverified. The place index has no comprehensive address or house-number lookup. Select a map point for an exact destination. Directions open in Apple Maps or Google Maps and the parked location stays in this browser.
 
@@ -55,10 +57,61 @@ The December 7 source pack produced 627 mapped curb sides, 6,299 parking facilit
 | Full OSM Web Beta on Compose | The existing $24/month VM plan supports 2 vCPUs, 4 GiB RAM and 80 GiB disk before extras. Greater LA measured about 1.4 GiB across warm services and about 1.08 GB of runtime assets. The VM is useful when server-side address search and paired OSRM routing are required. [Full beta staging and cost](#host-after-review) |
 
 1. Review the exact Lite checksums, ODbL attribution and corresponding database download. Include the regional crop, exact tagged overlay and browser index, pinned build recipes and the source notice. Explicit release approval is required for these exact files.
-2. After approval, assemble a reviewed Pages artifact with `dist-demo` at the root and `dist-lite` under `lite/`. Make the ODbL download available through a documented static path. The existing Actions workflow builds and publishes the synthetic root only. Real assets stay out of the ordinary CI artifacts and Git.
-3. Verify the deployed HTTPS route, PMTiles range response, actual license download, browser autocomplete, map attributions and mobile layout before adding the public link. For withdrawal, remove `lite/` and its data download from the release artifact and redeploy the known-good synthetic root. Previously downloaded copies remain outside site control.
+2. Use the approved release workflow below to put Lite at the root and the synthetic demo under `demo/`. The workflow installs the ODbL download and exact release receipt under `data/`. Ordinary PR checks build only synthetic assets.
+3. Verify the deployed HTTPS route, PMTiles range response, ODbL download, browser autocomplete, meter snapshot label and mobile layout. To withdraw, run the synthetic rollback and remove the source release assets as appropriate. Previously downloaded copies remain outside site control.
 
-OpenStreetMap requires visible attribution and applicable ODbL sharing for derived databases. LADOT's occupancy catalog marks the feed Public Domain and attributes it to LADOT Parking Meters Division–LA ExpressPark. A separate owner-approved static snapshot can reuse the exact SpaceID join and timestamp every report and capture. Label it as a snapshot, show age and missing reports and keep snapshot keys and UI distinct from live vacancy. A later cached feed would use one bounded worker with approved polling, retention and outage handling. Private artifacts, historical district overlays, agency sensors and unresolved CURB and CurbIQ data are excluded from this Lite release. [OSM copyright and license](https://www.openstreetmap.org/copyright) · [ODbL terms](https://opendatacommons.org/licenses/odbl/1-0/) · [LADOT occupancy metadata](https://data.lacity.org/api/views/e7h6-4a3e)
+OpenStreetMap requires visible attribution and applicable ODbL sharing for derived databases. LADOT's occupancy catalog marks the feed Public Domain and attributes it to LADOT Parking Meters Division–LA ExpressPark. A separate owner-approved static snapshot can reuse the exact SpaceID join and timestamp every report and capture. Label it as a snapshot, show age and missing reports and keep snapshot keys and UI distinct from live vacancy. A later cached feed would use one bounded worker with approved polling, retention and outage handling. The approved historical district projection can be included under CC0. The City physical curb pilot, CDS, private captures and unresolved CURB and CurbIQ data are excluded from the Pages package. [OSM copyright and license](https://www.openstreetmap.org/copyright) · [ODbL terms](https://opendatacommons.org/licenses/odbl/1-0/) · [LADOT occupancy metadata](https://data.lacity.org/api/views/e7h6-4a3e)
+
+### Prepare a dated LADOT snapshot
+
+The official inventory and occupancy catalogs both specify Public Domain. The historical PPD catalog specifies CC0. On Dec. 9, one request per LADOT endpoint from the Pages origin returned HTTP 200 with wildcard CORS. Direct browser polling would multiply requests with visitors and share anonymous throttling pools. A centrally cached API could refresh one bounded capture with credentials kept server-side and explicit outage metadata. Pages uses same-origin snapshots for the first release and sends zero browser calls to LADOT.
+
+Use the retained inventory directory and the SHA-256 of its `inventory.json` receipt. The capture command reuses the private provider parser and exact unique SpaceID joins. It keeps the raw occupancy response outside Git and creates the allowlisted `meters.json` projection. Every report remains historical in Lite, including observations captured a few seconds earlier. Its event time stays separate from the snapshot retrieval time. A missing exact report renders as no coverage. The optional district file is the prepared CC0 projection from the [LADOT district runbook](PRIVATE_PREVIEW.md#daily-launch). OSM sweeping tags can appear as source hints. Lite does not calculate sweeping conflicts from those tags. [City portal terms](https://data.lacity.org/terms-of-use) · [Socrata app tokens and throttling](https://dev.socrata.com/docs/app-tokens) · [Inventory](https://data.lacity.org/api/views/s49e-q6j2) · [Occupancy](https://data.lacity.org/api/views/e7h6-4a3e) · [Historical districts](https://data.lacity.org/api/views/s3st-6nwi)
+
+```sh
+(cd backend && go run ./cmd/lite-meters --inventory "$LADOT_INVENTORY" \
+  --inventory-sha256 "$LADOT_INVENTORY_SHA256" --bounds=-118.68,33.90,-118.17,34.34 \
+  --output "$LADOT_REVIEW")
+install -m 600 "$LADOT_REVIEW/meters.json" "$LITE_PACK/meters.json"
+# Optional. Use only the pin-reviewed CC0 projection.
+install -m 600 "$LADOT_PPD" "$LITE_PACK/permit-districts.json"
+(cd "$LITE_PACK" && sha256sum basemap.pmtiles parking.json meters.json permit-districts.json >SHA256SUMS)
+```
+
+When omitting PPD, leave the last filename out of the checksum command. Copy the ODbL corresponding-data archive from the reviewed pack, keeping it separate from the LADOT source projection. Review dates and checksums for each selected file.
+
+### Publish approved files to GitHub Pages
+
+After independent scope review and an owner approval that names the exact files, create `lite-release.json` outside Git. Use version `1`, distribution `PUBLIC_LITE`, the responsible owner as `approvedBy` and an RFC3339 `approvedAt`. Set `assets` to the exact filename-to-SHA-256 mapping for `basemap.pmtiles`, `parking.json`, `meters.json`, `greater-la-lite-corresponding-data.tar.gz` and, if approved, `permit-districts.json`. This is an operator record checked against exact bytes. It relies on the operator and review for the identity and scope of permission.
+
+1. Select **GitHub Actions** in repository **Settings → Pages**. Restrict the `github-pages` environment to main and configure an owner reviewer if available for the repository plan.
+2. After approval, publish a same-repository release with a tag such as `curbos-lite-20261209`. Attach only the listed files and the receipt. Do not attach the City pilot, raw meter pages or private workspaces.
+3. On main, run **Public parking demo** with `distribution=lite`, the release tag and the output of `sha256sum lite-release.json` without the filename. The workflow verifies every exact pin before upload. Equivalent commands from the repository are below.
+
+```sh
+gh workflow run public-demo.yml --ref main -f distribution=lite \
+  -f release_tag=curbos-lite-20261209 -f receipt_sha256="$LITE_RECEIPT_SHA256"
+gh run list --workflow public-demo.yml --limit 2
+```
+
+Probe the root and `/demo/` before sharing. Download the receipt and ODbL archive, compare the approved checksums, use an HTTP Range request for `data/basemap.pmtiles`, and check desktop and mobile meter search. Use `gh workflow run public-demo.yml --ref main -f distribution=demo` to restore the separately tested demo at the root. Real Pages deployment remains pending the exact distribution decision.
+
+### Review the Westwood City geometry locally
+
+Run `python3 tools/westwood-curb-pilot.py "$WESTWOOD_REVIEW"` into a new private directory outside Git. The exact bounding envelope is `[-118.4515, 34.0545, -118.4445, 34.0615]`. The City Bureau of Engineering inventory traced six-inch curb strip polygons and driveway polygons from 2014 LARIAC imagery in 2017. It states it has not been maintained since. The pilot preserves the returned polygons and source IDs. PostGIS found all 387 polygons valid. In the sample, 78 curb polygons were within one metre of a mapped driveway. This proximity is a geometry QA measurement. Neither their age nor geometry supports capacity, current physical condition or legal claims. The layer rights text allows access and visual display with a warranty disclaimer. Confirm exact rights for downstream derivatives and redistribution with BOE. The LADOT Red Curb program area is excluded as a curb-geometry source. [BOE layers and methods](https://services5.arcgis.com/7nsPwEMP38bSkCjy/arcgis/rest/services/Sidewalks_Mapped_Areas/FeatureServer) · [BOE item terms](https://www.arcgis.com/home/item.html?id=10854b6040a74950abeab5502c69fe77) · [NavigateLA Curbs](https://maps.lacity.org/arcgis/rest/services/Mapping/NavigateLA/MapServer/324)
+
+Make a separate review copy of the Lite pack, add `curb-review.geojson`, append that file's SHA-256 to `SHA256SUMS`, and use the following local mode from the repository. Public mode refuses any pack that contains the City review file.
+
+```sh
+cd apps/web
+CURBOS_LITE_DATA_DIR="$LITE_REVIEW_PACK" ./node_modules/.bin/vite build --config vite.demo.config.ts --mode lite-review
+./node_modules/.bin/vite preview --config vite.demo.config.ts --mode lite-review \
+  --base /CurbOS/ --host 127.0.0.1 --port 4185 --strictPort
+```
+
+Center the map near longitude −118.4474 and latitude 34.0584 to compare the City curb strips and driveway polygons. Field-check which side the geometry physically represents and whether modern imagery shows changes. A later exploration segment can be clipped at driveway mouths and corners after those bindings and reuse rights are verified. Keep City geometry, any derived leads and legal evidence distinct.
+
+For Mapillary, the documented web export requires login. Export traffic signs for the same envelope from the map data tab, separately from point features. First review parking and prohibition signs, passenger and commercial loading signs, visible painted curbs and driveway edges in ten dated images. Traffic sign detections supply candidates. Paint and driveway classification need image review or a separately verified model, plus examples for shadows, occlusion and faded paint. Bind to the City curb only after reviewing the approach view and side. Retain the image ID, contributor, capture time, attribution, classification, geometry side and unresolved cases. Imagery is CC BY-SA per Mapillary guidance, and export of derived map data also follows Mapillary terms. Westwood image and sign extraction remains unrun pending a permitted export. [Map data export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image attribution and license](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
 
 ## OSM Web Beta
 
@@ -114,6 +167,24 @@ A single regular DigitalOcean Basic VM with 2 vCPUs, 4 GiB RAM and 80 GiB SSD li
 5. To withdraw, disable the site at Caddy first, then stop the launcher. Search and route responses have no cache, regional map ranges may live in a browser cache for up to 60 seconds, and lawful downloaded packages can persist independently. Roll back by restoring the previous approved artifact set, receipt and application SHA before re-enabling the proxy.
 
 A future LADOT release needs exact public-serving approval and its own reviewed retention settings. It can reuse one existing centralized poller with expiry-aware projections and batched pruning. This beta has zero observation retention because it reads and collects no observations. Full-stay legal claims, residential probabilities and independent legal releases remain outside the beta.
+
+### Oracle Always Free ARM candidate
+
+Oracle currently documents 1,500 A1 OCPU-hours and 9,000 GB-hours monthly for Always Free tenancies. One 2 OCPU, 12 GB ARM VM fits. The account also includes 200 GB of qualifying block storage in the home region, with a minimum 47 GB boot volume. The measured Greater LA warm services need about 1.4 GiB and runtime data about 1.08 GB. Build artifacts ahead of time or allow extra build headroom. Capacity in the home region is uncertain, and Oracle can reclaim idle free instances. Pages remains independent of this VM. [Oracle Always Free limits and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+
+| Component | ARM evidence and setup |
+| --- | --- |
+| PostgreSQL/PostGIS | The current application Compose digest provides AMD64 only. Use the optional OCI Dockerfile and Compose override, with signed PGDG 17.12 and PostGIS 3.7.0 packages. Use a new beta database. Restore any approved portable data from a logical dump if needed. |
+| OSRM | The pinned 6.0.0 OCI index includes a Linux ARM64 image. Rebuild the car and foot graphs on ARM from the matched OSM crop. Both existing regional graphs passed initialization under the pinned ARM64 runtime in Docker emulation. Native route performance remains unverified. |
+| Go and Node | Use the Linux ARM64 archives at the versions in `.go-version` and `.nvmrc`. The search command and snapshot tool cross-compiled. Run the pinned npm and Go checks natively before public serving. |
+| Open-geocode | Version 1.1.1 provides an official `aarch64-unknown-linux-musl` archive. Its checksum and executable startup under emulation passed. Build the index from the same crop. Existing index portability remains unverified. |
+
+1. The owner signs up at [Oracle Cloud Free Tier](https://www.oracle.com/cloud/free/), completes identity and card verification and keeps the account on Free Tier. Choose the home region carefully. In **Compute → Instances → Create Instance**, select an Always Free-eligible Ampere `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB and an ARM64 Ubuntu image. Use an eligible boot volume. If quota or host capacity blocks the shape, try another availability domain in the same region or wait.
+2. Add the owner's SSH public key. Permit TCP 22 from the owner's IP and 80/443 for the intended public HTTPS site only. Keep PostgreSQL, OSRM and the application ports on IPv4 loopback. Install Docker Engine and Compose and the pinned [CurbOS tools](../../docs/codex/DEVELOPMENT_RUNBOOK.md#prerequisites) using ARM builds.
+3. Clone the reviewed code, verify the approved region source and rebuild both routing profiles and geocode index using the [regional preparation recipe](PRIVATE_PREVIEW.md#prepare-a-greater-la-map). Build the optional native image with `docker build -f infra/oci-postgis.Dockerfile -t curbos/oci-postgis:pg17.12-postgis3.7.0 infra`.
+4. Follow the ordinary OSM Web Beta staging procedure above with `CURBOS_OCI_POSTGIS=1` in its separate config and launch using `make private-dev`. Verify the health result, both route profiles, autocomplete and the private-route denial. Follow the existing host procedure for TLS, scope approval and withdrawal before exposing the VM. Local ARM emulation passed PostGIS initialization and a spatial query. Native OCI execution and capacity remain unverified.
+
+Render Free has 512 MB per web instance, sleeps after 15 idle minutes, can take about one minute to wake and offers an expiring 30-day free PostgreSQL instance. This is a possible small HTTP cache with bounded fetches and stale-on-error behavior. Those limits preclude the measured full stack on a single free service. [Render Free limits](https://render.com/docs/free) · [Render instance resources](https://render.com/pricing) · [OSRM pinned registry](https://github.com/project-osrm/osrm-backend/pkgs/container/osrm-backend) · [Open-geocode v1.1.1](https://github.com/open-geocode-rs/open-geocode/releases/tag/v1.1.1)
 
 ## Software and source licenses
 

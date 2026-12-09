@@ -65,6 +65,10 @@ fi
 export CURBOS_DB_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 unset COMPOSE_ENV_FILES PGSERVICE PGSERVICEFILE PGOPTIONS
 compose=(docker compose -f compose.yaml --project-name "$project")
+if [[ "${CURBOS_OCI_POSTGIS:-}" == 1 ]]; then
+  [[ -n "${CURBOS_BETA_ORIGIN:-}" ]] || { printf 'The OCI image is for the isolated beta database.\n' >&2; exit 2; }
+  compose+=(-f infra/oci-postgis.compose.yaml)
+fi
 unset CURBOS_PRIVATE_MAP_BOUNDS
 if [[ -n "${CURBOS_PRIVATE_MAP_DIR:-}" ]]; then
   map_dir=$(realpath -e -- "$CURBOS_PRIVATE_MAP_DIR")

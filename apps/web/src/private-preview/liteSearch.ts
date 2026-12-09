@@ -2,6 +2,23 @@ import type { MapPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
 import type { StaticSearch } from './staticDemo'
 import type { Candidate, OSMCandidate, Place, Summary } from './searchClient'
+import type { Meter } from './meterClient'
+import { countLoadedMeters } from './meterEvidence'
+
+type MeterInventoryRow = Omit<Meter, 'status' | 'reported' | 'observedAt'>
+type MeterPack = {
+  version: 1
+  capturedAt: string
+  inventoryAsOf: string
+  inventorySHA256: string
+  responseSHA256: string
+  meters: (MeterInventoryRow & { report?: { state: 'VACANT' | 'OCCUPIED' | 'UNKNOWN'; observedAt: string } })[]
+}
+type DistrictPack = {
+  version: 1
+  sourceAsOf: string
+  records: { id: string; geometry: GeoJSON.MultiPolygon }[]
+}
 
 type Reference = [ref: string, label: string, point: MapPoint]
 type Pack = {
@@ -41,10 +58,43 @@ function candidateDistance(destination: MapPoint, osm: OSMCandidate['osm']) {
   return nearest
 }
 
-export function createLiteSearch(pack: Pack): StaticSearch {
-  const mapped: OSMCandidate[] = pack.records.map(osm => ({
-    id: 'osm:' + osm.ref + ':' + (osm.side ?? ''), kind: osm.point ? 'PARKING_FACILITY' : 'OSM_CURB', osm,
-  }))
+function inRegion([x, y]: MapPoint, [west, south, east, north]: Bounds) {
+  return west <= x && x <= east && south <= y && y <= north
+}
+
+export function historicalMeterData(pack: MeterPack, bounds: Bounds): StaticSearch['meterData'] {
+  const captured = Date.parse(pack.capturedAt)
+  if (pack.version !== 1 || !Number.isFinite(captured) || !Number.isFinite(Date.parse(pack.inventoryAsOf)) ||
+      Date.parse(pack.inventoryAsOf) > captured || !/^[a-f0-9]{64}$/.test(pack.inventorySHA256) ||
+      !/^[a-f0-9]{64}$/.test(pack.responseSHA256) || !pack.meters.length || pack.meters.length > 40_000) {
+    throw new Error('Unexpected LADOT snapshot.')
+  }
+  const ids = new Set<string>()
+  const meters = pack.meters.flatMap(({ report, ...row }): Meter[] => {
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(row.id) || ids.has(row.id) ||
+        !Number.isFinite(row.point[0]) || !Number.isFinite(row.point[1])) throw new Error('Invalid meter inventory.')
+    ids.add(row.id)
+    if (!inRegion(row.point, bounds)) return []
+    if (!report) return [{ ...row, status: 'NO_COVERAGE' }]
+    const observed = Date.parse(report.observedAt)
+    if (!Number.isFinite(observed) || observed > captured ||
+        !['VACANT', 'OCCUPIED', 'UNKNOWN'].includes(report.state)) throw new Error('Invalid meter report.')
+    return [{ ...row, status: 'STALE', reported: report.state, observedAt: report.observedAt }]
+  })
+  return { view: { inventorySHA256: pack.inventorySHA256, inventoryAsOf: pack.inventoryAsOf,
+    evidenceKind: 'LADOT', asOf: pack.capturedAt, freshSeconds: 0 }, meters }
+}
+
+export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: DistrictPack,
+  curbReview?: StaticSearch['curbReview']): StaticSearch {
+  const meterData = meterPack && historicalMeterData(meterPack, pack.region.bounds)
+  const mapped: OSMCandidate[] = pack.records.map(osm => {
+    const side = osm.side?.toLowerCase()
+    const prefix = [side, 'both'].map(side => 'parking:' + side).find(prefix =>
+      osm.tags[prefix + ':restriction:reason'] === 'street_cleaning')
+    return { id: 'osm:' + osm.ref + ':' + (osm.side ?? ''), kind: osm.point ? 'PARKING_FACILITY' : 'OSM_CURB',
+      osm, sweeping: prefix ? { source: 'OSM', condition: osm.tags[prefix + ':restriction:conditional'] } : undefined }
+  })
   const leads: OSMCandidate[] = pack.leads.map(([ref, street, point]) => ({
     id: 'lead:' + ref, kind: 'RESIDENTIAL_LEAD', osm: { ref, street, point, tags: {} },
   }))
@@ -58,10 +108,14 @@ export function createLiteSearch(pack: Pack): StaticSearch {
     snapshotSHA256: pack.sourceSHA256, osmSourceSHA256: pack.sourceSHA256, osmSourceAsOf: pack.sourceAsOf,
     bounds: pack.region.bounds, artifacts: [], overview: [], scopedCount: mapped.length,
     searchableCount: mapped.length, excludedCount: 0,
+    permitDistrictSourceAsOf: districts?.sourceAsOf,
+    permitDistrictMap: districts && { type: 'FeatureCollection', features: districts.records.map(({ id, geometry }) =>
+      ({ type: 'Feature', geometry, properties: { district: 'PPD ' + id } })) },
     mapCurbs: mapped.filter(({ kind }) => kind === 'OSM_CURB'),
     mapFacilities: mapped.filter(({ kind }) => kind === 'PARKING_FACILITY'),
   }
   return {
+    meterData, curbReview,
     async loadSummary(signal) { signal.throwIfAborted(); return summary },
     async suggestPlaces(query, signal) {
       signal.throwIfAborted()
@@ -75,17 +129,28 @@ export function createLiteSearch(pack: Pack): StaticSearch {
     async findCandidates(input, signal) {
       signal.throwIfAborted()
       const started = performance.now()
-      const [west, south, east, north] = pack.region.bounds
-      const [x, y] = input.destination
       const max = input.journey === 'home' ? 600 : 1000
       const initial = input.journey === 'home' ? 100 : 200
       const radii = [initial, initial * 2, initial * 4, max]
-      const outside = x < west || x > east || y < south || y > north
-      const hits = outside || input.vacantOnly ? [] : [...mapped, ...leads].flatMap(item => {
-        if (input.parkingType && (item.kind === 'PARKING_FACILITY') !== (input.parkingType === 'garage')) return []
-        const distanceMeters = candidateDistance(input.destination, item.osm)
-        return distanceMeters <= max ? [{ ...item, distanceMeters }] : []
-      }).sort((a, b) => a.distanceMeters - b.distanceMeters || a.id.localeCompare(b.id))
+      const outside = !inRegion(input.destination, pack.region.bounds)
+      type RankedSite = (OSMCandidate | { id: string; kind: 'METER_SPACE'; meter: Meter }) & { distanceMeters: number }
+      const hits: RankedSite[] = []
+      if (!outside && !input.vacantOnly) {
+        for (const item of [...mapped, ...leads]) {
+          if (input.parkingType && (item.kind === 'PARKING_FACILITY') !== (input.parkingType === 'garage')) continue
+          const distanceMeters = candidateDistance(input.destination, item.osm)
+          if (distanceMeters <= max) hits.push({ ...item, distanceMeters })
+        }
+        if (input.parkingType !== 'garage') {
+          const xScale = 111_195 * Math.cos(input.destination[1] * Math.PI / 180)
+          for (const meter of meterData?.meters ?? []) {
+            const distanceMeters = Math.hypot((meter.point[0] - input.destination[0]) * xScale,
+              (meter.point[1] - input.destination[1]) * 111_195)
+            if (distanceMeters <= max) hits.push({ id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters })
+          }
+        }
+      }
+      hits.sort((a, b) => a.distanceMeters - b.distanceMeters || a.id.localeCompare(b.id))
       const steps = radii.map(radiusMeters => ({
         radiusMeters, matchCount: hits.filter(h => h.kind !== 'RESIDENTIAL_LEAD' && h.distanceMeters <= radiusMeters).length,
       }))
@@ -93,9 +158,10 @@ export function createLiteSearch(pack: Pack): StaticSearch {
       if (reached !== -1) steps.splice(reached + 1)
       const radius = steps.at(-1)!.radiusMeters
       const pool = hits.filter(({ distanceMeters }) => distanceMeters <= radius)
-      const features = pool.filter(({ kind }) => kind !== 'RESIDENTIAL_LEAD')
+      const features = pool.filter(({ kind }) => kind === 'OSM_CURB' || kind === 'PARKING_FACILITY')
+      const spaces = pool.filter((site) => site.kind === 'METER_SPACE')
       const streets = pool.filter(({ kind }) => kind === 'RESIDENTIAL_LEAD')
-      const shortlist = [...features.slice(0, 24), ...streets.slice(0, 8)]
+      const shortlist = [...pool.filter(({ kind }) => kind !== 'RESIDENTIAL_LEAD').slice(0, 24), ...streets.slice(0, 8)]
       const candidates: Candidate[] = shortlist.map((item, index) => ({
         ...item, rank: { position: index + 1, value: item.distanceMeters }, group: 'INCOMPLETE_DISCOVERY',
         legalEligibility: 'UNKNOWN', cost: 'UNKNOWN', vehicleFit: 'UNKNOWN', occupancy: 'UNKNOWN',
@@ -105,8 +171,9 @@ export function createLiteSearch(pack: Pack): StaticSearch {
         ranking: { mode: 'NEAREST_GEOGRAPHICALLY', criterion: 'GEOGRAPHY_METERS' }, snapshotSHA256: summary.snapshotSHA256,
         stopReason: reached === -1 ? 'RADIUS_LIMIT' : 'CANDIDATE_TARGET', targetCount: 8, resultCap: 32,
         truncated: pool.length > candidates.length, stayMinutes: input.stayMinutes,
+        meterCounts: meterData && countLoadedMeters(spaces.map(({ meter }) => meter)),
         departureAt: input.departureAt ?? new Date().toISOString(), steps, candidates,
-        nearby: { meterSpaces: 0, curbSegments: 0, streetLeads: streets.length,
+        nearby: { meterSpaces: spaces.length, curbSegments: 0, streetLeads: streets.length,
           osmCurbs: features.filter(({ kind }) => kind === 'OSM_CURB').length,
           facilities: features.filter(({ kind }) => kind === 'PARKING_FACILITY').length },
       } }
@@ -114,11 +181,22 @@ export function createLiteSearch(pack: Pack): StaticSearch {
   }
 }
 
-export async function loadLiteSearch(url: URL) {
-  const response = await fetch(url, { mode: 'same-origin', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000) })
+async function loadJSON<T>(base: URL, file: string): Promise<T> {
+  const response = await fetch(new URL(file, base), { mode: 'same-origin', credentials: 'omit', redirect: 'error',
+    signal: AbortSignal.timeout(15000) })
   if (!response.ok) throw new Error('Lite data unavailable.')
-  const pack = await response.json() as Pack
+  return response.json() as Promise<T>
+}
+
+export async function loadLiteSearch(url: URL, meters = false, permits = false, review = false) {
+  const [pack, meterPack, districtPack, curbReview] = await Promise.all([
+    loadJSON<Pack>(url, 'parking.json'), meters ? loadJSON<MeterPack>(url, 'meters.json') : undefined,
+    permits ? loadJSON<DistrictPack>(url, 'permit-districts.json') : undefined,
+    review ? loadJSON<NonNullable<StaticSearch['curbReview']>>(url, 'curb-review.geojson') : undefined,
+  ])
   if (pack.version !== 1 || pack.region.timeZone !== 'America/Los_Angeles' || pack.places.length > 80_000 ||
       pack.leads.length > 60_000 || pack.records.length > 15_000) throw new Error('Unexpected Lite data.')
-  return createLiteSearch(pack)
+  if (districtPack && (districtPack.version !== 1 || districtPack.records.length > 1000 ||
+      !Number.isFinite(Date.parse(districtPack.sourceAsOf)))) throw new Error('Unexpected district data.')
+  return createLiteSearch(pack, meterPack, districtPack, curbReview)
 }
