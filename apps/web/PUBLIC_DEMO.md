@@ -96,9 +96,47 @@ Run the cache from the existing repository with the exact approved snapshot and 
 
 In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LITE_PACK"` and `CURBOS_LITE_FEED_URL=http://127.0.0.1:4196/v1/occupancy`. Run the usual Lite preview on port 4195. The default release has the feed URL unset, so Pages works with just the five approved files.
 
-For an eligible Oracle VM, reuse the [OCI Compose setup](#oracle-always-free-arm-candidate). Run the optional cache on IPv4 loopback with `--origin https://kaiwenmo1.github.io`. If publishing the cache, use the owner's HTTPS hostname and the existing Caddy installation to reverse proxy only `/v1/occupancy` to port 4188. Set an optional `CURBOS_LADOT_APP_TOKEN` server-side through the service manager. Keep PostGIS and OSRM on loopback. On Render Free, use one Go web service with build command `cd backend && go build -trimpath -o ../lite-occupancy ./cmd/lite-occupancy`. Fetch the approved static `meters.json` into the service's temporary filesystem during start and run the same command with its recorded SHA-256 and `--listen "0.0.0.0:$PORT"`. Use `/v1/occupancy` for the HTTP check. Render supplies HTTPS. Idle sleep and an ephemeral filesystem make the retained Pages snapshot essential during wake-up and restart. [Render Free](https://render.com/docs/free)
+#### Deploy the cache on Render Free
 
-After the chosen endpoint is approved and verified, set the repository Actions variable `CURBOS_LITE_FEED_URL` to its HTTPS `/v1/occupancy` URL. Dispatch the approved Lite package once to enable that exact origin in the site's CSP. Reports refresh independently afterward. To turn off future refresh requests, clear the variable and dispatch the approved package again. If the cache goes offline before that, the application retains its last reports and dated fallback.
+1. Open [New Web Service](https://dashboard.render.com/web/new). Connect GitHub and grant Render access to `KaiwenMo1/CurbOS`. Choose branch `main`, language **Go**, instance type **Free** and leave **Root Directory** blank. Keep the service at one instance. No database, disk, app token or paid plan is required. If Render requests a paid resource or payment method, stop and leave Pages on its snapshot.
+2. Use the build command below. It downloads only the approved `meters.json` release asset, verifies its exact independently recorded digest, and builds the existing Go command. The unchanged inventory is bundled in each deployment and available on wake-up.
+
+   ```sh
+   curl -fsSL --max-time 60 -o meters.json https://github.com/KaiwenMo1/CurbOS/releases/download/curbos-lite-20261209/meters.json &&
+   printf '%s  meters.json\n' 03a28ebc149d758e637ed8d911506458250bed4bc08544ed6c628438acfe3e7f | sha256sum -c - &&
+   cd backend && GOTOOLCHAIN=go1.27.4 CGO_ENABLED=0 go build -trimpath -o ../lite-occupancy ./cmd/lite-occupancy
+   ```
+
+3. Set **Health Check Path** to `/v1/occupancy`. Use the following as the start command. Render provides `PORT`, the public hostname and HTTPS. The Go service binds inside Render on all interfaces. Use `https://kaiwenmo1.github.io` as the CORS origin, with no repository path or trailing slash.
+
+   ```sh
+   ./lite-occupancy --meters meters.json --sha256 03a28ebc149d758e637ed8d911506458250bed4bc08544ed6c628438acfe3e7f --origin https://kaiwenmo1.github.io --listen "0.0.0.0:$PORT"
+   ```
+
+4. Copy the actual Render HTTPS hostname into `LITE_FEED_ORIGIN` and run the verification below. Expect the Pages CORS origin, a valid inventory pin and fresh `checkedAt` / `lastSuccessAt` values. Provider readiness can initially show `WAITING`. The health check measures the process, and the payload reports the provider separately. Check `content-encoding` and `wire` bytes before estimating visitors × 120 checks × compressed bytes per tab-hour. Inspect Render's egress metrics before enabling Pages. The service has a single upstream poll every two minutes, independent of browser request count, and honors longer publisher backoff. No uptime monitor or synthetic refresh should keep it awake. [Render web services](https://render.com/docs/web-services) · [Render Free](https://render.com/docs/free) · [Bandwidth](https://render.com/docs/outbound-bandwidth)
+
+   ```sh
+   curl --compressed --max-time 120 -fsS -D - -o /tmp/curbos-render-occupancy.json \
+     -H 'Origin: https://kaiwenmo1.github.io' \
+     -w 'wire=%{size_download} bytes time=%{time_total}s\n' "$LITE_FEED_ORIGIN/v1/occupancy"
+   python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["inventorySHA256"], d["provider"], d["checkedAt"], d["lastSuccessAt"], len(d["reports"]))' < /tmp/curbos-render-occupancy.json
+   curl -sS -o /dev/null -w 'unrelated_origin=%{http_code}\n' \
+     -H 'Origin: https://example.org' "$LITE_FEED_ORIGIN/v1/occupancy"
+   ```
+
+5. Before enabling Pages, leave the service idle for at least 16 minutes with all test tabs closed. Confirm spin-down in Render, then make one timed browser or curl request and check that `REACHABLE` returns after wake-up. Render documents a 15-minute idle sleep and roughly one-minute wake. A browser request times out after seven seconds and tries again on its normal refresh schedule. The dated inventory and snapshot are usable during that wait. Confirm a deliberately blocked cache request leaves the map and meter selection usable. Treat sleep, recovery and wire size as observed only after measuring the real hosted endpoint.
+
+6. Once the endpoint passes, enable it in the existing workflow. Use the already approved release and receipt. Compare two successive provider checks on the public website without reloading, inspect an exact SpaceID with a genuinely advanced event when available, and verify `/demo/` and the asset hashes. To roll back, remove `CURBOS_LITE_FEED_URL` and dispatch the same Lite workflow again.
+
+   ```sh
+   gh variable set CURBOS_LITE_FEED_URL --repo KaiwenMo1/CurbOS --body "$LITE_FEED_ORIGIN/v1/occupancy"
+   gh workflow run public-demo.yml --repo KaiwenMo1/CurbOS --ref main \
+     -f distribution=lite -f release_tag=curbos-lite-20261209 \
+     -f receipt_sha256=1a5491ff7ac9162055ba2f1c4f46722107ede49dbab2f3e88d3488870da995e7
+   gh run list --repo KaiwenMo1/CurbOS --workflow public-demo.yml --limit 1
+   ```
+
+For continuous operation or a future full backend, use an eligible [Oracle Always Free VM](#oracle-always-free-arm-candidate). Run the same cache on IPv4 loopback and reverse-proxy only `/v1/occupancy` over HTTPS. Keep PostGIS and OSRM on loopback. Supply an optional `CURBOS_LADOT_APP_TOKEN` through the host service manager if approved.
 
 Local HTTPS verification used the exact released inventory and the production site origin. The Go process peaked at 22,568 KiB RSS and averaged 0.016% of one CPU core over a 125-second interval that crossed an upstream poll. A 3,240-report body was 264,662 bytes uncompressed and 27,721 bytes on the wire through Caddy gzip. At one refresh every 30 seconds, that body is about 3.33 MB per continuously open tab-hour with gzip, before headers. Restart acquired a new valid poll. The proxy returned HTTP 403 for an unrelated origin. These are loopback measurements. Hosted service performance and public cache availability remain unverified.
 
@@ -116,7 +154,7 @@ gh workflow run public-demo.yml --ref main -f distribution=lite \
 gh run list --workflow public-demo.yml --limit 2
 ```
 
-Probe the root and `/demo/` before sharing. Download the receipt and ODbL archive, compare the approved checksums, use an HTTP Range request for `data/basemap.pmtiles`, and check desktop and mobile meter search. Use `gh workflow run public-demo.yml --ref main -f distribution=demo` to restore the separately tested demo at the root. The owner approved manifest `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe` on December 9. [The exact release](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) deployed from `efbb7a91ce952f94461561ba72ccea19a38fe439`. The [Pages workflow](https://github.com/KaiwenMo1/CurbOS/actions/runs/48246253314) verified the hashes before publishing. Desktop and mobile Chromium, the separate demo, the complete public asset hashes and PMTiles byte ranges passed. The published root uses the dated snapshot while the optional cache remains in review.
+Probe the root and `/demo/` before sharing. Download the receipt and ODbL archive, compare the approved checksums, use an HTTP Range request for `data/basemap.pmtiles`, and check desktop and mobile meter search. Use `gh workflow run public-demo.yml --ref main -f distribution=demo` to restore the separately tested demo at the root. The owner approved manifest `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe` on December 9. [The exact release](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) deployed from `efbb7a91ce952f94461561ba72ccea19a38fe439`. The [Pages workflow](https://github.com/KaiwenMo1/CurbOS/actions/runs/48246253314) verified the hashes before publishing. Desktop and mobile Chromium, the separate demo, the complete public asset hashes and PMTiles byte ranges passed. PR #43 merged the optional cache. The published root uses the dated snapshot while hosted cache setup and verification are pending.
 
 ### Review the Westwood City geometry locally
 
@@ -134,6 +172,28 @@ CURBOS_LITE_DATA_DIR="$LITE_REVIEW_PACK" ./node_modules/.bin/vite build --config
 Center the map near longitude −118.4474 and latitude 34.0584 to compare the City curb strips and driveway polygons. An owner-only eight-target worksheet samples actual curb and driveway pairs within one metre from this envelope. Each target carries both feature IDs, a representative map link and fields for dated imagery, paint, signs, a confirmed street side and a reviewer. The distance is an inspection aid. In the eight pairs, a private PostGIS pass found eight positive clips of an original curb boundary within 0.30 metres of its mapped driveway polygon. The derived geometry can include both edges of a six-inch strip. It supplies driveway-adjacency inspection leads. The source polygons, clips and worksheet carry no verified restrictions, paint, current condition or street-side findings. Field-check which side the geometry physically represents and whether modern imagery shows changes. A later exploration segment can be clipped at driveway mouths and corners after those bindings and reuse rights are verified. Keep City geometry, any derived leads and legal evidence distinct.
 
 For Mapillary, the documented web export requires login. Export traffic signs for the same envelope from the map data tab, separately from point features. First review parking and prohibition signs, passenger and commercial loading signs, visible painted curbs and driveway edges in ten dated images. Traffic sign detections supply candidates. Paint and driveway classification need image review or a separately verified model, plus examples for shadows, occlusion and faded paint. Bind to the City curb only after reviewing the approach view and side. Retain the image ID, contributor, capture time, attribution, classification, geometry side and unresolved cases. Imagery is CC BY-SA per Mapillary guidance, and export of derived map data also follows Mapillary terms. Westwood image and sign extraction remains unrun pending a permitted export. Ask the [BOE GIS and Mapping Division](https://engineering.lacity.gov/about-us/divisions/gis-and-mapping) for written reuse terms for item `10854b6040a74950abeab5502c69fe77`, layers 3 and 4. Request confirmation that the source permits extracting curb segments, subtracting driveway and corner approaches, combining the result with OSM, and sharing the derived geometry. Ask for required attribution and any LARIAC restrictions. Keep the retained source and the dated independent street-side checks linked to each candidate. [Map data export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image attribution and license](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
+
+### Classify dated Westwood curb evidence offline
+
+Use the private eight-target packet. At each map pin collect a wide approach photo showing street side, a square-on curb face, the full driveway mouth with both edges, and a close-up of each sign including arrows, days, hours and vehicle class. Record the date with UTC offset, source and photographer. Use authorized Mapillary JPEGs with image ID and attribution, or owner-collected images. Preserve originals privately and use working copies with faces and plates obscured. A pin from the retained worksheet is a lead. Match its physical curb in the wide view before treating a close-up as evidence for that target.
+
+The offline tool takes the existing private `curb-segments.geojson`, an image directory, and two separate CSV files. Set `WESTWOOD_FIELD` to the owner-only packet directory. Install the image library in an isolated environment.
+
+```sh
+python3 -m venv "$WESTWOOD_FIELD/venv"
+"$WESTWOOD_FIELD/venv/bin/python" -m pip install -r tests/curb/requirements.txt
+"$WESTWOOD_FIELD/venv/bin/python" tools/westwood-image-review.py \
+  "$WESTWOOD_GEOMETRY/curb-segments.geojson" "$WESTWOOD_FIELD/captures.csv" \
+  "$WESTWOOD_FIELD/images" "$WESTWOOD_FIELD/candidates.json"
+"$WESTWOOD_FIELD/venv/bin/python" tools/westwood-image-review.py \
+  "$WESTWOOD_GEOMETRY/curb-segments.geojson" "$WESTWOOD_FIELD/captures.csv" \
+  "$WESTWOOD_FIELD/images" "$WESTWOOD_FIELD/reviewed.json" --reviews "$WESTWOOD_FIELD/reviews.csv"
+```
+
+- `captures.csv` header is `capture_id,curb_objectid,source,source_ref,attribution,captured_at,collector,image,street_side,paint_box,driveway_span,sign_text`. `source` is `OWNER_PHOTO` or `MAPILLARY`. Use a relative JPEG or PNG name and `N`, `E`, `S`, `W` or `UNKNOWN` for curb side. Supply `paint_box` as a quoted `left,top,right,bottom` rectangle and `driveway_span` as quoted `x1,y1,x2,y2` through the two visible driveway endpoints. Coordinates refer to the EXIF-oriented photo. Leave unseen features blank. Transcribe one sign per photo, with arrows and qualifiers, or use the visible image's Mapillary sign label.
+- `reviews.csv` header is `capture_id,image_sha256,reviewer,street_side,geometry_match,paint,driveway,driveway_span,sign`. A second person separately checks the photo and exact curb footprint against the wide view, records `MATCH`, `MISMATCH` or `UNKNOWN` for `geometry_match`, and binds the review to the photo's SHA-256. Read the sign and select paint (`RED`, `WHITE`, `OTHER`, `UNKNOWN`), driveway (`VISIBLE`, `NOT_VISIBLE`, `UNKNOWN`), and sign (`PARKING_SIGN`, `NO_PARKING`, `NO_STOPPING`, `LOADING`, `OTHER`, `UNKNOWN`). Capture the driveway endpoints independently where visible. The tool checks the digest and distinct names. The people doing the review establish reviewer independence.
+- The Pillow baseline measures red and white fractions of the selected curb-face crop. It may mistake concrete for white paint or miss faded paint. Compare against independent labels, including ambiguous examples. Sign text classification abstains on conflicting phrases, and retains the original supplied text. Optional [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/) (Apache-2.0) can suggest a transcription for close-ups. Check arrows, symbols, times and vehicle classes visually. [Mapillary sign detections](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) provide source leads with image provenance. [InternImage](https://github.com/OpenGVLab/InternImage/blob/master/segmentation/configs/mapillary/README.md) has MIT-licensed code and separate curb/curb-cut classes. The experiment uses neither those large weights nor their training data. Retained City polygons and independently marked endpoints supply the first driveway comparison in pixels.
+- Review summaries give the source target count, image coverage, side and geometry review, and per-class match, mismatch or abstention counts. A matching street side and explicit physical geometry match are required for label comparison. Reports stay in an owner-only folder outside Git. All observations are dated visual evidence. Legal permission and vacancy remain unknown, including on apparently unpainted frontage.
 
 ## OSM Web Beta
 

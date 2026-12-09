@@ -2,6 +2,12 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+## Standalone public occupancy cache and Westwood field review
+
+On December 9 the owner accepted PR #43 and prioritized a single Render Free service for the existing cache. Oracle Always Free remains an alternative for continuous operation. Enable the Pages feed only after hosted verification. Use the same approved inventory and source timestamps. A reachable provider, a fresh report and a parking decision are separate facts. [Merged PR #43](https://github.com/KaiwenMo1/CurbOS/pull/43) · [Render runbook](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-render-free)
+
+Begin residential work with the existing eight Westwood targets. Dated owner-collected photos and authorized Mapillary imagery may supply private visual evidence. Link each image to its exact source, side and independently checked physical curb. Preserve unknown observations and keep the visual classification separate from legal eligibility and vacancy. [Westwood image workflow](../../apps/web/PUBLIC_DEMO.md#classify-dated-westwood-curb-evidence-offline)
+
 ## Owner-approved public Lite release
 
 On December 9 the owner approved the exact five-file manifest `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe` for public upload and deployment. The approved release includes the ODbL map, search index and corresponding data, a dated Public Domain LADOT snapshot and CC0 historical permit districts. The City pilot, raw captures and unresolved sources remain local. [Approved release and receipt](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) · [Deployment](https://github.com/KaiwenMo1/CurbOS/actions/runs/48246253314)
