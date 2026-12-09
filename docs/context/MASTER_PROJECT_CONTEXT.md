@@ -16,11 +16,13 @@
 | `[PARTIAL]` | A specific subset exists or has evidence, with the missing scope stated. |
 | `[UNKNOWN]` | The available records cannot establish the answer. |
 
-[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta code is merged and its real-data staging remains local. PR #42 merged dated LADOT meters, a restricted Pages release workflow and a local City curb pilot. The exact five-file distribution awaits explicit owner approval. Automatic sensor refresh uses an optional shared cache in the next review. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
+[CONFIRMED] The [public Greater LA Lite app](https://kaiwenmo1.github.io/CurbOS/) is deployed from PR #42 merge `efbb7a91ce952f94461561ba72ccea19a38fe439`. The owner approved the exact ODbL regional data, Public Domain LADOT snapshot and CC0 historic permits. The [synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) has a separate path. City geometry and CDS stay local. PR #43 is open for independent review of the optional cache. [Release evidence](DEVELOPMENT_STATUS.md#public-release-and-independent-occupancy-refresh)
+
 
 ## Current direction
 
-The owner set a roughly 70% LA residential depth and 30% city breadth direction on 2026-12-08. The current review is a browser-only Lite planner with actual mapped leads and dated meter reports, plus a local physical-curb pilot. The everyday private command is `make private-dev`. The existing [public synthetic site](https://kaiwenmo1.github.io/CurbOS/) remains the deployed website while the owner reviews the exact Lite distribution. Follow the residential worksheet after the public UX slice, then measure a small second-city configuration. [Status and launch checks](DEVELOPMENT_STATUS.md#depth-first-lite-review) · [Roadmap](ROADMAP.md#depth-first-breadth-ready)
+The owner prioritizes residential work in LA. Verify the eight Westwood driveways and adjacent curb boundaries with dated images and independent street-side observations. Get BOE derivative permission and an authorized Mapillary export. The optional cache needs a free owner-controlled host before it can refresh the public site. The everyday private command is `make private-dev`. [Current priorities](ROADMAP.md#depth-first-breadth-ready)
+
 
 ## System at a glance
 

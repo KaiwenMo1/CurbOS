@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import { createLiteSearch, historicalMeterData } from './liteSearch'
+import { createLiteSearch, historicalMeterData, nearbyLiteMeters, surfaceLiteVacancies } from './liteSearch'
 import { meterMarkerAppearance } from './meterEvidence'
-import type { SearchInput } from './searchClient'
+import type { Meter } from './meterClient'
+import type { Candidate, SearchInput } from './searchClient'
 
 const signal = new AbortController().signal
 const pack: Parameters<typeof createLiteSearch>[0] = {
@@ -68,4 +69,26 @@ it('joins a dated meter snapshot to geographic discovery without promoting any r
   expect((await snapshotSearch.findCandidates({ ...query, vacantOnly: true }, signal)).found.candidates).toEqual([])
   expect(() => historicalMeterData({ ...capture, meters: [capture.meters[0], capture.meters[0]] }, pack.region.bounds))
     .toThrow('Invalid meter inventory.')
+})
+
+
+it('surfaces current vacancies outside the capped shortlist but within the actual radius', () => {
+  const meter = (id: string, step: number, status: Meter['status']): Meter => ({
+    id, point: [0, step / 111_195], status, blockface: 'Synthetic', meterType: '', rateType: '', rateRange: '', timeLimit: '',
+  })
+  const shortlist: Candidate[] = Array.from({ length: 24 }, (_, i) => ({
+    id: 'meter:synthetic-original-' + i, kind: 'METER_SPACE', meter: meter('synthetic-original-' + i, i, 'NO_COVERAGE'),
+    occupancy: 'NO_COVERAGE', distanceMeters: i, rank: { position: i + 1 }, group: 'INCOMPLETE_DISCOVERY',
+    legalEligibility: 'UNKNOWN', cost: 'UNKNOWN', vehicleFit: 'UNKNOWN', predictedArrivalAvailability: 'UNKNOWN',
+  }))
+  const vicinity = nearbyLiteMeters([
+    meter('synthetic-near-1', 50, 'VACANT'), meter('synthetic-near-2', 80, 'VACANT'),
+    meter('synthetic-stale', 55, 'STALE'), meter('synthetic-outside', 101, 'VACANT'),
+  ], [0, 0], 100)
+  const shown = surfaceLiteVacancies(shortlist, vicinity, 24, candidate => !candidate.id.endsWith('near-2'))
+  expect(shown).toHaveLength(24)
+  expect(shown.filter(candidate => candidate.occupancy === 'VACANT')).toMatchObject([
+    { id: 'meter:synthetic-near-1', legalEligibility: 'UNKNOWN', predictedArrivalAvailability: 'UNKNOWN' },
+  ])
+  expect(shown.some(candidate => /stale|outside|near-2/.test(candidate.id))).toBe(false)
 })

@@ -2,10 +2,10 @@
 
 ## Current Lite and residential limits
 
-- The public site currently serves the synthetic demo. GitHub Pages returned byte ranges on a deployed asset. Actual public PMTiles delivery awaits the exact Lite ODbL distribution approval.
+- The public Lite root serves the approved regional assets and dated snapshot. The synthetic demo is at `/demo/`. Public PMTiles byte-range delivery and complete data hashes were verified.
 - Lite place search indexes approximate OSM points and named streets. It has no address resolver or OSRM service. A residential lead retains a source point and no vacancy, legal or capacity claim.
-- LADOT metadata lists public-domain meter sources, but the committed private worker and retained observations are still outside Lite. Authorize and bound any released snapshot separately.
-- Residential arrival labels and independent holdout evaluation are missing. The CURB publisher terms and CurbIQ access are still pending. Keep model and city-expansion work sequenced after the current review.
+- The public site currently shows the approved dated LADOT snapshot. The optional refresh cache is under review in PR #43. Hosted HTTPS and ongoing provider coverage require an owner-controlled free service. City geometry remains private.
+- The eight Westwood source-geometry clips record mapped driveway adjacency. BOE derivative rights, dated Mapillary imagery and signs, independent street-side evidence and residential arrival labels remain open. Keep numerical forecasting and city expansion behind those checks.
 
 ## Publication blockers
 
@@ -16,7 +16,7 @@
 | Source exceptions | [PARTIAL] Earlier CDS snapshot observations include missing Policy links, repeated vertices, absent side and road/Area evidence, and empty or unsupported Area geometry. Exact-basis replay and disposition of each relevant cohort remain open. |
 | Production operation | [UNKNOWN] Production verifier, reviewer and operator identities, custody, rights revocation/restore, production migration status and operational withdrawal drill are unassessed. |
 
-[CONFIRMED] The applicable limit is `REAL_SOURCE_ACCEPTANCE_BLOCKED` plus `REAL_PUBLICATION_NO_GO`. The formal record specifies acceptance evidence per blocker. [M2 blocker register](../milestones/M2_ACCEPTANCE_REPORT.md#blocker-register) · [Readiness policy](../../data/cds_readiness/review.py)
+[CONFIRMED] The M2 CDS limit is `REAL_SOURCE_ACCEPTANCE_BLOCKED` plus `REAL_PUBLICATION_NO_GO`. The separately approved Lite release has its own exact artifact scope. The formal record specifies acceptance evidence per blocker. [M2 blocker register](../milestones/M2_ACCEPTANCE_REPORT.md#blocker-register) · [Readiness policy](../../data/cds_readiness/review.py)
 
 ## Engineering limits
 

@@ -2,6 +2,10 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+## Owner-approved public Lite release
+
+On December 9 the owner approved the exact five-file manifest `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe` for public upload and deployment. The approved release includes the ODbL map, search index and corresponding data, a dated Public Domain LADOT snapshot and CC0 historical permit districts. The City pilot, raw captures and unresolved sources remain local. [Approved release and receipt](https://github.com/KaiwenMo1/CurbOS/releases/tag/curbos-lite-20261209) · [Deployment](https://github.com/KaiwenMo1/CurbOS/actions/runs/48246253314)
+
 ## Independent occupancy refresh
 
 Preserve the approved Pages inventory and map. One optional cache polls the published LADOT feed and projects the exact SpaceIDs in the pinned inventory. Public refresh requests carry no personal location. Dates, freshness, provider failure and the fixed fallback remain explicit. The City physical geometry and field-review gates proceed independently. [Automatic refresh](../../apps/web/PUBLIC_DEMO.md#automatic-occupancy-refresh)

@@ -97,3 +97,29 @@ func TestInventoryPinAndCacheHTTP(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialPollRetainsNewestReportsWithoutReconfirmingOmittedOrOlderRows(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 4, 0, 0, time.UTC)
+	c := newCache(inventory{Pin: strings.Repeat("1", 64), IDs: map[string]struct{}{
+		"Synthetic-A": {}, "Synthetic-B": {}, "Synthetic-C": {},
+	}}, "https://example.test")
+	c.apply(storedSample(t, at, `[
+	  {"spaceid":"Synthetic-A","eventtime":"2026-01-01T00:03:00","occupancystate":"VACANT"},
+	  {"spaceid":"Synthetic-B","eventtime":"2026-01-01T00:03:10","occupancystate":"OCCUPIED"},
+	  {"spaceid":"Synthetic-C","eventtime":"2026-01-01T00:03:20","occupancystate":"VACANT"}
+	]`), at, nil)
+	next := at.Add(30 * time.Second)
+	if !c.apply(storedSample(t, next, `[
+	  {"spaceid":"Synthetic-A","eventtime":"2026-01-01T00:02:00","occupancystate":"OCCUPIED"},
+	  {"spaceid":"Synthetic-C","eventtime":"2026-01-01T00:04:10","occupancystate":"OCCUPIED"}
+	]`), next, nil) {
+		t.Fatal("partial poll should still update the usable source record")
+	}
+	a, b, changed := c.latest.Reports["Synthetic-A"], c.latest.Reports["Synthetic-B"], c.latest.Reports["Synthetic-C"]
+	if len(c.latest.Reports) != 3 ||
+		a.Confirmed || a.State != "VACANT" || a.ObservedAt.Format(time.RFC3339) != "2026-01-01T00:03:00Z" ||
+		b.Confirmed || b.State != "OCCUPIED" || b.ObservedAt.Format(time.RFC3339) != "2026-01-01T00:03:10Z" ||
+		!changed.Confirmed || changed.State != "OCCUPIED" || changed.ObservedAt.Format(time.RFC3339) != "2026-01-01T00:04:10Z" {
+		t.Fatalf("partial poll altered historical knowledge: %+v", c.latest.Reports)
+	}
+}

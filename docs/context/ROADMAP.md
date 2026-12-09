@@ -16,10 +16,10 @@
 
 ## Depth first, breadth ready
 
-1. Approve the exact five-file Lite release before replacing the public synthetic root. The optional LADOT cache refreshes reports independently of static maps and inventory. [Release and refresh](../../apps/web/PUBLIC_DEMO.md#greater-la-lite)
-2. Use the retained Westwood curb and driveway polygons and the eight-target worksheet to verify street side, paint, signs and driveway boundaries. Obtain BOE derivative terms and a permitted Mapillary export before making residential classifications. [City pilot](../../apps/web/PUBLIC_DEMO.md#review-the-westwood-city-geometry-locally)
+1. Keep [Greater LA Lite](https://kaiwenmo1.github.io/CurbOS/) and its [synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) available. Review the corrected optional LADOT cache and connect an owner-approved free host when available. [Release and refresh](../../apps/web/PUBLIC_DEMO.md#greater-la-lite)
+2. Continue the eight-target Westwood review using the retained polygons and eight private driveway-adjacent curb clips. Obtain BOE derivative terms and a permitted Mapillary export. Verify street side, paint, signs and driveway boundaries with dated evidence before classifying current restrictions. [City pilot](../../apps/web/PUBLIC_DEMO.md#review-the-westwood-city-geometry-locally)
 3. Run the existing 25-face Westwood worksheet across multiple weekday and weekend windows. Record the physical usable-gap outcome separately from current legal proof. Start with training-fold prevalence by time and day, then compare a logistic model using reviewed OSM geometry, Census tract housing and vehicle availability, nearby POIs and time. Withhold whole adjacent-street groups and later survey dates. Report Brier, calibration, sample sizes and unknowns. No field labels means no forecast evaluation. Optional later outcome feedback requires active consent and a short private retention policy. Compare against sampled non-users and no-response counts to account for search-selection bias. [Worksheet and protocol](../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
-4. Once the LA workflow is useful, test one small San Francisco area against accessible SFMTA sources using the same search. Start with the region label, bounds, timezone, source versions and available capabilities. Measure remaining city-specific source mapping lines, asset preparation time and uncovered behaviors before adding abstractions.
+4. Keep city expansion deferred until the LA residential evidence and workflow are useful.
 
 The following milestone sections record historical plans and acceptance conditions.
 

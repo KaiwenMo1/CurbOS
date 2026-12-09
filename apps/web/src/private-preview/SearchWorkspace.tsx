@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiteMeterFeed } from './liteMeterFeed'
-import { nearbyLiteMeters } from './liteSearch'
+import { nearbyLiteMeters, surfaceLiteVacancies } from './liteSearch'
 import { PrivateEvidenceMap, type MapPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
 import { TripModePicker, type TripMode } from '../TripModePicker'
@@ -243,11 +243,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const viewportCounts = useMemo(() => countLoadedMeters(meterViewport.meters), [meterViewport.meters])
   const liteRadius = last?.radiusMeters
   const liteSpaces = result?.nearby.meterSpaces
-  const liteCounts = useMemo(() => currentLiteMeters && submitted && liteRadius && liteSpaces
-    ? countLoadedMeters(nearbyLiteMeters(currentLiteMeters, submitted.destination, liteRadius).map(row => row.meter))
-    : undefined, [currentLiteMeters, submitted, liteRadius, liteSpaces])
+  const liteNearby = useMemo(() => currentLiteMeters && submitted && liteRadius && liteSpaces
+    ? nearbyLiteMeters(currentLiteMeters, submitted.destination, liteRadius) : undefined,
+  [currentLiteMeters, submitted, liteRadius, liteSpaces])
+  const liteCounts = useMemo(() => liteNearby && countLoadedMeters(liteNearby.map(row => row.meter)), [liteNearby])
   const radiusCounts = staticMeters ? liteCounts ?? result?.meterCounts : searched.nearby
-  const shown = results?.filter((candidate) => (!submitted?.vacantOnly || candidate.occupancy === 'VACANT') && matchesParkingFilters(candidate, filters))
+  const filtered = results?.filter((candidate) => (!submitted?.vacantOnly || candidate.occupancy === 'VACANT') && matchesParkingFilters(candidate, filters))
+  const shown = filtered && liteNearby && result
+    ? surfaceLiteVacancies(filtered, liteNearby, result.resultCap, (candidate) => matchesParkingFilters(candidate, filters))
+    : filtered
   const inView = useMemo(() => meterBounds && showMeters ? meterStates.points.filter(({ point }) =>
     containsPoint(meterBounds, point)).slice(0, 60) : [],
   [meterBounds, meterStates.points, showMeters])
@@ -412,7 +416,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   }
 
   function chooseResult(id: string) {
-    const candidate = result?.candidates.find((row) => row.id === id)
+    const candidate = shown?.find((row) => row.id === id)
     if (candidate?.kind === 'METER_SPACE') chooseMeter(candidate.meter.id, true, candidate.meter.point)
     else chooseCandidate(id, true)
     setSheetOpen(false)
@@ -539,7 +543,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               permitDistrict={selectedCandidate?.permitDistrict} permitDistrictSourceAsOf={summary.permitDistrictSourceAsOf}
               stayConflict={!!selectedCandidate && overListedStay(selectedCandidate, result?.stayMinutes)}
               routing={activeRoute ?? selectedMeterCandidate?.routing ?? selectedCandidate?.routing}
-              distance={selectedMeterCandidate?.distanceMeters ?? selectedCandidate?.distanceMeters}
+              distance={selectedMeterCandidate?.distanceMeters ?? selectedCandidate?.distanceMeters ??
+                liteNearby?.find(({ meter }) => meter.id === selectedMeterId)?.distanceMeters}
               action={canRoute ? (routeRequested ? undefined : selectedFacility ? 'Route to map point' : 'Show route') : !submitted && selectedMeter ? 'Use as destination' : undefined}
               onAction={pickRoute} onDetails={() => diagnostics.current?.showModal()} />
             {parkingPoint && <button type="button" className="save-parked-button" onClick={saveSelection}>I parked here</button>}
@@ -678,6 +683,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
                 </>}
                 {' '}Check availability on arrival.
                 {result && last && <> {result.nearby.meterSpaces} meter spaces within {last.radiusMeters} m.</>}
+                {liteFeed?.data?.active && liteCounts && result && <> {liteCounts.vacant} fresh vacancy reports within this radius.</>}
               </p> : liteTiles && <p className="sheet-note">Mapped options and street leads. No meter snapshot in this build.</p>}
               {result && <details className="result-filters">
                 <summary>Filters{activeFilters ? ` · ${activeFilters}` : ''}</summary>

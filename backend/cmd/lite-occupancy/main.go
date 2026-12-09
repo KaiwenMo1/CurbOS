@@ -73,14 +73,19 @@ func readInventory(path, expected string) (inventory, error) {
 	return inv, nil
 }
 
+type cachedReport struct {
+	occupancy.SpaceReport
+	Confirmed bool `json:"confirmed"`
+}
+
 type projection struct {
-	Version       int                              `json:"version"`
-	InventoryPin  string                           `json:"inventorySHA256"`
-	CheckedAt     *time.Time                       `json:"checkedAt"`
-	LastSuccessAt *time.Time                       `json:"lastSuccessAt"`
-	SourceSHA256  string                           `json:"responseSHA256,omitempty"`
-	Provider      string                           `json:"provider"`
-	Reports       map[string]occupancy.SpaceReport `json:"reports"`
+	Version       int                     `json:"version"`
+	InventoryPin  string                  `json:"inventorySHA256"`
+	CheckedAt     *time.Time              `json:"checkedAt"`
+	LastSuccessAt *time.Time              `json:"lastSuccessAt"`
+	SourceSHA256  string                  `json:"responseSHA256,omitempty"`
+	Provider      string                  `json:"provider"`
+	Reports       map[string]cachedReport `json:"reports"`
 }
 
 type cache struct {
@@ -93,7 +98,7 @@ type cache struct {
 
 func newCache(inv inventory, origin string) *cache {
 	c := &cache{inventory: inv, origin: origin, latest: projection{
-		Version: 1, InventoryPin: inv.Pin, Provider: "WAITING", Reports: make(map[string]occupancy.SpaceReport),
+		Version: 1, InventoryPin: inv.Pin, Provider: "WAITING", Reports: make(map[string]cachedReport),
 	}}
 	c.publish()
 	return c
@@ -111,8 +116,13 @@ func (c *cache) publish() {
 func (c *cache) apply(sample occupancy.Sample, now time.Time, sourceErr error) bool {
 	c.latest.CheckedAt = &now
 	c.latest.Provider = "UNAVAILABLE"
+	// Keep a report's historical value, but require this poll to confirm it again.
+	for id, prior := range c.latest.Reports {
+		prior.Confirmed = false
+		c.latest.Reports[id] = prior
+	}
 	if sourceErr == nil {
-		reports := make(map[string]occupancy.SpaceReport)
+		usable := false
 		for id := range c.inventory.IDs {
 			report := sample.SpaceReport(id)
 			if report == nil {
@@ -120,17 +130,23 @@ func (c *cache) apply(sample occupancy.Sample, now time.Time, sourceErr error) b
 			}
 			prior, exists := c.latest.Reports[id]
 			switch {
-			case !exists || report.ObservedAt.After(prior.ObservedAt) || *report == prior:
-				reports[id] = *report
+			case !exists || report.ObservedAt.After(prior.ObservedAt):
+				c.latest.Reports[id] = cachedReport{SpaceReport: *report, Confirmed: true}
+				usable = true
 			case report.ObservedAt.Equal(prior.ObservedAt):
-				reports[id] = occupancy.SpaceReport{ObservedAt: prior.ObservedAt, State: "UNKNOWN"}
+				if report.State == prior.State {
+					prior.Confirmed = true
+				} else {
+					prior.State = "UNKNOWN"
+				}
+				c.latest.Reports[id] = prior
+				usable = true
 			}
 		}
-		if len(reports) > 0 {
+		if usable {
 			c.latest.Provider = "REACHABLE"
 			c.latest.LastSuccessAt = &sample.At
 			c.latest.SourceSHA256 = sample.SHA256
-			c.latest.Reports = reports
 		}
 	}
 	c.publish()
