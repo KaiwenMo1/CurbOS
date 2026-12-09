@@ -80,7 +80,26 @@ install -m 600 "$LADOT_PPD" "$LITE_PACK/permit-districts.json"
 
 When omitting PPD, leave the last filename out of the checksum command. Copy the ODbL corresponding-data archive from the reviewed pack, keeping it separate from the LADOT source projection. Review dates and checksums for each selected file.
 
+### Build the OSM street restriction layer
+
+Run the existing pinned regional preparation with the following overlay option. The previous Lite pack still loads. The optional `restrictions` array in `parking.json` is separate from candidate records. Keep the extra field in the Lite input only. Existing private Go ingest uses the exporter without `--include-restrictions`.
+
+```sh
+python3 tools/prepare-private-osm.py "$OSM_GRAPH_DIR/area.osm.pbf" "$OSM_CROP_SHA256" \
+  "$OSM_SOURCE_AS_OF" "$NEW_OSM_OVERLAY" --include-restrictions
+OSM_OVERLAY_SHA256=$(sha256sum "$NEW_OSM_OVERLAY" | cut -d ' ' -f 1)
+python3 tools/prepare-lite.py "$OSM_GRAPH_DIR" "$OSM_MAP_DIR" \
+  "$NEW_OSM_OVERLAY" "$OSM_OVERLAY_SHA256" "$LITE_PACK"
+(cd "$LITE_PACK" && sha256sum -c SHA256SUMS)
+```
+
+The existing **Regulations** switch controls OSM evidence in Lite and the private Lite review. Lines retain the way geometry and apply a small visual offset for explicitly tagged left or right sides. Unknown-side legacy tags stay on the centerline. Dashed lines indicate a condition, class qualifier or unknown side. Open a line to read the original tag and schedule text. The app applies no conditional rule interpreter. It excludes recognized restricted or loading sides from OSM parking candidates, including those with an unresolved timed restriction. A bare `parking:side=no` describes absent parking provision and does not create a mapped legal category. Keep meter identity, observed paint and current legal permission separate. [Modern OSM street parking tags](https://wiki.openstreetmap.org/wiki/Street_parking) · [Legacy lane and condition tags](https://wiki.openstreetmap.org/wiki/Key:parking:lane)
+
+The public candidate has the same five filenames. Replace `parking.json` and rebuild `greater-la-lite-corresponding-data.tar.gz` with the matching regional PBF, original basemap and graph recipes, the new `parking-overlay.json` and `parking.json`, the exact exporter scripts, checksums and ODbL notice. Leave the approved tiles, LADOT snapshot and historic districts byte-identical. The measured five-file candidate manifest SHA-256 is `34aa6a0750707ddd0bb9248387fbe225cde9aa0f4535f30aab9707e8b354612a`. Distribution remains pending approval of those exact files. Neither the manifest nor the package contains private City, CDS or imagery data. [Coverage evidence](../../docs/context/DEVELOPMENT_STATUS.md#osm-street-restrictions)
+
 ### Automatic occupancy refresh
+
+The owner deferred Oracle and Render. Continue using the dated Pages snapshot. The following hosting instructions remain available for a future authorized deployment.
 
 Pages can use one optional read-only Go cache. The map, approved inventory and dated fallback stay on Pages. The cache sends only SpaceIDs, original event times, states and the latest check and source timestamps. It joins against one checksum-pinned `meters.json` and retains each exact ID’s latest known observation. Missing IDs and timestamp regressions keep their previous report with confirmation cleared. The latest response checksum identifies the last accepted upstream body. Historic rows keep their event times. Superseded raw bodies are removed from the process-owned spool after a successful projection. After a cache restart the browser starts from the dated Pages fallback until a usable sample arrives. The API does not accept destination, viewport or user location data.
 
@@ -246,6 +265,12 @@ CURBOS_LITE_DATA_DIR="$REVIEW_PACK" ./node_modules/.bin/vite preview --config vi
 ```
 
 Open `http://127.0.0.1:4194/CurbOS/`. Use **Regulations**, then **Downtown** or **Westwood**. The public Lite build rejects a pack containing this overlay. Never copy the local build or its files to Pages. [LADOT dataset and license](https://rosap.ntl.bts.gov/view/dot/94217) · [Coverage and evidence](../../docs/context/DEVELOPMENT_STATUS.md#private-curb-regulation-overlay)
+
+### Obtain the Westwood Mapillary sample
+
+For a small sample, sign in to [Mapillary](https://www.mapillary.com/app), zoom to the targets in the retained private packet and use **Map data → Traffic signs → Download**. Export point features separately when needed. Record the view and date filter. Retain only the needed dated images through Mapillary’s supported image controls, with image ID, original capture time, contributor and applicable attribution. Supply the export and image locations through the private workspace. The GeoJSON detections alone cannot establish paint, sign wording or curb side. [Official GeoJSON export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image terms](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
+
+The web export needs no API token. For automated reads, register an app at the [developer dashboard](https://www.mapillary.com/dashboard/developers), select read access and open **Client Token**. Enter it into the local operator shell with `read -rs MAPILLARY_CLIENT_TOKEN; export MAPILLARY_CLIENT_TOKEN`. Let the official SDK read it from the process environment. Keep it out of chat, Git, browser configuration and output logs, and `unset MAPILLARY_CLIENT_TOKEN` afterward. Test a bounded search for the eight retained coordinates and use overlapping images only when they visibly correspond to the actual side and physical segment. Mask or omit identifying details in working copies. [Official getting started](https://mapillary.github.io/mapillary-js/docs/intro/try/) · [SDK authentication](https://mapillary.github.io/mapillary-python-sdk/docs/mapillary/mapillary.interface/)
 
 ### Classify dated Westwood curb evidence offline
 

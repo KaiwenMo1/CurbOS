@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiteMeterFeed } from './liteMeterFeed'
-import { regulationColors } from './regulationReview'
+import { osmRestrictionColors, osmRestrictionKey, regulationColors } from './regulationReview'
 import { nearbyLiteMeters, surfaceLiteVacancies } from './liteSearch'
 import { PrivateEvidenceMap, type MapPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
@@ -84,6 +84,9 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const tripOptions = useRef<HTMLDetailsElement>(null)
   const regulationReview = layers.Regulations ? staticSearch?.regulationReview : undefined
   const selectedRegulation = regulationReview?.features.find(feature => feature.id === regulationId)
+  const osmRestrictions = layers.Regulations ? staticSearch?.osmRestrictions : undefined
+  const selectedOSMRestriction = osmRestrictions?.find(row => osmRestrictionKey(row) === regulationId)
+  const osmRestrictionCategories = useMemo(() => new Set(osmRestrictions?.flatMap(row => row.categories)), [osmRestrictions])
   const staticMeters = staticSearch?.meterData
   const liteFeed = useLiteMeterFeed(staticMeters, liteFeedURL)
   const currentLiteMeters = liteFeed?.data?.meters ?? staticMeters?.meters
@@ -505,7 +508,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
         <section className="search-map" id="trip-map" aria-label="Parking map">
           {mapBounds && (!mapEnabled || demo || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, garages, streetLeads, onDistrict: selectDistrict, permitDistricts: layers.Districts ? summary.permitDistrictMap : undefined, curbReview: staticSearch?.curbReview,
-              regulationReview, onRegulation: selectRegulation,
+              regulationReview, osmRestrictions, onRegulation: selectRegulation,
               onBounds: metersEnabled || demo ? setMeterBounds : undefined,
               onSelect: (id) => { if (!picking && (result?.candidates.some((candidate) => candidate.id === id) ||
                 mapCurbs?.some((candidate) => candidate.id === id) || mapFacilities?.some((candidate) => candidate.id === id))) chooseCandidate(id) } }}
@@ -521,7 +524,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
           <div className="map-tools">
             <div className="map-layers" role="group" aria-label="Map layers">
               {(Object.keys(layers) as (keyof typeof layers)[]).map((layer) => {
-                if ((layer === 'Regulations' && !staticSearch?.regulationReview) || (layer === 'Districts' && !summary.permitDistrictMap?.features.length) ||
+                if ((layer === 'Regulations' && !staticSearch?.regulationReview && !staticSearch?.osmRestrictions?.length) || (layer === 'Districts' && !summary.permitDistrictMap?.features.length) ||
                     (liteTiles && ((layer === 'Parking' && !staticMeters) || (layer === 'Sweeping' && !hasSweeping)))) return null
                 const available = layer === 'Parking' ? metersEnabled || demo : layer === 'Sweeping' ? hasSweeping :
                   layer === 'Garages' ? !!(mapFacilities?.length || result?.nearby.facilities) : true
@@ -543,6 +546,29 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               {!!streetLeads.length && <span className="legend-lead">Unverified street lead</span>}
               {layers.Districts && !!districtNames.length && <span className="legend-district">Historical permit district</span>}
             </div>
+            {!!osmRestrictions?.length && <section className="district-inspector regulation-inspector" aria-label="OSM street restrictions">
+              <strong>OSM street restrictions</strong>
+              <p>Source tags · {summary.osmSourceAsOf?.slice(0, 10)}. Check posted signs.</p>
+              <details>
+                <summary>Line legend</summary>
+                <div className="regulation-legend">
+                  {Object.entries(osmRestrictionColors).map(([code, entry]) =>
+                    osmRestrictionCategories.has(code as keyof typeof osmRestrictionColors) &&
+                    <span key={code} style={{ borderColor: entry.color }}>{entry.label}</span>)}
+                </div>
+                <p>Dashed lines have a condition or unknown side. Offset lines show the tagged street side.</p>
+              </details>
+              {selectedOSMRestriction && <div className="regulation-details">
+                <p><strong>{selectedOSMRestriction.street}</strong> · {selectedOSMRestriction.categories.map(value => osmRestrictionColors[value].label).join(' · ')}</p>
+                <p>{selectedOSMRestriction.side === 'UNSPECIFIED' ? 'Side unspecified' : `${selectedOSMRestriction.side.toLowerCase()} of OSM way direction`}
+                  {selectedOSMRestriction.conditional && ' · See source conditions'}. Paint unobserved.</p>
+                <details><summary>Original tags</summary>
+                  <p><a href={'https://www.openstreetmap.org/' + selectedOSMRestriction.ref}>OSM {selectedOSMRestriction.ref}</a></p>
+                  <pre>{Object.entries(selectedOSMRestriction.tags).map(([key, value]) => `${key} = ${value}`).join('\n')}</pre>
+                </details>
+                <button type="button" onClick={() => selectRegulation('')}>Close OSM evidence</button>
+              </div>}
+            </section>}
             {regulationReview && <section className="district-inspector regulation-inspector" aria-label="Private curb regulations">
               <strong>LADOT source regulations · {regulationReview.sourceAsOf.slice(0, 10)}</strong>
               <div className="map-layers" aria-label="Regulation review areas">

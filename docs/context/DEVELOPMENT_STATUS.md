@@ -1,6 +1,6 @@
 # Development status
 
-**Current merged baseline** `c91742f82bbbcec6fe7236347934b5f8955b99fb` after PR #44. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
+**Current merged baseline** `fecb0338aa4088b01d133901ae5c0ba726b77d47` after PR #45. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -57,6 +57,14 @@
 [CONFIRMED] The pinned 2026-03-26 DS11 and DS13 source snapshot has 22,794 Zones in the measured Downtown envelope `[-118.276,34.014,-118.224,34.064]`. The private review layer renders 15,200 unique Zones with at least one target category, including 8,649 that the search corpus excluded. Category counts overlap: 684 no parking, 14,023 no stopping, 649 no standing and 1,279 loading. All 684 no-parking Zones have unresolved applicability or other policy QA and appear dashed as source statements. No source paint attribute was found in these Zone or Policy records. The measured Westwood envelope `[-118.46,34.045,-118.432,34.077]` has zero CDS Zones and eight separate historical City field leads. Chromium rendered both views and opened a real excluded line's source inspector. [Private review and provenance](../../apps/web/PUBLIC_DEMO.md#review-source-backed-curb-regulations-privately)
 
 [PARTIAL] A real 0.60 m USDA NAIP crop covers all eight Westwood leads. The contact sheet confirms that shadow and canopy limit review and that paint, sign text and exact driveway endpoints remain unknown. Independent photographs, Mapillary evidence and authorized 4-inch LARIAC processing remain pending, along with CurbIQ, CURB and City permissions. [Aerial study and source rights](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#westwood-curb-imagery-check)
+
+### OSM street restrictions
+
+[CONFIRMED] PR #45 merged from `a52de9461572c53b30d69df2eabe3e3f78135abc`. The owner deferred cloud deployment and the approved dated Pages site stays live. [Merged PR #45](https://github.com/KaiwenMo1/CurbOS/pull/45) · [Approved Pages site](https://kaiwenmo1.github.io/CurbOS/)
+
+[CONFIRMED] Re-extraction from the same `2026-12-07T21:21:35Z` Greater LA crop produced 90 restriction lines on 60 source ways. The nonexclusive classes are 48 no parking, 40 no stopping, five loading and one fire lane. No supported no-standing tags were found in this crop. Thirty-seven lines have conditional or scoped evidence and nine have unspecified sides. The new index contains 599 mapped curb sides and 6,299 facilities, excluding 28 sides previously offered as OSM candidates. The Westwood bounds `[-118.46,34.045,-118.432,34.077]` contain one mapped loading line on an unnamed service way and zero supported mapped restrictions on the exact Gayley block. Counts are source-record coverage. They establish neither current legal eligibility, curb paint nor physical capacity. [Build and attribution](../../apps/web/PUBLIC_DEMO.md#build-the-osm-street-restriction-layer)
+
+[PARTIAL] The five-file ODbL candidate manifest `34aa6a0750707ddd0bb9248387fbe225cde9aa0f4535f30aab9707e8b354612a` was verified locally. Tiles, meter snapshot and permit boundaries retain their approved bytes. The updated browser index and corresponding-data archive await exact distribution approval. Both local Lite modes load the OSM data while the private CDS and City overlays remain separate. The SCAG presentation corroborates the Gayley inventory as aggregate evidence. Its GIS export and authorized Mapillary imagery remain unacquired. [SCAG request](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#scag-gayley-avenue-data-request) · [Mapillary setup](../../apps/web/PUBLIC_DEMO.md#obtain-the-westwood-mapillary-sample)
 
 ## PR-04 synthetic rule storage
 

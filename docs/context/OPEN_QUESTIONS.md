@@ -1,10 +1,11 @@
 # Open questions
 
-- [UNKNOWN] Owner OCI instance access and a DNS hostname are needed to qualify the live Pages feed. County written terms for exact Westwood LARIAC image processing, derived geometry and sharing remain pending. [OCI setup](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-oracle-always-free) · [County rights evidence](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#westwood-curb-imagery-check) and human decisions
+
+- [UNKNOWN] Obtain the exact SCAG Gayley curb inventory and reuse terms, then obtain dated Mapillary evidence or owner photographs and review street side independently. The owner deferred Oracle and Render. [SCAG request](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#scag-gayley-avenue-data-request) · [Mapillary setup](../../apps/web/PUBLIC_DEMO.md#obtain-the-westwood-mapillary-sample)
 
 ## Next owner decisions
 
-- Approve the exact paired Lite map and corresponding ODbL database package, attribution and operating scope before enabling a public URL. Decide whether the synthetic demo remains the entry page with a separate Lite link.
+- Approve the exact updated OSM restriction package before replacing the already public Lite release. Keep the approved dated snapshot and separate synthetic demo available.
 - Authorize a specific labelled LADOT snapshot, if desired, with distinct source and retrieval times, expiry display, exact joins and approved retention. Keep feed credentials and provider requests away from the browser.
 - Choose the 25 block faces and observation windows from the existing Westwood worksheet. Review any no-account feedback consent and retention once the field baseline exists.
 - After the LA pilot, select the first small San Francisco test and its permitted sources. Capture city-specific work before choosing additional configuration.

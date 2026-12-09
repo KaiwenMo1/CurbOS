@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """Build the private parking overlay from an operator-pinned OSM PBF."""
+import argparse
 import datetime
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
-import sys
 import tempfile
 
 
 PARKING = {"lane", "street_side", "on_kerb", "half_on_kerb", "shoulder", "yes",
            "parallel", "diagonal", "perpendicular", "marked"}
 ACCESS = {None, "yes", "public", "permissive"}
-BLOCKED = {"no_parking", "no_stopping", "no_standing", "private", "fire_lane"}
+RESTRICTIONS = {
+    "no_parking": "NO_PARKING", "no_stopping": "NO_STOPPING", "no_standing": "NO_STANDING",
+    "fire_lane": "FIRE_LANE", "private": "PRIVATE", "loading_only": "LOADING", "loading": "LOADING",
+}
+CONDITIONAL_VALUES = re.compile(r"(?:^|;)\s*([a-z_]+)\s*@")
+LEGACY_SLOT = re.compile(r"(?::[1-9][0-9]*)?(?::conditional)?$")
 HIGHWAYS = {"residential", "living_street", "unclassified", "tertiary", "secondary", "primary", "service"}
 
 
@@ -28,6 +34,81 @@ def lane(tags, side):
         if value is not None:
             return value
     return None
+
+
+def side_entries(tags, base, side):
+    """Keep original keys, with the more specific side winning for each field."""
+    entries = {}
+    scopes = ("both", side) if side else (None,)
+    for scope in scopes:
+        prefix = f"{base}:{scope}" if scope else base
+        for key, value in tags.items():
+            if key == prefix or key.startswith(prefix + ":"):
+                entries[key[len(prefix):]] = (key, value)
+    return entries
+
+
+def restriction_tags(tags, side):
+    categories = set()
+    retained = {}
+    limited = False
+    modern = side_entries(tags, "parking", side)
+    legacy = side_entries(tags, "parking:condition", side)
+    for suffix, (key, value) in modern.items():
+        if suffix == ":restriction" or suffix.startswith(":restriction:"):
+            retained[key] = value
+            if suffix.endswith(":reason"):
+                if value == "fire_lane":
+                    categories.add("FIRE_LANE")
+                continue
+            names = CONDITIONAL_VALUES.findall(value) if suffix.endswith(":conditional") else [value]
+            categories.update(RESTRICTIONS[name] for name in names if name in RESTRICTIONS)
+            limited |= suffix != ":restriction"
+        elif suffix in {":access", ":access:conditional"}:
+            retained[key] = value
+            # Delivery-only access is source evidence of restricted loading access.
+            names = CONDITIONAL_VALUES.findall(value) if suffix.endswith(":conditional") else [value]
+            if any(name in {"delivery", "loading"} for name in names):
+                categories.add("LOADING")
+            if "private" in names:
+                categories.add("PRIVATE")
+            limited |= suffix.endswith(":conditional")
+    for suffix, (key, value) in legacy.items():
+        if LEGACY_SLOT.fullmatch(suffix):
+            retained[key] = value
+            names = CONDITIONAL_VALUES.findall(value) if suffix.endswith(":conditional") else [value]
+            categories.update(RESTRICTIONS[name] for name in names if name in RESTRICTIONS)
+            limited |= suffix.endswith(":conditional")
+        elif re.fullmatch(r"(?::[1-9][0-9]*)?:(?:time_interval|reason)", suffix):
+            retained[key] = value
+            limited |= suffix.endswith(":time_interval")
+            if suffix.endswith(":reason") and value == "fire_lane":
+                categories.add("FIRE_LANE")
+    form = lane(tags, side) if side else tags.get("parking:lane")
+    if form in RESTRICTIONS:
+        categories.add(RESTRICTIONS[form])
+        keys = (f"parking:{side}", f"parking:lane:{side}", "parking:both", "parking:lane:both") if side else ("parking:lane",)
+        key = next(key for key in keys if key in tags)
+        retained[key] = form
+    return sorted(categories), limited, retained
+
+
+def restriction_rows(feature):
+    tags, geometry = feature["properties"], feature["geometry"]
+    if (tags.get("@type") != "way" or not isinstance(tags.get("@id"), int) or not tags.get("highway")
+            or geometry["type"] != "LineString"):
+        return
+    coordinates = geometry["coordinates"]
+    if not 2 <= len(coordinates) <= 512 or all(point == coordinates[0] for point in coordinates):
+        return
+    for side in ("left", "right", None):
+        categories, conditional, evidence = restriction_tags(tags, side)
+        if categories:
+            yield {
+                "ref": f"way/{tags['@id']}", "street": (tags.get("name") or "Unnamed street").strip()[:160],
+                "side": side.upper() if side else "UNSPECIFIED", "geometry": geometry,
+                "categories": categories, "conditional": conditional, "tags": evidence,
+            }
 
 
 def candidate_rows(feature):
@@ -67,7 +148,10 @@ def candidate_rows(feature):
     coordinates = geometry["coordinates"]
     if not 2 <= len(coordinates) <= 512 or all(p == coordinates[0] for p in coordinates):
         return
+    restricted = {row["side"] for row in restriction_rows(feature)}
     for side in ("left", "right"):
+        if side.upper() in restricted or "UNSPECIFIED" in restricted:
+            continue
         form = lane(tags, side)
         if form not in PARKING:
             continue
@@ -78,8 +162,6 @@ def candidate_rows(feature):
         }
         existing["highway"] = tags["highway"]
         old = tags.get("parking:condition:" + side, tags.get("parking:condition:both"))
-        if side_value(tags, side, "restriction") in BLOCKED or old in BLOCKED:
-            continue
         access = side_value(tags, side, "access")
         fee = side_value(tags, side, "fee")
         if fee is None:
@@ -101,7 +183,12 @@ def sha(path):
 
 
 def main():
-    pbf, digest, source_date, output = sys.argv[1:]
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("pbf", "digest", "source_date", "output"):
+        parser.add_argument(name)
+    parser.add_argument("--include-restrictions", action="store_true", help="include display-only lines in the Lite input")
+    args = parser.parse_args()
+    pbf, digest, source_date, output = args.pbf, args.digest, args.source_date, args.output
     source, target = Path(pbf), Path(output)
     parsed_date = datetime.datetime.fromisoformat(source_date)
     if not parsed_date.tzinfo or sha(source) != digest:
@@ -118,23 +205,28 @@ def main():
         filtered = str(Path(scratch)/"parking.osm.pbf")
         exported = str(Path(scratch)/"parking.geojsonseq")
         subprocess.run([osmium, "tags-filter", pbf,
-                        "w/parking:left,parking:right,parking:both,parking:lane:left,parking:lane:right,parking:lane:both",
+                        *[f"w/parking:{side}*" for side in ("left", "right", "both", "condition", "lane", "restriction", "access")],
                         "nwr/amenity=parking", "-o", filtered], check=True)
         subprocess.run([osmium, "export", filtered, "--attributes=type,id", "-f", "geojsonseq", "-o", exported], check=True)
-        rows = {}
+        rows, restrictions = {}, {}
         with open(exported, encoding="utf-8") as features:
             for line in features:
-                for candidate in candidate_rows(json.loads(line.lstrip("\x1e"))):
+                feature = json.loads(line.lstrip("\x1e"))
+                for candidate in candidate_rows(feature):
                     rows[candidate["ref"], candidate.get("side", "")] = candidate
+                if args.include_restrictions:
+                    for row in restriction_rows(feature):
+                        restrictions[row["ref"], row["side"]] = row
         if sha(source) != digest:
             raise SystemExit("The retained source changed during extraction.")
         private = Path(scratch)/"overlay.json"
         private.write_text(json.dumps({
             "version": 1, "sourceSHA256": digest, "sourceAsOf": source_date,
             "records": [rows[key] for key in sorted(rows)],
+            **({"restrictions": [restrictions[key] for key in sorted(restrictions)]} if args.include_restrictions else {}),
         }, separators=(",", ":"), sort_keys=True), encoding="utf-8")
         os.link(private, target)
-        print(f"{len(rows)} source candidates, overlay SHA-256 {sha(target)}")
+        print(f"{len(rows)} source candidates, {len(restrictions)} restriction lines exported, overlay SHA-256 {sha(target)}")
 
 
 if __name__ == "__main__":

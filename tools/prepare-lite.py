@@ -101,6 +101,7 @@ def main():
             or sha(args.graph / "recipe.txt") != graph_id
             or recipe(args.map / "recipe.txt")["source_graph"] != graph_id):
         raise SystemExit("The regional OSM assets do not match the recorded pins.")
+    restrictions = overlay.get("restrictions", [])
     datetime.datetime.fromisoformat(overlay["sourceAsOf"])
     osmium = os.environ.get("CURBOS_OSMIUM", "osmium")
     with tempfile.TemporaryDirectory(dir=parent) as scratch:
@@ -113,8 +114,9 @@ def main():
                         "-o", str(exported)], check=True)
         with exported.open() as stream:
             places, leads = index_rows((json.loads(line.lstrip("\x1e")) for line in stream), bounds,
-                                       {row["ref"] for row in overlay["records"] if row.get("side")})
-        if not (1 <= len(places) <= 80_000 and len(leads) <= 60_000 and len(overlay["records"]) <= 15_000):
+                                       {row["ref"] for row in [*overlay["records"], *restrictions] if row.get("side")})
+        if not (1 <= len(places) <= 80_000 and len(leads) <= 60_000 and len(overlay["records"]) <= 15_000
+                and len(restrictions) <= 15_000):
             raise SystemExit("The region exceeds the Lite index budget.")
         pack = scratch / "pack"
         pack.mkdir()
@@ -122,7 +124,7 @@ def main():
         (pack / "parking.json").write_text(json.dumps({
             "version": 1, "region": {"label": "Greater Los Angeles", "bounds": bounds, "timeZone": "America/Los_Angeles"},
             "sourceSHA256": crop, "sourceAsOf": overlay["sourceAsOf"], "records": overlay["records"],
-            "places": places, "leads": leads,
+            "places": places, "leads": leads, "restrictions": restrictions,
         }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         if sha(source) != crop or sha(pack / "basemap.pmtiles") != tiles_sha:
             raise SystemExit("The retained source changed during preparation.")
