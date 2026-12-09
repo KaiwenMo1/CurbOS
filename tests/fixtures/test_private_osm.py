@@ -10,11 +10,14 @@ spec.loader.exec_module(prepare)
 
 
 class PrivateOSMTest(unittest.TestCase):
-    def road(self, **tags):
-        return list(prepare.candidate_rows({
+    def feature(self, **tags):
+        return {
             "properties": {"@type": "way", "@id": 1, "highway": "residential", **tags},
             "geometry": {"type": "LineString", "coordinates": [[1, 2], [3, 4]]},
-        }))
+        }
+
+    def road(self, **tags):
+        return list(prepare.candidate_rows(self.feature(**tags)))
 
     def test_explicit_side_can_override_both_across_schemas(self):
         rows = self.road(**{"parking:both": "lane", "parking:lane:right": "no_parking"})
@@ -30,6 +33,33 @@ class PrivateOSMTest(unittest.TestCase):
                             "parking:right:fee:conditional": "yes @ (Sa)"})
         self.assertEqual([row["fee"] for row in rows], ["no", ""])
         self.assertEqual(rows[1]["tags"]["parking:right:fee:conditional"], "yes @ (Sa)")
+
+    def test_restriction_only_modern_and_legacy_loading_geometry(self):
+        feature = self.feature(**{"parking:left:restriction": "no_standing", "parking:condition:right": "loading"})
+        left, right = prepare.restriction_rows(feature)
+        self.assertEqual((left["side"], left["categories"]), ("LEFT", ["NO_STANDING"]))
+        self.assertEqual((right["side"], right["categories"]), ("RIGHT", ["LOADING"]))
+        self.assertEqual(right["geometry"], feature["geometry"])
+        self.assertEqual(list(prepare.candidate_rows(feature)), [])
+
+    def test_conditional_and_unqualified_legacy_fire_lane(self):
+        rule = "no_parking @ (Mo-Fr 08:00-10:00; PH off); no_stopping @ (Sa)"
+        feature = self.feature(**{"parking:both": "lane", "parking:right:restriction:conditional": rule})
+        row, = prepare.restriction_rows(feature)
+        self.assertEqual(row["categories"], ["NO_PARKING", "NO_STOPPING"])
+        self.assertTrue(row["conditional"])
+        self.assertEqual(row["tags"]["parking:right:restriction:conditional"], rule)
+        self.assertEqual([row["side"] for row in prepare.candidate_rows(feature)], ["LEFT"])
+        unsigned = self.feature(**{"parking:condition": "no_parking", "parking:condition:reason": "fire_lane"})
+        row, = prepare.restriction_rows(unsigned)
+        self.assertEqual((row["side"], row["categories"]), ("UNSPECIFIED", ["FIRE_LANE", "NO_PARKING"]))
+
+    def test_side_override_for_restriction_shared_by_both(self):
+        feature = self.feature(**{"parking:both": "lane", "parking:both:restriction": "no_parking",
+                                  "parking:left:restriction": "none"})
+        right, = prepare.restriction_rows(feature)
+        self.assertEqual(right["side"], "RIGHT")
+        self.assertEqual([row["side"] for row in prepare.candidate_rows(feature)], ["LEFT"])
 
     def test_facilities_do_not_advertise_private_or_synthetic_capacity(self):
         feature = {"properties": {"@type": "node", "@id": 1, "amenity": "parking", "access": "private"},

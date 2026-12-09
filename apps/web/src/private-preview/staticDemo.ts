@@ -1,5 +1,5 @@
 import type { Meter, MeterSnapshot } from './meterClient'
-import type { RegulationReview } from './regulationReview'
+import type { OSMRestriction, RegulationReview } from './regulationReview'
 import type { MapPoint } from '../MapViewport'
 import { demoCurbs, demoFacilities, demoMeters, demoPlaces, demoReportTime } from './demoParking'
 import type { Candidate, findCandidates, loadSummary, SearchResult, suggestPlaces } from './searchClient'
@@ -8,6 +8,7 @@ export type StaticSearch = {
   meterData?: { view: MeterSnapshot; meters: Meter[] }
   curbReview?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   regulationReview?: RegulationReview
+  osmRestrictions?: OSMRestriction[]
   loadSummary: typeof loadSummary
   suggestPlaces: typeof suggestPlaces
   findCandidates: typeof findCandidates

@@ -1,6 +1,7 @@
 import type { MapPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
 import type { StaticSearch } from './staticDemo'
+import { osmRestrictionColors, osmRestrictionKey, type OSMRestriction } from './regulationReview'
 import type { Candidate, OSMCandidate, Place, Summary } from './searchClient'
 import type { Meter } from './meterClient'
 import { countLoadedMeters } from './meterEvidence'
@@ -27,6 +28,7 @@ type Pack = {
   sourceAsOf: string
   sourceSHA256: string
   records: OSMCandidate['osm'][]
+  restrictions?: OSMRestriction[]
   places: [...Reference, 'Place' | 'Street'][]
   leads: Reference[]
 }
@@ -120,7 +122,12 @@ export function historicalMeterData(pack: MeterPack, bounds: Bounds): StaticSear
 export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: DistrictPack,
   curbReview?: StaticSearch['curbReview'], regulationReview?: StaticSearch['regulationReview']): StaticSearch {
   const meterData = meterPack && historicalMeterData(meterPack, pack.region.bounds)
-  const mapped: OSMCandidate[] = pack.records.map(osm => {
+  const restrictions = pack.restrictions ?? []
+  const excluded = new Set(restrictions.map(osmRestrictionKey))
+  const mapped: OSMCandidate[] = pack.records.filter(osm => !osm.side || (
+    !excluded.has(osmRestrictionKey({ ref: osm.ref, side: 'UNSPECIFIED' })) &&
+    !excluded.has(osmRestrictionKey({ ref: osm.ref, side: osm.side as 'LEFT' | 'RIGHT' }))
+  )).map(osm => {
     const side = osm.side?.toLowerCase()
     const prefix = [side, 'both'].map(side => 'parking:' + side).find(prefix =>
       osm.tags[prefix + ':restriction:reason'] === 'street_cleaning')
@@ -147,7 +154,7 @@ export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: 
     mapFacilities: mapped.filter(({ kind }) => kind === 'PARKING_FACILITY'),
   }
   return {
-    meterData, curbReview, regulationReview,
+    meterData, curbReview, regulationReview, osmRestrictions: restrictions,
     async loadSummary(signal) { signal.throwIfAborted(); return summary },
     async suggestPlaces(query, signal) {
       signal.throwIfAborted()
@@ -226,6 +233,16 @@ export async function loadLiteSearch(url: URL, meters = false, permits = false, 
   ])
   if (pack.version !== 1 || pack.region.timeZone !== 'America/Los_Angeles' || pack.places.length > 80_000 ||
       pack.leads.length > 60_000 || pack.records.length > 15_000) throw new Error('Unexpected Lite data.')
+  const restrictions = pack.restrictions ?? []
+  const ids = new Set(restrictions.map(osmRestrictionKey))
+  if (restrictions.length > 15_000 || ids.size !== restrictions.length || restrictions.some(row =>
+    !/^way\/[1-9][0-9]{0,18}$/.test(row.ref) || !['LEFT', 'RIGHT', 'UNSPECIFIED'].includes(row.side) ||
+    row.geometry.type !== 'LineString' || row.geometry.coordinates.length < 2 || row.geometry.coordinates.length > 512 ||
+    row.geometry.coordinates.some(point => point.length !== 2 || !point.every(Number.isFinite) ||
+      Math.abs(point[0]) > 180 || Math.abs(point[1]) > 85) ||
+    !row.categories.length || row.categories.some(category => !Object.hasOwn(osmRestrictionColors, category)))) {
+    throw new Error('Unexpected OSM restriction data.')
+  }
   if (districtPack && (districtPack.version !== 1 || districtPack.records.length > 1000 ||
       !Number.isFinite(Date.parse(districtPack.sourceAsOf)))) throw new Error('Unexpected district data.')
   if (regulationReview && (regulationReview.visibility !== 'PRIVATE_REVIEW' ||

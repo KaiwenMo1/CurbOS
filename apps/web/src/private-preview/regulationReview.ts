@@ -27,3 +27,26 @@ export type RegulationReview = GeoJSON.FeatureCollection<GeoJSON.LineString | Ge
   policies: Record<string, unknown>
   coverage: Record<'Downtown' | 'Westwood', { mappedZones: number; fieldLeads: number }>
 }
+
+export const osmRestrictionColors = {
+  NO_STOPPING: regulationColors.NO_STOPPING,
+  NO_PARKING: regulationColors.NO_PARKING,
+  NO_STANDING: regulationColors.NO_STANDING,
+  LOADING: regulationColors.LOADING,
+  FIRE_LANE: { label: 'Fire lane', color: '#923f22' },
+  PRIVATE: { label: 'Private access', color: '#5d5b61' },
+} as const
+
+export type OSMRestriction = {
+  ref: string
+  street: string
+  side: 'LEFT' | 'RIGHT' | 'UNSPECIFIED'
+  geometry: GeoJSON.LineString
+  categories: (keyof typeof osmRestrictionColors)[]
+  conditional: boolean
+  tags: Record<string, string>
+}
+
+export function osmRestrictionKey(row: Pick<OSMRestriction, 'ref' | 'side'>) {
+  return 'osm-rule:' + row.ref + ':' + row.side
+}

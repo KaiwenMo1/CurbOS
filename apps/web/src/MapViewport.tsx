@@ -1,5 +1,5 @@
 import { meterMarkerAppearance } from './private-preview/meterEvidence'
-import { regulationColors, type RegulationReview } from './private-preview/regulationReview'
+import { osmRestrictionColors, osmRestrictionKey, regulationColors, type OSMRestriction, type RegulationReview } from './private-preview/regulationReview'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ErrorEvent as MapErrorEvent, ExpressionSpecification, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import labelFont from './fonts/dm-sans-latin.woff2?url'
@@ -42,6 +42,7 @@ type Evidence = {
   features: MapFeature[]
   curbReview?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   regulationReview?: RegulationReview
+  osmRestrictions?: OSMRestriction[]
   onRegulation?(id: string): void
   permitDistricts?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   garages?: { id: string; point: MapPoint }[]
@@ -276,28 +277,37 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     }
   }, [curbReview, status])
   const regulationReview = evidence?.regulationReview
+  const osmRestrictions = evidence?.osmRestrictions
   const selectRegulation = useEffectEvent((event: MapLayerMouseEvent) => {
     const id = event.features?.[0]?.properties.reviewId
     if (!destination?.picking && typeof id === 'string') evidence?.onRegulation?.(id)
   })
   useLayoutEffect(() => {
     const map = mapRef.current
-    if (!map || status !== 'ready' || !regulationReview?.features.length) return
-    const id = 'curbos-private-regulations'
+    if (!map || status !== 'ready' || (!regulationReview?.features.length && !osmRestrictions?.length)) return
+    const id = 'curbos-source-regulations'
     const dashed = id + '-unresolved'
-    const color: ExpressionSpecification = ['match', ['get', 'class'],
-      'NO_PARKING', regulationColors.NO_PARKING.color, 'NO_STOPPING', regulationColors.NO_STOPPING.color,
-      'NO_STANDING', regulationColors.NO_STANDING.color, 'LOADING', regulationColors.LOADING.color,
-      regulationColors.FIELD_UNKNOWN.color]
-    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: regulationReview.features.map(row => ({
-      type: 'Feature', geometry: row.geometry,
-      properties: { reviewId: row.id, class: row.properties.class, qa: row.properties.qa ?? 'UNREVIEWED' },
-    })) } })
-    const width: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 4, 19, 6]
-    map.addLayer({ id, type: 'line', source: id, filter: ['==', ['get', 'qa'], 'ACCEPTED'],
-      paint: { 'line-color': color, 'line-width': width } })
-    map.addLayer({ id: dashed, type: 'line', source: id, filter: ['!=', ['get', 'qa'], 'ACCEPTED'],
-      paint: { 'line-color': color, 'line-width': width, 'line-dasharray': [1.5, 1] } })
+    const features: GeoJSON.Feature<GeoJSON.LineString | GeoJSON.MultiLineString>[] = [
+      ...(regulationReview?.features.map(row => ({
+        type: 'Feature' as const, geometry: row.geometry,
+        properties: { reviewId: row.id, color: regulationColors[row.properties.class].color,
+          dashed: row.properties.qa !== 'ACCEPTED', offset: 0 },
+      })) ?? []),
+      ...(osmRestrictions?.map(row => ({
+        type: 'Feature' as const, geometry: row.geometry,
+        properties: { reviewId: osmRestrictionKey(row), color: osmRestrictionColors[row.categories[0]].color,
+          dashed: row.conditional || row.side === 'UNSPECIFIED', offset: row.side === 'LEFT' ? -4 : row.side === 'RIGHT' ? 4 : 0 },
+      })) ?? []),
+    ]
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features } })
+    const paint = {
+      'line-color': ['get', 'color'] as ExpressionSpecification,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 4, 19, 6] as ExpressionSpecification,
+      'line-offset': ['interpolate', ['linear'], ['zoom'], 12, 0, 17, ['number', ['get', 'offset'], 0]] as ExpressionSpecification,
+    }
+    map.addLayer({ id, type: 'line', source: id, filter: ['==', ['get', 'dashed'], false], paint })
+    map.addLayer({ id: dashed, type: 'line', source: id, filter: ['==', ['get', 'dashed'], true],
+      paint: { ...paint, 'line-dasharray': [1.5, 1] } })
     const onClick = (event: MapLayerMouseEvent) => selectRegulation(event)
     map.on('click', [id, dashed], onClick)
     return () => {
@@ -307,7 +317,7 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       map.removeLayer(id)
       map.removeSource(id)
     }
-  }, [regulationReview, status])
+  }, [regulationReview, osmRestrictions, status])
   const streetLeads = evidence?.streetLeads
   useLayoutEffect(() => {
     const map = mapRef.current
