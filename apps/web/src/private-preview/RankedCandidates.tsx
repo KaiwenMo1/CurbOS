@@ -44,7 +44,7 @@ const sweepDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 's
   hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 const sweepTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 
-export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, permitDistrictSourceAsOf, asOf, historical = false, routing, distance, action, selected, onAction, onDetails, stayConflict }: {
+export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, permitDistrictSourceAsOf, asOf, historical = false, streetLead, routing, distance, action, selected, onAction, onDetails, stayConflict }: {
   meter?: Meter
   street?: string
   osm?: OSMCandidate['osm']
@@ -53,6 +53,7 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
   permitDistrictSourceAsOf?: string
   asOf?: string
   historical?: boolean
+  streetLead?: boolean
   routing?: CandidateRouting
   distance?: number
   action?: string
@@ -67,7 +68,7 @@ export function ParkingCard({ meter, street, osm, sweeping, permitDistrict, perm
   const past = historical || meter?.status === 'STALE'
   const fresh = !past && meter?.status === 'VACANT'
   const occupied = !past && meter?.status === 'OCCUPIED'
-  const label = !meter ? osm?.point ? 'Mapped facility · Entrance unverified' : osm ? 'Mapped curb · ' + osm.side?.toLowerCase() + ' side' : 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
+  const label = streetLead ? 'Unverified street lead · Parking unknown' : !meter ? osm?.point ? 'Mapped facility · Entrance unverified' : osm ? 'Mapped curb · ' + osm.side?.toLowerCase() + ' side' : 'Curb segment' : fresh ? 'Reported vacant' : occupied ? 'Reported occupied' :
     knownReport && past ? 'Last report: ' + reported.toLowerCase() : reported === 'MISSING' ? 'No sensor report' : 'Occupancy unknown'
   const address = meter?.blockface || osm?.street || street || 'Metered space'
   const walk = routing?.walking
@@ -155,6 +156,7 @@ export function RankedCandidates({ candidates, asOf, historical, routeAvailable,
     ]
     return <GroupedParkingCards key={group} items={ordered} address={(candidate) => candidate.kind === 'METER_SPACE' ? candidate.meter.blockface : undefined}
       render={(candidate) => <ParkingCard key={candidate.id} asOf={asOf} historical={historical}
+      streetLead={candidate.kind === 'RESIDENTIAL_LEAD'}
       meter={candidate.kind === 'METER_SPACE' ? candidate.meter : undefined}
       street={candidate.kind === 'CURB_SEGMENT' ? candidate.street : undefined}
       osm={'osm' in candidate ? candidate.osm : undefined} distance={candidate.distanceMeters}
@@ -172,7 +174,7 @@ export function ParkingPlan({ candidates, journey, stay, onSelect }: {
   stay?: number
   onSelect(id: string): void
 }) {
-  const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' &&
+  const streets = candidates.filter((candidate) => candidate.kind !== 'PARKING_FACILITY' && candidate.kind !== 'RESIDENTIAL_LEAD' &&
     (candidate.kind !== 'METER_SPACE' || candidate.meter.status !== 'OCCUPIED') &&
     (!('osm' in candidate) || !candidate.osm.access || ['yes', 'public', 'permissive'].includes(candidate.osm.access)))
   const conflicts = (candidate: Candidate) => candidate.sweeping?.overlapsStay || overListedStay(candidate, stay)

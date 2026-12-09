@@ -56,8 +56,8 @@ export function meterMarkerAppearance(meter: MeterPoint, asOf: string | undefine
   const fresh = (meter.status === 'VACANT' || meter.status === 'OCCUPIED') && age >= 0 && Number.isFinite(age)
   return {
     state: known ? reported : 'UNKNOWN',
-    opacity: fresh ? 1 : age < 30 * 60_000 ? 0.66 : age < 24 * 60 * 60_000 ? 0.43 : 0.18,
-    hollow: !fresh && age >= 24 * 60 * 60_000,
+    opacity: reported === 'MISSING' ? 0.8 : fresh ? 1 : age < 30 * 60_000 ? 0.66 : age < 24 * 60 * 60_000 ? 0.43 : 0.18,
+    hollow: reported !== 'MISSING' && !fresh && age >= 24 * 60 * 60_000,
     visible: !knownOnly || known,
   }
 }

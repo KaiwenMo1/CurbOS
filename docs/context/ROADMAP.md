@@ -14,6 +14,14 @@
 | M7 | [PLANNED] Private parking sessions and separately consented community evidence. |
 | M8 | [PLANNED] Production hardening, measured benchmarks and public demo subject to independently approved data and deployment. |
 
+## Depth first, breadth ready
+
+1. Ship the reviewable Lite experience on a real map with local place search, source-tagged parking, separate residential leads, maps-app directions and saved parking. Approve the exact ODbL release before replacing the public synthetic default or adding a Lite link.
+2. Run the existing 25-face Westwood worksheet across multiple weekday and weekend windows. Record the physical usable-gap outcome separately from current legal proof. Start with training-fold prevalence by time and day, then compare a logistic model using reviewed OSM geometry, Census tract housing and vehicle availability, nearby POIs and time. Withhold whole adjacent-street groups and later survey dates. Report Brier, calibration, sample sizes and unknowns. No field labels means no forecast evaluation. Optional later outcome feedback requires active consent and a short private retention policy. Compare against sampled non-users and no-response counts to account for search-selection bias. [Worksheet and protocol](../milestones/M5_RESIDENTIAL_FEASIBILITY.md)
+3. Once the LA workflow is useful, test one small San Francisco area against accessible SFMTA sources using the same search. Start with the region label, bounds, timezone, source versions and available capabilities. Measure remaining city-specific source mapping lines, asset preparation time and uncovered behaviors before adding abstractions.
+
+The following milestone sections record historical plans and acceptance conditions.
+
 ## M3 review boundary
 
 1. [CONFIRMED] **PR-03**. The human approved a scoped reviewed synthetic manifest and explicit directed precedence. PR #20 merged with the temporary-order closure follow-up. [PR-03 requirements](../milestones/M3_PR_PLAN_AND_GATES.md#pr-03--reviewed-applicability-evidence-and-authority-profiles)
@@ -68,7 +76,7 @@ M4 engineering is complete in the private Discovery scope. [Final reviewed M4 me
 
 ## M5-A direct observation pilot
 
-[PARTIAL] The owner approved an isolated local pilot over official LADOT meter inventory, the live feed and the full retained DTLA CDS corpus. Private per-space observations now use exact identity, source time, explicit freshness and a separate occupancy layer. PRs #29–#31 merged the pilot, diagnostic, persistent workspace and vacancy-aware search. The current draft improves the count presentation. Next, validate the eight Westwood SpaceIDs in the field and obtain authorized schedule and device scope evidence. Keep wider integration, historical prediction and public serving gated. [Measured source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md)
+[PARTIAL] The owner approved an isolated local pilot over official LADOT meter inventory, the live feed and the full retained DTLA CDS corpus. Private per-space observations now use exact identity, source time, explicit freshness and a separate occupancy layer. PRs #29–#31 merged the pilot, diagnostic, persistent workspace and vacancy-aware search. The historical follow-up addressed count presentation. The broader engineering slice later merged through PR #33. Next, validate the eight Westwood SpaceIDs in the field and obtain authorized schedule and device scope evidence. Keep wider integration, historical prediction and public serving gated. [Measured source audit](../milestones/M5_A_LADOT_FEED_AUDIT.md)
 
 ## D5 field review before real legal integration
 

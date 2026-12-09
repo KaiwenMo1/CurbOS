@@ -2,6 +2,10 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+## Depth first, breadth ready
+
+[CONFIRMED] The owner set approximately 70% LA residential depth and 30% breadth. Prioritize an OSM-only Lite browser experience and free hosting, while retaining the full private and HTTPS staging paths. An untagged public-looking residential road can supply a mapped exploration lead, with legal eligibility, capacity and vacancy unresolved. Publish data only with the owner's right-specific approval. Keep forecasts and city expansion behind measured pilot results. [Roadmap](ROADMAP.md#depth-first-breadth-ready)
+
 ## Accepted product and architecture
 
 | Register | Recovered decision and implication |

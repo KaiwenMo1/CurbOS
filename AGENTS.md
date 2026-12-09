@@ -5,6 +5,10 @@
 ## Mission
 Build a trustworthy street-parking-first map application, **not** a parking guarantee or a simulator masquerading as real data. Two entry modes, Going Home and Going Out, share the same search engine. The stack and constraints follow ADR-001–028.
 
+## Current product sequence
+
+The owner prioritizes a useful Los Angeles residential workflow, with roughly 70% depth and 30% breadth. Keep the static Lite and full private workflows on shared UI components. Prefer free hosting for a rights-approved public Lite release. A public demo, an independently approved source release and a field-validated legal or availability claim each have their own gate. Do not publish or provision for the owner without the relevant authority. Evaluate a second city after the LA residential workflow is useful. [Current state](docs/context/MASTER_PROJECT_CONTEXT.md) · [Roadmap](docs/context/ROADMAP.md)
+
 ## Hard product invariants
 1. `UNKNOWN` does **not** mean vacant, legal, free, fitting, or 50% probable. Never silently cast `NULL` to a positive answer.
 2. Discovery is not Verified Recommendations. Legality is evaluated for the **entire requested stay**, vehicle, permits, candidate-specific arrival and local timezone, with evidence completeness. Posted signs and temporary restrictions may supersede a dataset.

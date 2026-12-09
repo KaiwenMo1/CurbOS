@@ -1,6 +1,6 @@
 # Development status
 
-**Reconciled 2026-12-07** on the product reliability draft based on main `bb213d77ccb8b80137a7563e309697440e613147` after PR #32 merged. The original recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. [Current baseline](https://github.com/KaiwenMo1/CurbOS/tree/bb213d77ccb8b80137a7563e309697440e613147)
+**Current merged baseline** `481ec3b173e9a544b77853e61a325a8ac7f9c6cd` after PR #40. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -13,6 +13,14 @@
 | Next gates | [PARTIAL] PR-04 storage and PR-05 internal integration merged. PR-06 synthetic replay passed local and hosted gates and merged. The private technical pilot completed capture, geometry QA, wider profiling and an offline preview. D5 private legal evaluation and D6 public authorization remain open. [M3 acceptance](../milestones/M3_ACCEPTANCE_REPORT.md) · [Roadmap](ROADMAP.md) |
 | Known broken behavior | [UNKNOWN] No baseline runtime failure was reproduced in the recovery checks. This is bounded validation. [Known limitations](KNOWN_ISSUES.md) |
 | Off-repository or unassessed | [UNKNOWN] Any production deployment, production migration application or operator approval, legal coverage, or performance beyond the recorded tests. [Open questions](OPEN_QUESTIONS.md) |
+
+## Depth-first Lite review
+
+[CONFIRMED] PR #40 merged at `481ec3b173e9a544b77853e61a325a8ac7f9c6cd` after exact-head Foundation, Database and Static Demo checks passed on `00b58f717ebf88f8dad4edf95483a4ab45fd2f9f`. The OSM Web Beta is merged for staging. The Pages root remains the synthetic demo. [PR #40](https://github.com/KaiwenMo1/CurbOS/pull/40) · [Live synthetic demo](https://kaiwenmo1.github.io/CurbOS/)
+
+[PARTIAL] The Lite build reuses the map, search controls, result cards, browser-local saved parking and external navigation from the merged app. It prepares a separate versioned OSM pack and a bounded approximate place index. Meter snapshots, CDS and permit layers are excluded from the Lite pack. The improved historical district and missing-report UX stays on the private planner. Review the exact built assets and a corresponding-data package before serving Lite. [Lite build and hosting](../../apps/web/PUBLIC_DEMO.md#greater-la-lite) · [Lite review branch](https://github.com/KaiwenMo1/CurbOS/tree/product/lite-parking)
+
+[CONFIRMED] The local Chromium review used the dated regional OSM pack. A desktop Westwood search found mapped candidates and separately identified street leads, allowed saving and clearing a location after reload and exposed Apple and Google directions. A narrow mobile search selected Santa Monica Pier with no horizontal overflow. All requests in both contexts stayed on loopback. The desktop initial map made seven byte-range requests totaling 264,081 tile bytes in that run. `make check` passed with 79 frontend tests. `make e2e-test`, the synthetic demo build and Chromium smoke, and the real Lite production build passed locally. Firefox, Safari and public Lite serving remain unassessed.
 
 ## PR-04 synthetic rule storage
 

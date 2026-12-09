@@ -2,7 +2,7 @@ import type { MapPoint } from '../MapViewport'
 import { demoCurbs, demoFacilities, demoMeters, demoPlaces, demoReportTime } from './demoParking'
 import type { Candidate, findCandidates, loadSummary, SearchResult, suggestPlaces } from './searchClient'
 
-export type StaticDemo = {
+export type StaticSearch = {
   loadSummary: typeof loadSummary
   suggestPlaces: typeof suggestPlaces
   findCandidates: typeof findCandidates
@@ -29,7 +29,7 @@ function distance(from: MapPoint, to: readonly number[]) {
   return Math.round(Math.hypot(from[0] - to[0], from[1] - to[1]) * 111_195)
 }
 
-export const staticDemo: StaticDemo = {
+export const staticDemo: StaticSearch = {
   async loadSummary(signal) {
     signal.throwIfAborted()
     return summary

@@ -41,6 +41,8 @@ type Evidence = {
   features: MapFeature[]
   permitDistricts?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   garages?: { id: string; point: MapPoint }[]
+  streetLeads?: { id: string; point: MapPoint }[]
+  onDistrict?(district: string): void
   onBounds?(bounds: Bounds | null): void
   onSelect(id: string): void
 }
@@ -89,6 +91,14 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
   const publishBounds = useEffectEvent((bounds: Bounds | null) => evidence?.onBounds?.(bounds))
   const selectFeature = useEffectEvent((id: string) => {
     if (!destination?.picking) evidence?.onSelect(id)
+  })
+  const selectLead = useEffectEvent((event: MapLayerMouseEvent) => {
+    const ref = event.features?.[0]?.properties.ref
+    if (!destination?.picking && typeof ref === 'string') evidence?.onSelect(ref)
+  })
+  const selectDistrict = useEffectEvent((event: MapLayerMouseEvent) => {
+    const district = event.features?.[0]?.properties.district
+    if (!destination?.picking && typeof district === 'string') evidence?.onDistrict?.(district)
   })
   const pickPoint = useEffectEvent((event: MapMouseEvent) => {
     if (!destination?.picking) return
@@ -236,12 +246,35 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
     map.addSource(id, { type: 'geojson', data: districts })
     map.addLayer({ id, source: id, type: 'fill', paint: { 'fill-color': '#78539e', 'fill-opacity': 0.14,
       'fill-outline-color': '#78539e' } }, map.getLayer(evidenceLayer) ? evidenceLayer : undefined)
+    const onClick = (event: MapLayerMouseEvent) => selectDistrict(event)
+    map.on('click', id, onClick)
     return () => {
       if (mapRef.current !== map) return
+      map.off('click', id, onClick)
       map.removeLayer(id)
       map.removeSource(id)
     }
   }, [districts, status])
+  const streetLeads = evidence?.streetLeads
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !streetLeads?.length) return
+    const id = 'curbos-street-leads'
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection',
+      features: streetLeads.map(({ id: ref, point }) => ({ type: 'Feature',
+        geometry: { type: 'Point', coordinates: [...point] }, properties: { ref } })),
+    } })
+    map.addLayer({ id, source: id, type: 'circle', paint: { 'circle-radius': 5,
+      'circle-color': '#fff9ed', 'circle-stroke-color': '#70582a', 'circle-stroke-width': 2 } })
+    const onClick = (event: MapLayerMouseEvent) => selectLead(event)
+    map.on('click', id, onClick)
+    return () => {
+      if (mapRef.current !== map) return
+      map.off('click', id, onClick)
+      map.removeLayer(id)
+      map.removeSource(id)
+    }
+  }, [status, streetLeads])
   const focus = destination?.focus
   const resultBounds = destination?.resultBounds
   useLayoutEffect(() => {
