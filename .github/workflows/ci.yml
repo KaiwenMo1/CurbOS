@@ -55,6 +55,12 @@ jobs:
       - name: Run foundation quality gate
         run: make check
 
+      - name: Test offline curb image review with synthetic crops
+        run: |
+          python3 -m venv "$RUNNER_TEMP/curb-image-venv"
+          "$RUNNER_TEMP/curb-image-venv/bin/python" -m pip install -r tests/curb/requirements.txt
+          "$RUNNER_TEMP/curb-image-venv/bin/python" -m unittest discover -s tests/curb -v
+
   database:
     name: Database foundation checks
     runs-on: ubuntu-latest
