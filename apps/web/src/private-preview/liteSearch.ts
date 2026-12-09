@@ -62,6 +62,15 @@ function inRegion([x, y]: MapPoint, [west, south, east, north]: Bounds) {
   return west <= x && x <= east && south <= y && y <= north
 }
 
+export function nearbyLiteMeters(meters: Meter[], center: MapPoint, radius: number) {
+  const metersPerLongitudeDegree = 111_195 * Math.cos(center[1] * Math.PI / 180)
+  return meters.flatMap(meter => {
+    const distanceMeters = Math.hypot((meter.point[0] - center[0]) * metersPerLongitudeDegree,
+      (meter.point[1] - center[1]) * 111_195)
+    return distanceMeters <= radius ? [{ meter, distanceMeters }] : []
+  })
+}
+
 export function historicalMeterData(pack: MeterPack, bounds: Bounds): StaticSearch['meterData'] {
   const captured = Date.parse(pack.capturedAt)
   if (pack.version !== 1 || !Number.isFinite(captured) || !Number.isFinite(Date.parse(pack.inventoryAsOf)) ||
@@ -142,11 +151,8 @@ export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: 
           if (distanceMeters <= max) hits.push({ ...item, distanceMeters })
         }
         if (input.parkingType !== 'garage') {
-          const xScale = 111_195 * Math.cos(input.destination[1] * Math.PI / 180)
-          for (const meter of meterData?.meters ?? []) {
-            const distanceMeters = Math.hypot((meter.point[0] - input.destination[0]) * xScale,
-              (meter.point[1] - input.destination[1]) * 111_195)
-            if (distanceMeters <= max) hits.push({ id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters })
+          for (const { meter, distanceMeters } of nearbyLiteMeters(meterData?.meters ?? [], input.destination, max)) {
+            hits.push({ id: 'meter:' + meter.id, kind: 'METER_SPACE', meter, distanceMeters })
           }
         }
       }

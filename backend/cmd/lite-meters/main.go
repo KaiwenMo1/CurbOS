@@ -98,7 +98,7 @@ func run(source, pin, output, boundsInput string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	sample, err := occupancy.CaptureRetainedSample(context.Background(), occupancy.NewPollClient(), os.Getenv("CURBOS_LADOT_APP_TOKEN"), stage)
+	sample, _, err := occupancy.CaptureRetainedSample(context.Background(), occupancy.NewPollClient(), os.Getenv("CURBOS_LADOT_APP_TOKEN"), stage)
 	if err != nil {
 		return err
 	}

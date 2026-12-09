@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `4f0fc68f1b446387f614103968888ccebcfcc12f`, the PR #41 merge. This index links the runtime, measured evidence and open approvals.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `efbb7a91ce952f94461561ba72ccea19a38fe439`, the PR #42 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 
@@ -16,7 +16,7 @@
 | `[PARTIAL]` | A specific subset exists or has evidence, with the missing scope stated. |
 | `[UNKNOWN]` | The available records cannot establish the answer. |
 
-[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta code is merged and its real-data staging remains local. PR #41 merged the Lite foundation. The next review adds dated LADOT meters, a restricted Pages release workflow and a separate local City curb and driveway pilot. The exact real distribution awaits approval. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
+[CONFIRMED] The synthetic planner is live at [CurbOS demo](https://kaiwenmo1.github.io/CurbOS/). The Greater LA private workspace shares the map and search implementation and has validated regional assets. The OSM Web Beta code is merged and its real-data staging remains local. PR #42 merged dated LADOT meters, a restricted Pages release workflow and a local City curb pilot. The exact five-file distribution awaits explicit owner approval. Automatic sensor refresh uses an optional shared cache in the next review. [Release record](DEVELOPMENT_STATUS.md#public-demo-and-osm-web-beta)
 
 ## Current direction
 

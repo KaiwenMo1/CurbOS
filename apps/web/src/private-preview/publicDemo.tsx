@@ -15,6 +15,7 @@ if (import.meta.env.MODE === 'lite' || import.meta.env.MODE === 'lite-review') {
   void loadLiteSearch(base, import.meta.env.CURBOS_LITE_METERS, import.meta.env.CURBOS_LITE_PERMITS, import.meta.env.CURBOS_LITE_REVIEW).then((search) => {
     app.render(<StrictMode>
       <SearchWorkspace mapEnabled geocoderEnabled staticSearch={search} liteTiles={new URL('basemap.pmtiles', base).href}
+        liteFeedURL={import.meta.env.CURBOS_LITE_FEED_URL}
         betaDownload={import.meta.env.CURBOS_LITE_RELEASE ? new URL('greater-la-lite-corresponding-data.tar.gz', base).href : undefined} />
     </StrictMode>)
   }).catch(() => {

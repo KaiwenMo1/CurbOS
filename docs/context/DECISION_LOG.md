@@ -2,6 +2,9 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+## Independent occupancy refresh
+
+Preserve the approved Pages inventory and map. One optional cache polls the published LADOT feed and projects the exact SpaceIDs in the pinned inventory. Public refresh requests carry no personal location. Dates, freshness, provider failure and the fixed fallback remain explicit. The City physical geometry and field-review gates proceed independently. [Automatic refresh](../../apps/web/PUBLIC_DEMO.md#automatic-occupancy-refresh)
 
 ## Dated meter reports and physical curb review
 

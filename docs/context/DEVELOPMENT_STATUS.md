@@ -1,6 +1,6 @@
 # Development status
 
-**Current merged baseline** `4f0fc68f1b446387f614103968888ccebcfcc12f` after PR #41. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
+**Current merged baseline** `efbb7a91ce952f94461561ba72ccea19a38fe439` after PR #42. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -31,6 +31,14 @@
 [PARTIAL] The City publisher returned 359 curb and 28 driveway source polygons within the Westwood review envelope. PostGIS found all 387 polygons valid and 78 curb polygons within one metre of a driveway. The private map preserves raw geometry and distinguishes driveways visually. It establishes physical mapping leads for field verification. The source is 2014 imagery digitized in 2017. Downstream derivative rights, current side alignment, paint and sign coverage, proper driveway exclusions, and independent legal proof remain open. Mapillary Westwood sampling needs a permitted image or detection export. [City pilot procedure](../../apps/web/PUBLIC_DEMO.md#review-the-westwood-city-geometry-locally)
 
 [PARTIAL] Pages can build an exact approved Lite package with a separate synthetic demo, but real hosted serving and native Oracle capacity are unverified. The real assets remain local pending approval. The optional PostgreSQL 17.12/PostGIS 3.7 OSM-only Compose path booted on AMD64. Go commands cross-compiled for ARM64. Under ARM emulation, PostGIS initialized and ran a spatial query, both existing regional OSRM graphs loaded, and the checksum-pinned geocoder executable started. Native OCI execution remains unverified. [Pages release](../../apps/web/PUBLIC_DEMO.md#publish-approved-files-to-github-pages) · [OCI readiness](../../apps/web/PUBLIC_DEMO.md#oracle-always-free-arm-candidate)
+
+## Public release and independent occupancy refresh
+
+[CONFIRMED] PR #42 merged after exact-head Foundation, Database and Static Demo CI passed at `421a42232a94dac8c4a770a8f7633c2b13e01e45`. Primary main is synchronized. The five proposed real release files match manifest SHA-256 `1827e7275c62a60d0efa26c139b6d92c31c093950a499ddb881ab86b479c58fe`. The public root remains the synthetic demo pending explicit approval of those bytes. [PR #42](https://github.com/KaiwenMo1/CurbOS/pull/42) · [Release runbook](../../apps/web/PUBLIC_DEMO.md#publish-approved-files-to-github-pages)
+
+[PARTIAL] The follow-up separates the optional exact-SpaceID refresh from the static assets. The actual loopback cache checked LADOT at `2026-12-09T06:30:40Z`, returning 3,240 exact joins including 13 vacant and 20 occupied reports under five minutes old at retrieval. In the next observed poll at `2026-12-09T06:32:42Z`, 27 common SpaceIDs had advanced event timestamps without a static rebuild. Those observations are time-bound. Local Chromium selected genuine report CB105 with original event time `2026-12-09T06:29:25Z`, downgraded it after a simulated browser connection failure and recovered without reloading the map. The static snapshot continues to work without the cache. Native OCI provisioning requires the owner account and capacity. [Refresh runbook](../../apps/web/PUBLIC_DEMO.md#automatic-occupancy-refresh)
+
+[PARTIAL] The existing City polygons remain pinned. A private worksheet provides eight exact City curb and driveway pair targets for independent review. The dates and position of current imagery, street side, red and white paint, sign coverage and derivative rights remain unresolved. Automatic updates from LADOT do not advance this separate geometry or legal review. [City pilot](../../apps/web/PUBLIC_DEMO.md#review-the-westwood-city-geometry-locally)
 
 ## PR-04 synthetic rule storage
 
