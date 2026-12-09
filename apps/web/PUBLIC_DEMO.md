@@ -96,7 +96,61 @@ Run the cache from the existing repository with the exact approved snapshot and 
 
 In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LITE_PACK"` and `CURBOS_LITE_FEED_URL=http://127.0.0.1:4196/v1/occupancy`. Run the usual Lite preview on port 4195. The default release has the feed URL unset, so Pages works with just the five approved files.
 
-#### Deploy the cache on Render Free
+#### Deploy the cache on Oracle Always Free
+
+OCI is the preferred host for continuous occupancy refresh. Start with the standalone cache and leave the existing Pages release on its approved snapshot until the endpoint passes. No Docker, database, provider credential or paid feature is needed for this service.
+
+1. Set up Oracle Free Tier in the **home region**. In **Compute → Instances → Create Instance**, choose a Canonical Ubuntu 24.04 **ARM64** image and the Always Free-eligible **VM.Standard.A1.Flex** shape with **2 OCPUs and 12 GB**. Use a standard boot volume of about 50 GB within your tenancy's Always Free allowance, with no extra disk, paid image or upgrade. If the home region has no capacity, try another availability domain in the home region or leave Pages on snapshot mode. Review Oracle's reclamation policy. Keep only normal application traffic. [OCI Always Free capacity and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+2. Choose a VCN public subnet with an internet gateway and a public IPv4. In the new instance's network security group, allow TCP 22 from your admin IPv4 `/32` and TCP 80/443 from `0.0.0.0/0`. Security list and NSG permissions are additive. Use a security list without any other inbound application ports or broader SSH rule. Keep a session open while verifying a second SSH connection after a rule change. Add your SSH public key and create an `A` record from a hostname you control to the public IPv4. Use IPv4 only unless you separately configure IPv6. Ports 4188, 5432 and OSRM ports are private. [OCI instance setup](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/launchinginstance.htm) · [Caddy HTTPS requirements](https://caddyserver.com/docs/automatic-https)
+3. In the repository on the operator machine, cross-build the approved Go command and transfer only the binary and two reviewed configs. Set `LITE_HOST` to the actual DNS name. Compare the SSH host fingerprint with the instance console before accepting a new key.
+
+   ```sh
+   export LITE_HOST=your-existing-dns-hostname
+   LITE_UPLOAD=$(mktemp -d)
+   (cd backend && GOTOOLCHAIN=go1.27.4 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+     go build -trimpath -o "$LITE_UPLOAD/curbos-lite-occupancy" ./cmd/lite-occupancy)
+   (cd "$LITE_UPLOAD" && sha256sum curbos-lite-occupancy > program.sha256)
+   ssh "ubuntu@$LITE_HOST" 'umask 077; mkdir -p ~/curbos-lite-upload'
+   scp "$LITE_UPLOAD/curbos-lite-occupancy" "$LITE_UPLOAD/program.sha256" \
+     infra/oci/curbos-lite-occupancy.service infra/oci/Caddyfile.occupancy \
+     "ubuntu@$LITE_HOST:curbos-lite-upload/"
+   ssh -t "ubuntu@$LITE_HOST"
+   ```
+
+4. Run on the dedicated **ARM64 VM**. Set `LITE_HOST` again to the same DNS name. On an Oracle Ubuntu image with its existing IPv4 iptables rules, retain the existing management and metadata rules and add only TCP 80/443 to the guest firewall. Check the effective rules first if your chosen image uses a different firewall manager.
+
+   ```sh
+   set -eu
+   LITE_HOST=your-existing-dns-hostname
+   printf '%s\n' "$LITE_HOST" | grep -Eq '^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$'
+   test "$(uname -m)" = aarch64
+   cd ~/curbos-lite-upload
+   sha256sum -c program.sha256
+   curl -fsSL --max-time 60 -o meters.json \
+     https://github.com/KaiwenMo1/CurbOS/releases/download/curbos-lite-20261209/meters.json
+   printf '%s  meters.json\n' 03a28ebc149d758e637ed8d911506458250bed4bc08544ed6c628438acfe3e7f | sha256sum -c -
+   sudo apt-get update
+   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y caddy iptables-persistent
+   sudo iptables -C INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT || \
+     sudo iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j ACCEPT
+   sudo netfilter-persistent save
+   sudo install -d -m 0755 /etc/curbos-lite /usr/local/libexec /etc/systemd/system/caddy.service.d
+   sudo install -m 0644 meters.json /etc/curbos-lite/meters.json
+   sudo install -m 0755 curbos-lite-occupancy /usr/local/libexec/curbos-lite-occupancy
+   sudo install -m 0644 curbos-lite-occupancy.service /etc/systemd/system/curbos-lite-occupancy.service
+   sudo install -m 0644 Caddyfile.occupancy /etc/caddy/Caddyfile
+   printf '[Service]\nEnvironment=CURBOS_OCCUPANCY_HOST=%s\n' "$LITE_HOST" | \
+     sudo tee /etc/systemd/system/caddy.service.d/curbos-occupancy.conf >/dev/null
+   sudo env CURBOS_OCCUPANCY_HOST="$LITE_HOST" caddy validate --config /etc/caddy/Caddyfile
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now curbos-lite-occupancy caddy
+   sudo systemctl restart curbos-lite-occupancy caddy
+   sudo systemctl status --no-pager curbos-lite-occupancy caddy
+   ```
+
+5. Verify from the operator machine at `https://$LITE_HOST/v1/occupancy`. Use the CORS, inventory identity, compressed wire size and exact Pages commands in the next section. Confirm port 4188 is loopback-only with `sudo ss -lntp`, that HTTPS `/` returns 404, and that the next scheduled check advances. After `sudo systemctl restart curbos-lite-occupancy`, wait for `REACHABLE` again. Check one normal reboot before enabling Pages. The unit uses an isolated temporary raw spool and caps the Go process at 128 MiB and half a CPU core. Caddy exposes only `/v1/occupancy`. On failure, keep or restore the dated snapshot by removing the Actions variable and redeploying the same approved package.
+
+#### Render Free fallback and common endpoint checks
 
 1. Open [New Web Service](https://dashboard.render.com/web/new). Connect GitHub and grant Render access to `KaiwenMo1/CurbOS`. Choose branch `main`, language **Go**, instance type **Free** and leave **Root Directory** blank. Keep the service at one instance. No database, disk, app token or paid plan is required. If Render requests a paid resource or payment method, stop and leave Pages on its snapshot.
 2. Use the build command below. It downloads only the approved `meters.json` release asset, verifies its exact independently recorded digest, and builds the existing Go command. The unchanged inventory is bundled in each deployment and available on wake-up.
@@ -113,7 +167,7 @@ In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LIT
    ./lite-occupancy --meters meters.json --sha256 03a28ebc149d758e637ed8d911506458250bed4bc08544ed6c628438acfe3e7f --origin https://kaiwenmo1.github.io --listen "0.0.0.0:$PORT"
    ```
 
-4. Copy the actual Render HTTPS hostname into `LITE_FEED_ORIGIN` and run the verification below. Expect the Pages CORS origin, a valid inventory pin and fresh `checkedAt` / `lastSuccessAt` values. Provider readiness can initially show `WAITING`. The health check measures the process, and the payload reports the provider separately. Check `content-encoding` and `wire` bytes before estimating visitors × 120 checks × compressed bytes per tab-hour. Inspect Render's egress metrics before enabling Pages. The service has a single upstream poll every two minutes, independent of browser request count, and honors longer publisher backoff. No uptime monitor or synthetic refresh should keep it awake. [Render web services](https://render.com/docs/web-services) · [Render Free](https://render.com/docs/free) · [Bandwidth](https://render.com/docs/outbound-bandwidth)
+4. Set `LITE_FEED_ORIGIN` to the chosen HTTPS origin (for example `https://$LITE_HOST` on OCI) and run the verification below. Expect the Pages CORS origin, a valid inventory pin and fresh `checkedAt` / `lastSuccessAt` values. Provider readiness can initially show `WAITING`. The health check measures the process, and the payload reports the provider separately. Check `content-encoding` and `wire` bytes before estimating visitors × 120 checks × compressed bytes per tab-hour. Inspect Render's egress metrics before enabling Pages. The service has a single upstream poll every two minutes, independent of browser request count, and honors longer publisher backoff. No uptime monitor or synthetic refresh should keep it awake. [Render web services](https://render.com/docs/web-services) · [Render Free](https://render.com/docs/free) · [Bandwidth](https://render.com/docs/outbound-bandwidth)
 
    ```sh
    curl --compressed --max-time 120 -fsS -D - -o /tmp/curbos-render-occupancy.json \
@@ -124,7 +178,7 @@ In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LIT
      -H 'Origin: https://example.org' "$LITE_FEED_ORIGIN/v1/occupancy"
    ```
 
-5. Before enabling Pages, leave the service idle for at least 16 minutes with all test tabs closed. Confirm spin-down in Render, then make one timed browser or curl request and check that `REACHABLE` returns after wake-up. Render documents a 15-minute idle sleep and roughly one-minute wake. A browser request times out after seven seconds and tries again on its normal refresh schedule. The dated inventory and snapshot are usable during that wait. Confirm a deliberately blocked cache request leaves the map and meter selection usable. Treat sleep, recovery and wire size as observed only after measuring the real hosted endpoint.
+5. On Render only, before enabling Pages, leave the service idle for at least 16 minutes with all test tabs closed. Confirm spin-down in Render, then make one timed browser or curl request and check that `REACHABLE` returns after wake-up. Render documents a 15-minute idle sleep and roughly one-minute wake. A browser request times out after seven seconds and tries again on its normal refresh schedule. The dated inventory and snapshot are usable during that wait. Confirm a deliberately blocked cache request leaves the map and meter selection usable. Treat sleep, recovery and wire size as observed only after measuring the real hosted endpoint.
 
 6. Once the endpoint passes, enable it in the existing workflow. Use the already approved release and receipt. Compare two successive provider checks on the public website without reloading, inspect an exact SpaceID with a genuinely advanced event when available, and verify `/demo/` and the asset hashes. To roll back, remove `CURBOS_LITE_FEED_URL` and dispatch the same Lite workflow again.
 
@@ -136,7 +190,7 @@ In another terminal, build the loopback preview with `CURBOS_LITE_DATA_DIR="$LIT
    gh run list --repo KaiwenMo1/CurbOS --workflow public-demo.yml --limit 1
    ```
 
-For continuous operation or a future full backend, use an eligible [Oracle Always Free VM](#oracle-always-free-arm-candidate). Run the same cache on IPv4 loopback and reverse-proxy only `/v1/occupancy` over HTTPS. Keep PostGIS and OSRM on loopback. Supply an optional `CURBOS_LADOT_APP_TOKEN` through the host service manager if approved.
+The optional [full Oracle stack](#oracle-always-free-arm-candidate) is separate. Use the standalone cache first.
 
 Local HTTPS verification used the exact released inventory and the production site origin. The Go process peaked at 22,568 KiB RSS and averaged 0.016% of one CPU core over a 125-second interval that crossed an upstream poll. A 3,240-report body was 264,662 bytes uncompressed and 27,721 bytes on the wire through Caddy gzip. At one refresh every 30 seconds, that body is about 3.33 MB per continuously open tab-hour with gzip, before headers. Restart acquired a new valid poll. The proxy returned HTTP 403 for an unrelated origin. These are loopback measurements. Hosted service performance and public cache availability remain unverified.
 
@@ -172,6 +226,26 @@ CURBOS_LITE_DATA_DIR="$LITE_REVIEW_PACK" ./node_modules/.bin/vite build --config
 Center the map near longitude −118.4474 and latitude 34.0584 to compare the City curb strips and driveway polygons. An owner-only eight-target worksheet samples actual curb and driveway pairs within one metre from this envelope. Each target carries both feature IDs, a representative map link and fields for dated imagery, paint, signs, a confirmed street side and a reviewer. The distance is an inspection aid. In the eight pairs, a private PostGIS pass found eight positive clips of an original curb boundary within 0.30 metres of its mapped driveway polygon. The derived geometry can include both edges of a six-inch strip. It supplies driveway-adjacency inspection leads. The source polygons, clips and worksheet carry no verified restrictions, paint, current condition or street-side findings. Field-check which side the geometry physically represents and whether modern imagery shows changes. A later exploration segment can be clipped at driveway mouths and corners after those bindings and reuse rights are verified. Keep City geometry, any derived leads and legal evidence distinct.
 
 For Mapillary, the documented web export requires login. Export traffic signs for the same envelope from the map data tab, separately from point features. First review parking and prohibition signs, passenger and commercial loading signs, visible painted curbs and driveway edges in ten dated images. Traffic sign detections supply candidates. Paint and driveway classification need image review or a separately verified model, plus examples for shadows, occlusion and faded paint. Bind to the City curb only after reviewing the approach view and side. Retain the image ID, contributor, capture time, attribution, classification, geometry side and unresolved cases. Imagery is CC BY-SA per Mapillary guidance, and export of derived map data also follows Mapillary terms. Westwood image and sign extraction remains unrun pending a permitted export. Ask the [BOE GIS and Mapping Division](https://engineering.lacity.gov/about-us/divisions/gis-and-mapping) for written reuse terms for item `10854b6040a74950abeab5502c69fe77`, layers 3 and 4. Request confirmation that the source permits extracting curb segments, subtracting driveway and corner approaches, combining the result with OSM, and sharing the derived geometry. Ask for required attribution and any LARIAC restrictions. Keep the retained source and the dated independent street-side checks linked to each candidate. [Map data export](https://help.mapillary.com/hc/en-us/articles/4407521157138-Downloading-map-data-via-the-Mapillary-web-app) · [Image attribution and license](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data)
+
+### Review source-backed curb regulations privately
+
+Use the exact already authorized LADOT DS11 and DS13 files with their original manifest and the dataset-wide private `dtla-full.json` corpus. The overlay preserves DS13 coordinates and includes the source timestamp, original policy records, exact IDs and QA. It draws source statements separately from search. Policy-excluded lines stay excluded from parking search and appear dashed for review. The source does not supply a paint attribute. Color in this layer distinguishes source activity categories. Display priority when multiple categories share a line is only a cartographic choice. Click the line to inspect its original classes, times and QA.
+
+`REVIEW_PACK` is a new mode-0700 directory outside Git. Copy `SHA256SUMS`, `parking.json`, `basemap.pmtiles` and any approved meter or district data from the existing Lite pack. Set `CDS_INPUT` to the retained original manifest directory, `CDS_CORPUS` to its verified full-source output, `CDS_PYTHON` to the capture venv, and `WESTWOOD_CLIPS` to the existing private geometry file. Optional Westwood arguments add the existing eight historical driveway-adjacent boundary leads with unknown current observations.
+
+```sh
+"$CDS_PYTHON" -m data.cds_validate.regulation_overlay "$CDS_INPUT" "$CDS_CORPUS" \
+  3de202cc7bda5fa2d2d9a85782ca75cebe26c3eb9a9d07c744e05ffafebcae64 "$REVIEW_PACK" \
+  --westwood "$WESTWOOD_CLIPS" \
+  --westwood-sha256 bc49940c2f8579570b95824935ef4d4fdf3877706634b209a03c15789bd3ca0b
+(cd "$REVIEW_PACK" && sha256sum regulation-review.geojson >> SHA256SUMS)
+cd apps/web
+CURBOS_LITE_DATA_DIR="$REVIEW_PACK" ./node_modules/.bin/vite build --config vite.demo.config.ts --mode lite-review
+CURBOS_LITE_DATA_DIR="$REVIEW_PACK" ./node_modules/.bin/vite preview --config vite.demo.config.ts --mode lite-review \
+  --base /CurbOS/ --host 127.0.0.1 --port 4194 --strictPort
+```
+
+Open `http://127.0.0.1:4194/CurbOS/`. Use **Regulations**, then **Downtown** or **Westwood**. The public Lite build rejects a pack containing this overlay. Never copy the local build or its files to Pages. [LADOT dataset and license](https://rosap.ntl.bts.gov/view/dot/94217) · [Coverage and evidence](../../docs/context/DEVELOPMENT_STATUS.md#private-curb-regulation-overlay)
 
 ### Classify dated Westwood curb evidence offline
 
@@ -252,7 +326,7 @@ A future LADOT release needs exact public-serving approval and its own reviewed 
 
 ### Oracle Always Free ARM candidate
 
-Oracle currently documents 1,500 A1 OCPU-hours and 9,000 GB-hours monthly for Always Free tenancies. One 2 OCPU, 12 GB ARM VM fits. The account also includes 200 GB of qualifying block storage in the home region, with a minimum 47 GB boot volume. The measured Greater LA warm services need about 1.4 GiB and runtime data about 1.08 GB. Build artifacts ahead of time or allow extra build headroom. Capacity in the home region is uncertain, and Oracle can reclaim idle free instances. Pages remains independent of this VM. [Oracle Always Free limits and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+Start with the [standalone occupancy service](#deploy-the-cache-on-oracle-always-free). The following full application stack remains optional. Oracle currently documents 1,500 A1 OCPU-hours and 9,000 GB-hours monthly for Always Free tenancies. One 2 OCPU, 12 GB ARM VM fits. The account also includes 200 GB of qualifying block storage in the home region, with a minimum 47 GB boot volume. The measured Greater LA warm services need about 1.4 GiB and runtime data about 1.08 GB. Build artifacts ahead of time or allow extra build headroom. Capacity in the home region is uncertain, and Oracle can reclaim idle free instances. Pages remains independent of this VM. [Oracle Always Free limits and idle policy](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
 
 | Component | ARM evidence and setup |
 | --- | --- |

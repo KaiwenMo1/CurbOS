@@ -2,9 +2,15 @@
 
 [CONFIRMED] This is a derived index. The canonical acceptance record is [ADR-001–028](../architecture/DECISION_REGISTER.md), with [ADR-028](../adr/ADR-028_VALIDATED_STAGING_ATOMIC_PUBLICATION.md) recorded in full. Use an explicit approved design change for any supersession. Git merges establish delivery, and scope and policy choices still require their approval records.
 
+## Oracle occupancy host and local source regulations
+
+On December 9 the owner preferred Oracle Always Free over Render because of idle cold starts. Start with one 2 OCPU, 12 GB A1 VM and the standalone cache. The approved Pages distribution remains independent. Set the optional feed only after native HTTPS and restart verification. Render remains a fallback. [Deployment runbook](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-oracle-always-free)
+
+Use the already authorized CDS source statements as a local evidence overlay. Preserve excluded QA and its search boundary, and report source activity separately from paint and independently verified restrictions. Keep historical Westwood City geometry, aerial review and local photos private while source terms and field evidence remain open. [Review layer](../../apps/web/PUBLIC_DEMO.md#review-source-backed-curb-regulations-privately)
+
 ## Standalone public occupancy cache and Westwood field review
 
-On December 9 the owner accepted PR #43 and prioritized a single Render Free service for the existing cache. Oracle Always Free remains an alternative for continuous operation. Enable the Pages feed only after hosted verification. Use the same approved inventory and source timestamps. A reachable provider, a fresh report and a parking decision are separate facts. [Merged PR #43](https://github.com/KaiwenMo1/CurbOS/pull/43) · [Render runbook](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-render-free)
+When accepting PR #43 on December 9, the owner first prioritized a single Render Free service. The later decision above makes Oracle Always Free the primary host. Enable the Pages feed only after hosted verification. Use the same approved inventory and source timestamps. A reachable provider, a fresh report and a parking decision are separate facts. [Merged PR #43](https://github.com/KaiwenMo1/CurbOS/pull/43) · [Render runbook](../../apps/web/PUBLIC_DEMO.md#render-free-fallback-and-common-endpoint-checks)
 
 Begin residential work with the existing eight Westwood targets. Dated owner-collected photos and authorized Mapillary imagery may supply private visual evidence. Link each image to its exact source, side and independently checked physical curb. Preserve unknown observations and keep the visual classification separate from legal eligibility and vacancy. [Westwood image workflow](../../apps/web/PUBLIC_DEMO.md#classify-dated-westwood-curb-evidence-offline)
 

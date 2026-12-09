@@ -22,7 +22,10 @@ export default defineConfig(({ mode }) => {
   const hasFile = (name: string) => !!folder && existsSync(resolve(folder, name))
   const meters = lite && hasFile('meters.json')
   const permits = lite && hasFile('permit-districts.json')
-  const release = mode === 'lite' && process.env.CURBOS_LITE_RELEASE === '1'
+  const release = process.env.CURBOS_LITE_RELEASE === '1'
+  if (review && release) throw new Error('Private review cannot be built as a release.')
+  const cityReview = review && hasFile('curb-review.geojson')
+  const regulationReview = review && hasFile('regulation-review.geojson')
   const configuredFeed = lite ? process.env.CURBOS_LITE_FEED_URL : undefined
   const feed = configuredFeed ? new URL(configuredFeed) : undefined
   if (feed && (feed.username || feed.password || feed.hash || feed.search || feed.pathname !== '/v1/occupancy' ||
@@ -36,6 +39,8 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.CURBOS_LITE_METERS': JSON.stringify(meters),
       'import.meta.env.CURBOS_LITE_PERMITS': JSON.stringify(permits),
       'import.meta.env.CURBOS_LITE_REVIEW': JSON.stringify(review),
+      'import.meta.env.CURBOS_LITE_CITY_REVIEW': JSON.stringify(cityReview),
+      'import.meta.env.CURBOS_LITE_REGULATION_REVIEW': JSON.stringify(regulationReview),
       'import.meta.env.CURBOS_LITE_RELEASE': JSON.stringify(release),
     },
     root: fileURLToPath(new URL('./public-demo', import.meta.url)),
@@ -49,12 +54,15 @@ export default defineConfig(({ mode }) => {
         const manifest = (await packFile(folder, 'SHA256SUMS', 1024)).toString()
         const target = fileURLToPath(new URL('./' + out + '/data/', import.meta.url))
         const files = [['parking.json', 8 * 1024 * 1024], ['basemap.pmtiles', 128 * 1024 * 1024]] as const
-        if (!review && hasFile('curb-review.geojson')) throw new Error('City curb review cannot be built in public Lite mode.')
+        if (!review && (hasFile('curb-review.geojson') || hasFile('regulation-review.geojson'))) {
+          throw new Error('Private curb evidence cannot be built in public Lite mode.')
+        }
         if (release && !meters) throw new Error('Public Lite requires the approved LADOT snapshot.')
         const extra: [string, number][] = [
           ...(meters ? [['meters.json', 12 * 1024 * 1024] as [string, number]] : []),
           ...(permits ? [['permit-districts.json', 4 * 1024 * 1024] as [string, number]] : []),
-          ...(review ? [['curb-review.geojson', 4 * 1024 * 1024] as [string, number]] : []),
+          ...(cityReview ? [['curb-review.geojson', 4 * 1024 * 1024] as [string, number]] : []),
+          ...(regulationReview ? [['regulation-review.geojson', 12 * 1024 * 1024] as [string, number]] : []),
         ]
         const checked = await Promise.all([...files, ...extra].map(async ([name, limit]) => {
           const body = await packFile(folder, name, limit)

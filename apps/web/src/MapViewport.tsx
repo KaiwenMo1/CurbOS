@@ -1,4 +1,5 @@
 import { meterMarkerAppearance } from './private-preview/meterEvidence'
+import { regulationColors, type RegulationReview } from './private-preview/regulationReview'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ErrorEvent as MapErrorEvent, ExpressionSpecification, GeoJSONSource, Map as LibreMap, MapLayerMouseEvent, MapMouseEvent, StyleSpecification } from 'maplibre-gl'
 import labelFont from './fonts/dm-sans-latin.woff2?url'
@@ -40,6 +41,8 @@ type MapFeature = Pick<Zone, 'type' | 'id' | 'geometry'> & { color?: string; sid
 type Evidence = {
   features: MapFeature[]
   curbReview?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
+  regulationReview?: RegulationReview
+  onRegulation?(id: string): void
   permitDistricts?: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>
   garages?: { id: string; point: MapPoint }[]
   streetLeads?: { id: string; point: MapPoint }[]
@@ -272,6 +275,39 @@ function MapCanvas({ style, evidence, initialBounds, selectedId, destination, me
       map.removeSource(id)
     }
   }, [curbReview, status])
+  const regulationReview = evidence?.regulationReview
+  const selectRegulation = useEffectEvent((event: MapLayerMouseEvent) => {
+    const id = event.features?.[0]?.properties.reviewId
+    if (!destination?.picking && typeof id === 'string') evidence?.onRegulation?.(id)
+  })
+  useLayoutEffect(() => {
+    const map = mapRef.current
+    if (!map || status !== 'ready' || !regulationReview?.features.length) return
+    const id = 'curbos-private-regulations'
+    const dashed = id + '-unresolved'
+    const color: ExpressionSpecification = ['match', ['get', 'class'],
+      'NO_PARKING', regulationColors.NO_PARKING.color, 'NO_STOPPING', regulationColors.NO_STOPPING.color,
+      'NO_STANDING', regulationColors.NO_STANDING.color, 'LOADING', regulationColors.LOADING.color,
+      regulationColors.FIELD_UNKNOWN.color]
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: regulationReview.features.map(row => ({
+      type: 'Feature', geometry: row.geometry,
+      properties: { reviewId: row.id, class: row.properties.class, qa: row.properties.qa ?? 'UNREVIEWED' },
+    })) } })
+    const width: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 4, 19, 6]
+    map.addLayer({ id, type: 'line', source: id, filter: ['==', ['get', 'qa'], 'ACCEPTED'],
+      paint: { 'line-color': color, 'line-width': width } })
+    map.addLayer({ id: dashed, type: 'line', source: id, filter: ['!=', ['get', 'qa'], 'ACCEPTED'],
+      paint: { 'line-color': color, 'line-width': width, 'line-dasharray': [1.5, 1] } })
+    const onClick = (event: MapLayerMouseEvent) => selectRegulation(event)
+    map.on('click', [id, dashed], onClick)
+    return () => {
+      if (mapRef.current !== map) return
+      map.off('click', [id, dashed], onClick)
+      map.removeLayer(dashed)
+      map.removeLayer(id)
+      map.removeSource(id)
+    }
+  }, [regulationReview, status])
   const streetLeads = evidence?.streetLeads
   useLayoutEffect(() => {
     const map = mapRef.current
