@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiteMeterFeed } from './liteMeterFeed'
+import { regulationColors } from './regulationReview'
 import { nearbyLiteMeters, surfaceLiteVacancies } from './liteSearch'
 import { PrivateEvidenceMap, type MapPoint } from '../MapViewport'
 import type { Bounds } from '../discovery/client'
@@ -65,8 +66,10 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const pending = useRef<AbortController | null>(null)
   const [meterBounds, setMeterBounds] = useState<Bounds | null>(null)
   const [meterLayer, setMeterLayer] = useState<'fresh' | 'known' | 'all'>('known')
-  const [layers, setLayers] = useState({ Parking: true, Curbs: true, Sweeping: true, Garages: true, Districts: false })
+  const [layers, setLayers] = useState({ Parking: true, Curbs: true, Sweeping: true, Garages: true, Districts: false, Regulations: true })
   const [district, selectDistrict] = useState('')
+  const [regulationId, selectRegulation] = useState('')
+  const [reviewFocus, setReviewFocus] = useState<MapPoint>()
   const [filters, setFilters] = useState<ParkingFilters>({ price: '', kind: '', permits: false, hideSweeping: false })
   const parkedKey = demo ? 'curbos.demo.parked' : liteTiles ? 'curbos.lite.parked' : beta ? 'curbos.beta.parked' : 'curbos.private.parked'
   const [parked, setParked] = useState(() => loadParkedCar(parkedKey))
@@ -79,6 +82,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   const [meterFocus, setMeterFocus] = useState<MapPoint>()
   const diagnostics = useRef<HTMLDialogElement>(null)
   const tripOptions = useRef<HTMLDetailsElement>(null)
+  const regulationReview = layers.Regulations ? staticSearch?.regulationReview : undefined
+  const selectedRegulation = regulationReview?.features.find(feature => feature.id === regulationId)
   const staticMeters = staticSearch?.meterData
   const liteFeed = useLiteMeterFeed(staticMeters, liteFeedURL)
   const currentLiteMeters = liteFeed?.data?.meters ?? staticMeters?.meters
@@ -287,6 +292,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   }
 
   function chooseCandidate(id: string, route = false) {
+    setReviewFocus(undefined)
     setRouteRequested(route)
     setMeterFocus(undefined)
     if (selected === id) return
@@ -298,6 +304,7 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
   }
 
   function setPoint(which: 'destination' | 'origin', point: MapPoint, name: string) {
+    setReviewFocus(undefined)
     resetResults()
     if (which === 'origin') {
       setOriginLongitude(String(point[0]))
@@ -415,6 +422,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
     if (id) setSheetOpen(false)
   }
 
+  function viewRegulations(westwood: boolean) {
+    const feature = regulationReview?.features.find(row => (row.properties.group === 'FIELD_UNKNOWN') === westwood)
+    if (!feature) return
+    const line = feature.geometry.type === 'LineString' ? feature.geometry.coordinates : feature.geometry.coordinates[0]
+    const [longitude, latitude] = line[0]
+    selectRegulation('')
+    setReviewFocus([longitude, latitude])
+  }
+
   function chooseResult(id: string) {
     const candidate = shown?.find((row) => row.id === id)
     if (candidate?.kind === 'METER_SPACE') chooseMeter(candidate.meter.id, true, candidate.meter.point)
@@ -489,14 +505,15 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
         <section className="search-map" id="trip-map" aria-label="Parking map">
           {mapBounds && (!mapEnabled || demo || basemap || basemapFailed) ?
             <PrivateEvidenceMap bounds={mapBounds} evidence={{ features, garages, streetLeads, onDistrict: selectDistrict, permitDistricts: layers.Districts ? summary.permitDistrictMap : undefined, curbReview: staticSearch?.curbReview,
+              regulationReview, onRegulation: selectRegulation,
               onBounds: metersEnabled || demo ? setMeterBounds : undefined,
               onSelect: (id) => { if (!picking && (result?.candidates.some((candidate) => candidate.id === id) ||
                 mapCurbs?.some((candidate) => candidate.id === id) || mapFacilities?.some((candidate) => candidate.id === id))) chooseCandidate(id) } }}
               meters={showMeters ? { points: meterStates.points, asOf: meterAsOf, knownOnly, cluster: knownOnly,
                 selected: selectedMeterId, onSelect: chooseMeter } : undefined}
               touchPan selectedId={selected} basemap={demo ? demoBasemap : basemap} destination={{ point: destination, origin,
-                focus: meterFocus ?? focus, parkingPoint: selectedOSM?.point, savedCar: parked?.point,
-                resultBounds: walkBounds ?? (meterFocus && !activeRoute ? undefined : resultBounds), picking: !!picking,
+                focus: reviewFocus ?? meterFocus ?? focus, parkingPoint: selectedOSM?.point, savedCar: parked?.point,
+                resultBounds: reviewFocus ? undefined : walkBounds ?? (meterFocus && !activeRoute ? undefined : resultBounds), picking: !!picking,
                 onPick: (point) => { if (picking === 'walk') void routeToParked(point); else if (picking) setPoint(picking, point, 'Map point selected') },
                 drivePath: walkPoints ? undefined : activeRoute?.driving.geometry, walkPath: walkPoints ?? activeRoute?.walking.geometry,
                 returning: !!walkPoints }} /> :
@@ -504,12 +521,12 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
           <div className="map-tools">
             <div className="map-layers" role="group" aria-label="Map layers">
               {(Object.keys(layers) as (keyof typeof layers)[]).map((layer) => {
-                if ((layer === 'Districts' && !summary.permitDistrictMap?.features.length) ||
+                if ((layer === 'Regulations' && !staticSearch?.regulationReview) || (layer === 'Districts' && !summary.permitDistrictMap?.features.length) ||
                     (liteTiles && ((layer === 'Parking' && !staticMeters) || (layer === 'Sweeping' && !hasSweeping)))) return null
                 const available = layer === 'Parking' ? metersEnabled || demo : layer === 'Sweeping' ? hasSweeping :
                   layer === 'Garages' ? !!(mapFacilities?.length || result?.nearby.facilities) : true
                 return <button key={layer} type="button" disabled={!available} aria-pressed={!!available && layers[layer]}
-                  onClick={() => setLayers((previous) => ({ ...previous, [layer]: !previous[layer] }))}>{layer === 'Districts' ? 'Permits' : layer}</button>
+                  onClick={() => { if (layer === 'Regulations') setReviewFocus(undefined); setLayers((previous) => ({ ...previous, [layer]: !previous[layer] })) }}>{layer === 'Districts' ? 'Permits' : layer}</button>
               })}
             </div>
             {showMeters && <div className="map-legend" role="group" aria-label="Last reported occupancy legend">
@@ -526,6 +543,32 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
               {!!streetLeads.length && <span className="legend-lead">Unverified street lead</span>}
               {layers.Districts && !!districtNames.length && <span className="legend-district">Historical permit district</span>}
             </div>
+            {regulationReview && <section className="district-inspector regulation-inspector" aria-label="Private curb regulations">
+              <strong>LADOT source regulations · {regulationReview.sourceAsOf.slice(0, 10)}</strong>
+              <div className="map-layers" aria-label="Regulation review areas">
+                {!!regulationReview.coverage.Downtown.mappedZones && <button type="button" onClick={() => viewRegulations(false)}>Downtown</button>}
+                {!!regulationReview.coverage.Westwood.fieldLeads && <button type="button" onClick={() => viewRegulations(true)}>Westwood</button>}
+              </div>
+              <div className="regulation-legend">
+                {Object.entries(regulationColors).map(([code, entry]) => (code !== 'FIELD_UNKNOWN' || !!regulationReview.coverage.Westwood.fieldLeads) &&
+                  <span key={code} style={{ borderColor: entry.color }}>{entry.label}</span>)}
+              </div>
+              <p>{regulationReview.coverage.Downtown.mappedZones.toLocaleString()} Downtown source zones · {regulationReview.coverage.Westwood.mappedZones} Westwood CDS zones.</p>
+              <p>Dashed lines need review. Paint and current restrictions are unverified.</p>
+              {selectedRegulation && <div className="regulation-details">
+                {selectedRegulation.properties.group === 'FIELD_UNKNOWN' ?
+                  <p>City curb boundary · {selectedRegulation.properties.imageryYear} imagery. Signs, paint and current curb side unknown.</p> : <>
+                    <p><strong>{selectedRegulation.properties.street}</strong> · {selectedRegulation.properties.categories?.map(value => regulationColors[value].label).join(' · ')}</p>
+                    <p>Source side {selectedRegulation.properties.side} · {selectedRegulation.properties.qa === 'EXCLUDED' ? 'Excluded from parking search' : 'Source evidence only'}</p>
+                    <details><summary>Source policies and QA</summary>
+                      <p>DS13 Zone {selectedRegulation.id}</p>
+                      <p>{selectedRegulation.properties.qaReasons?.join(', ')}</p>
+                      {selectedRegulation.properties.policyIds?.map(id => <pre key={id}>{JSON.stringify(regulationReview.policies[id], null, 2)}</pre>)}
+                    </details>
+                  </>}
+                <button type="button" onClick={() => selectRegulation('')}>Close evidence</button>
+              </div>}
+            </section>}
             {layers.Districts && !!districtNames.length && <div className="district-inspector">
               <label>Permit district <select value={district} onChange={event => selectDistrict(event.target.value)}>
                 <option value="">Pick on the map or select</option>
@@ -565,7 +608,8 @@ function DestinationSearch({ inspect, mapEnabled, geocoderEnabled, build, demo, 
             {betaDownload && <a href={betaDownload}>Download OSM data</a>}
             {staticMeters ? <a href="https://data.lacity.org/d/e7h6-4a3e">LADOT · LA ExpressPark</a> :
               metersEnabled && summary.kind === 'REAL_SOURCE' && <span> · LADOT meters</span>}
-            {staticSearch?.curbReview && <span>City of LA Bureau of Engineering · Local review</span>}
+            {regulationReview && <a href="https://doi.org/10.48321/D1JQ1J" title={regulationReview.attribution}>LADOT Code the Curb · CC BY 4.0</a>}
+            {(staticSearch?.curbReview || !!regulationReview?.coverage.Westwood.fieldLeads) && <span>City of LA Bureau of Engineering · Local review</span>}
             {!demo && !beta && !liteTiles && (mapEnabled || geocoderEnabled || summary.routingGraphId || summary.osmSourceSHA256) &&
               <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>}
           </div>

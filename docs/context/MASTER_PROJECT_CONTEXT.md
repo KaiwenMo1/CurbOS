@@ -1,6 +1,6 @@
 # CurbOS project context
 
-**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `ce4d5c8ee9a018d602440f2afb558d3cac9014f6`, the PR #43 merge. This index links the runtime, measured evidence and open approvals.
+**Recovered** 2026-11-22. **Reconciled** 2026-12-09. **Code baseline** `c91742f82bbbcec6fe7236347934b5f8955b99fb`, the PR #44 merge. This index links the runtime, measured evidence and open approvals.
 
 ## Start here
 
@@ -16,12 +16,12 @@
 | `[PARTIAL]` | A specific subset exists or has evidence, with the missing scope stated. |
 | `[UNKNOWN]` | The available records cannot establish the answer. |
 
-[CONFIRMED] The [public Greater LA Lite app](https://kaiwenmo1.github.io/CurbOS/) is deployed from PR #42 merge `efbb7a91ce952f94461561ba72ccea19a38fe439`. The owner approved the exact ODbL regional data, Public Domain LADOT snapshot and CC0 historic permits. The [synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) has a separate path. City geometry and CDS stay local. PR #43 merged the corrected optional cache. Pages continues serving the approved snapshot while the Render Free endpoint awaits owner setup and verification. [Release evidence](DEVELOPMENT_STATUS.md#public-release-and-independent-occupancy-refresh)
+[CONFIRMED] The [public Greater LA Lite app](https://kaiwenmo1.github.io/CurbOS/) is deployed from PR #42 merge `efbb7a91ce952f94461561ba72ccea19a38fe439`. The owner approved the exact ODbL regional data, Public Domain LADOT snapshot and CC0 historic permits. The [synthetic demo](https://kaiwenmo1.github.io/CurbOS/demo/) has a separate path. City geometry and CDS stay local. PR #43 merged the corrected optional cache. Pages continues serving the approved snapshot while the preferred Oracle Always Free endpoint awaits owner setup and verification. [Release evidence](DEVELOPMENT_STATUS.md#public-release-and-independent-occupancy-refresh)
 
 
 ## Current direction
 
-The owner prioritizes residential work in LA. Verify the eight Westwood driveways and adjacent curb boundaries with dated images and independent street-side observations. Use the private eight-pin collection packet with owner photos or authorized Mapillary imagery. BOE derivative and public redistribution rights remain open. Start with one owner-controlled Render Free cache and verify it before enabling live refresh. The everyday private command is `make private-dev`. [Current priorities](ROADMAP.md#depth-first-breadth-ready) · [Render runbook](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-render-free) · [Westwood image workflow](../../apps/web/PUBLIC_DEMO.md#classify-dated-westwood-curb-evidence-offline)
+The owner prioritizes residential work in LA. Verify the eight Westwood driveways and adjacent curb boundaries with dated images and independent street-side observations. Use the private eight-pin collection packet with owner photos or authorized Mapillary imagery. BOE derivative and public redistribution rights remain open. Start with the standalone cache on an owner-controlled Oracle A1 VM. Use the loopback CDS regulation overlay for Downtown and the eight separately labeled City leads for Westwood. The everyday private command is `make private-dev`. [Current priorities](ROADMAP.md#depth-first-breadth-ready) · [OCI runbook](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-oracle-always-free) · [Westwood image workflow](../../apps/web/PUBLIC_DEMO.md#classify-dated-westwood-curb-evidence-offline)
 
 
 ## System at a glance

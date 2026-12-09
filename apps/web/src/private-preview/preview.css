@@ -501,3 +501,10 @@
 
 .map-feature-legend .legend-physical-curb::before { background: #a05200; }
 .map-feature-legend .legend-driveway::before { background: #6e55a0; }
+
+.regulation-inspector { pointer-events: auto; }
+.regulation-inspector .map-layers { margin-block: 0.3rem; }
+.regulation-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 0.55rem; }
+.regulation-legend span { border-inline-start: 0.2rem solid; padding-inline-start: 0.25rem; }
+.regulation-details { margin-block-start: 0.35rem; max-block-size: 10rem; overflow: auto; }
+.regulation-details pre { white-space: pre-wrap; overflow-wrap: anywhere; }

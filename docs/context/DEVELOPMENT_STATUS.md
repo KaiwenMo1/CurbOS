@@ -1,6 +1,6 @@
 # Development status
 
-**Current merged baseline** `ce4d5c8ee9a018d602440f2afb558d3cac9014f6` after PR #43. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
+**Current merged baseline** `c91742f82bbbcec6fe7236347934b5f8955b99fb` after PR #44. The original context recovery baseline was `75da062f4fdf0f3b6cad7df6aad6d2ab2a32562f`. The sections below preserve the sequence of reviewed engineering work.
 
 | Status | Capability and evidence |
 | --- | --- |
@@ -44,9 +44,19 @@
 
 ### Render Free and eight-target photo review
 
-[PARTIAL] `main` can build the existing standalone Go cache with the exact approved release inventory checksum. The Render Free dashboard configuration uses one Go web service, `PORT` binding and no database. Owner service setup, hosted compression, idle sleep and recovery, and live refresh on the public site remain unverified. The approved Pages deployment stays usable on its dated LADOT snapshot. A loopback run of the proposed build and start commands checked LADOT at `17:24:40Z` and `17:26:44Z` on December 9. The first response matched 3,235 spaces. The second advanced 40 matching timestamps and changed 28 reported states. Go used 26,348 KiB peak RSS. These measurements establish local polling, not hosted delivery. [Setup and hosted acceptance](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-render-free)
+[PARTIAL] `main` can build the existing standalone Go cache with the exact approved release inventory checksum. The Render Free dashboard configuration uses one Go web service, `PORT` binding and no database. Owner service setup, hosted compression, idle sleep and recovery, and live refresh on the public site remain unverified. The approved Pages deployment stays usable on its dated LADOT snapshot. A loopback run of the proposed build and start commands checked LADOT at `17:24:40Z` and `17:26:44Z` on December 9. The first response matched 3,235 spaces. The second advanced 40 matching timestamps and changed 28 reported states. Go used 26,348 KiB peak RSS. These measurements establish local polling, not hosted delivery. [Setup and hosted acceptance](../../apps/web/PUBLIC_DEMO.md#render-free-fallback-and-common-endpoint-checks)
 
 [PARTIAL] The private collection packet contains map pins for all eight curb and driveway pairs and separate capture and independent reviewer worksheets. The offline tool links image bytes and date to one retained target, proposes visible paint and sign classes, and compares separately marked driveway endpoints. Six synthetic tests passed. A geometry-only run found eight source targets and zero dated photos. Real paint, signs, current street side, driveway condition and legal restrictions are unassessed. [Offline procedure](../../apps/web/PUBLIC_DEMO.md#classify-dated-westwood-curb-evidence-offline)
+
+### Oracle occupancy host
+
+[CONFIRMED] PR #44 merged from `94d95e94de7cce9a04f3b23913abe0c62643b8aa` after Foundation, Database and Static Demo CI passed. The merged main CI also passed. Oracle Always Free is now the preferred host. The standalone cache ARM64 cross-build, systemd unit syntax and Caddy configuration validated locally. A native instance, DNS, TLS, restart and public refresh are pending owner provisioning. Pages still runs independently on the approved snapshot. [PR #44](https://github.com/KaiwenMo1/CurbOS/pull/44) · [Merged CI](https://github.com/KaiwenMo1/CurbOS/actions/runs/48365166881) · [OCI setup](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-oracle-always-free)
+
+### Private curb regulation overlay
+
+[CONFIRMED] The pinned 2026-03-26 DS11 and DS13 source snapshot has 22,794 Zones in the measured Downtown envelope `[-118.276,34.014,-118.224,34.064]`. The private review layer renders 15,200 unique Zones with at least one target category, including 8,649 that the search corpus excluded. Category counts overlap: 684 no parking, 14,023 no stopping, 649 no standing and 1,279 loading. All 684 no-parking Zones have unresolved applicability or other policy QA and appear dashed as source statements. No source paint attribute was found in these Zone or Policy records. The measured Westwood envelope `[-118.46,34.045,-118.432,34.077]` has zero CDS Zones and eight separate historical City field leads. Chromium rendered both views and opened a real excluded line's source inspector. [Private review and provenance](../../apps/web/PUBLIC_DEMO.md#review-source-backed-curb-regulations-privately)
+
+[PARTIAL] A real 0.60 m USDA NAIP crop covers all eight Westwood leads. The contact sheet confirms that shadow and canopy limit review and that paint, sign text and exact driveway endpoints remain unknown. Independent photographs, Mapillary evidence and authorized 4-inch LARIAC processing remain pending, along with CurbIQ, CURB and City permissions. [Aerial study and source rights](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#westwood-curb-imagery-check)
 
 ## PR-04 synthetic rule storage
 

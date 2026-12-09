@@ -1,4 +1,6 @@
-# Open questions and human decisions
+# Open questions
+
+- [UNKNOWN] Owner OCI instance access and a DNS hostname are needed to qualify the live Pages feed. County written terms for exact Westwood LARIAC image processing, derived geometry and sharing remain pending. [OCI setup](../../apps/web/PUBLIC_DEMO.md#deploy-the-cache-on-oracle-always-free) · [County rights evidence](../milestones/M5_RESIDENTIAL_FEASIBILITY.md#westwood-curb-imagery-check) and human decisions
 
 ## Next owner decisions
 

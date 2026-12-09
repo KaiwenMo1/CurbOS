@@ -118,7 +118,7 @@ export function historicalMeterData(pack: MeterPack, bounds: Bounds): StaticSear
 }
 
 export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: DistrictPack,
-  curbReview?: StaticSearch['curbReview']): StaticSearch {
+  curbReview?: StaticSearch['curbReview'], regulationReview?: StaticSearch['regulationReview']): StaticSearch {
   const meterData = meterPack && historicalMeterData(meterPack, pack.region.bounds)
   const mapped: OSMCandidate[] = pack.records.map(osm => {
     const side = osm.side?.toLowerCase()
@@ -147,7 +147,7 @@ export function createLiteSearch(pack: Pack, meterPack?: MeterPack, districts?: 
     mapFacilities: mapped.filter(({ kind }) => kind === 'PARKING_FACILITY'),
   }
   return {
-    meterData, curbReview,
+    meterData, curbReview, regulationReview,
     async loadSummary(signal) { signal.throwIfAborted(); return summary },
     async suggestPlaces(query, signal) {
       signal.throwIfAborted()
@@ -217,15 +217,19 @@ async function loadJSON<T>(base: URL, file: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export async function loadLiteSearch(url: URL, meters = false, permits = false, review = false) {
-  const [pack, meterPack, districtPack, curbReview] = await Promise.all([
+export async function loadLiteSearch(url: URL, meters = false, permits = false, cityReview = false, regulations = false) {
+  const [pack, meterPack, districtPack, curbReview, regulationReview] = await Promise.all([
     loadJSON<Pack>(url, 'parking.json'), meters ? loadJSON<MeterPack>(url, 'meters.json') : undefined,
     permits ? loadJSON<DistrictPack>(url, 'permit-districts.json') : undefined,
-    review ? loadJSON<NonNullable<StaticSearch['curbReview']>>(url, 'curb-review.geojson') : undefined,
+    cityReview ? loadJSON<NonNullable<StaticSearch['curbReview']>>(url, 'curb-review.geojson') : undefined,
+    regulations ? loadJSON<NonNullable<StaticSearch['regulationReview']>>(url, 'regulation-review.geojson') : undefined,
   ])
   if (pack.version !== 1 || pack.region.timeZone !== 'America/Los_Angeles' || pack.places.length > 80_000 ||
       pack.leads.length > 60_000 || pack.records.length > 15_000) throw new Error('Unexpected Lite data.')
   if (districtPack && (districtPack.version !== 1 || districtPack.records.length > 1000 ||
       !Number.isFinite(Date.parse(districtPack.sourceAsOf)))) throw new Error('Unexpected district data.')
-  return createLiteSearch(pack, meterPack, districtPack, curbReview)
+  if (regulationReview && (regulationReview.visibility !== 'PRIVATE_REVIEW' ||
+      regulationReview.type !== 'FeatureCollection' || regulationReview.features.length > 25_008 ||
+      !Number.isFinite(Date.parse(regulationReview.sourceAsOf)))) throw new Error('Unexpected curb evidence data.')
+  return createLiteSearch(pack, meterPack, districtPack, curbReview, regulationReview)
 }

@@ -1,0 +1,25 @@
+[Unit]
+Description=CurbOS Lite LADOT occupancy cache
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/local/libexec/curbos-lite-occupancy --meters /etc/curbos-lite/meters.json --sha256 03a28ebc149d758e637ed8d911506458250bed4bc08544ed6c628438acfe3e7f --origin https://kaiwenmo1.github.io --listen 127.0.0.1:4188
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+CPUQuota=50%
+MemoryHigh=96M
+MemoryMax=128M
+TasksMax=64
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

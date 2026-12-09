@@ -4,8 +4,8 @@
 
 - The public Lite root serves the approved regional assets and dated snapshot. The synthetic demo is at `/demo/`. Public PMTiles byte-range delivery and complete data hashes were verified.
 - Lite place search indexes approximate OSM points and named streets. It has no address resolver or OSRM service. A residential lead retains a source point and no vacancy, legal or capacity claim.
-- The public site currently shows the approved dated LADOT snapshot. The optional refresh cache merged in PR #43. The public deployment still needs an owner-created Render Free service and hosted HTTPS, compression, sleep and recovery checks. Source event freshness remains independent of process readiness. City geometry remains private.
-- The eight Westwood source-geometry clips record mapped driveway adjacency. BOE derivative rights, dated owner or authorized Mapillary images, independently checked curb-side and driveway evidence, and residential arrival labels remain open. Keep numerical forecasting and city expansion behind those checks.
+- The public site currently shows the approved dated LADOT snapshot. The optional refresh cache merged in PR #43. The public deployment still needs an owner-created Oracle Always Free instance, DNS and hosted HTTPS, compression and restart checks. Source event freshness remains independent of process readiness. City geometry remains private.
+- The eight Westwood source-geometry clips record mapped driveway adjacency. BOE derivative rights, LARIAC processing and sharing terms, dated owner or authorized Mapillary images, independently checked curb-side and driveway evidence, and residential arrival labels remain open. Keep numerical forecasting and city expansion behind those checks.
 
 ## Publication blockers
 

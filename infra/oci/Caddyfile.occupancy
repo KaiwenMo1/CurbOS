@@ -1,0 +1,9 @@
+{$CURBOS_OCCUPANCY_HOST} {
+	encode gzip
+	handle /v1/occupancy {
+		reverse_proxy 127.0.0.1:4188
+	}
+	handle {
+		respond 404
+	}
+}
